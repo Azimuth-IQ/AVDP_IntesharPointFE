@@ -13,6 +13,14 @@ class ProductDefinition {
   /// template when the backend hasn't stored one yet.
   final VoucherTemplate template;
 
+  /// '' / STOCK = sold from uploaded cards; LIVE = bought from [supplierId] (NOJOOM)
+  /// at the moment of sale. Sent only when set: the server keeps its stored value
+  /// for a body without it, so an edit elsewhere cannot flip a supplier card to stock.
+  final String fulfilment;
+  final String supplierId;
+
+  bool get isLive => fulfilment == 'LIVE';
+
   const ProductDefinition({
     required this.id,
     required this.name,
@@ -22,6 +30,8 @@ class ProductDefinition {
     required this.sku,
     this.companyId = '',
     this.template = const VoucherTemplate(),
+    this.fulfilment = '',
+    this.supplierId = '',
   });
 
   factory ProductDefinition.fromJson(Map<String, dynamic> j) =>
@@ -36,6 +46,8 @@ class ProductDefinition {
         sku: j['sku'] as String? ?? '',
         companyId: j['companyId'] as String? ?? '',
         template: VoucherTemplate.fromJson(j['voucherTemplate'] as Map<String, dynamic>?),
+        fulfilment: j['fulfilment'] as String? ?? '',
+        supplierId: j['supplierId'] as String? ?? '',
       );
 
   Map<String, dynamic> toJson() => {
@@ -47,6 +59,8 @@ class ProductDefinition {
         'sku': sku,
         if (companyId.isNotEmpty) 'companyId': companyId,
         'voucherTemplate': template.toJson(),
+        if (fulfilment.isNotEmpty) 'fulfilment': fulfilment,
+        if (supplierId.isNotEmpty) 'supplierId': supplierId,
       };
 
   ProductDefinition copyWith({
@@ -58,6 +72,8 @@ class ProductDefinition {
     String? sku,
     String? companyId,
     VoucherTemplate? template,
+    String? fulfilment,
+    String? supplierId,
   }) =>
       ProductDefinition(
         id: id ?? this.id,
@@ -68,5 +84,7 @@ class ProductDefinition {
         sku: sku ?? this.sku,
         companyId: companyId ?? this.companyId,
         template: template ?? this.template,
+        fulfilment: fulfilment ?? this.fulfilment,
+        supplierId: supplierId ?? this.supplierId,
       );
 }

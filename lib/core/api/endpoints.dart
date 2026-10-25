@@ -124,6 +124,24 @@ class Endpoints {
   static const pricingSetBulk = '/api/pricing/set-bulk';       // B-059 Excel bulk apply
   static const pricingUnpricedAgents = '/api/pricing/unpriced-agents'; // B-060 HQ oversight
   static const balance = '/api/balance';
+  // Post-paid credit (Nojoom): limits a parent sets, debts, payments, statements.
+  static const credit = '/api/credit';
+  static const creditChildren = '/api/credit/children';
+  static const creditLimit = '/api/credit/limit';
+  static const creditPayment = '/api/credit/payment';
+  static const creditStatement = '/api/credit/statement';
+  // HQ supplier desk (live cards bought from a supplier at the moment of sale).
+  static const supplierStatus = '/api/supplier/status';
+  static const supplierSync = '/api/supplier/nojoom/sync';
+  static const supplierOffers = '/api/supplier/offers';
+  static const supplierOfferMap = '/api/supplier/offers/map';
+  static const supplierOfferUnmap = '/api/supplier/offers/unmap';
+  static const supplierOrders = '/api/supplier/orders';
+  static const supplierReconcile = '/api/supplier/reconcile';
+  static const supplierSimulator = '/api/supplier/simulator';
+  static const supplierSimulatorFaults = '/api/supplier/simulator/faults';
+  static const supplierSimulatorReset = '/api/supplier/simulator/reset';
+  static String supplierOrderResolve(String id) => '/api/supplier/orders/$id/resolve';
   static const balanceGrant = '/api/balance/grant';
   static const balanceGrants = '/api/balance/grants';
   // B-034 take-back: the inverse of a grant.

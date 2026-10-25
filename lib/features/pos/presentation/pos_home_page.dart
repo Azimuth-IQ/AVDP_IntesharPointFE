@@ -2521,14 +2521,24 @@ class _VoucherSheetState extends ConsumerState<_VoucherSheet> {
                     const SizedBox(height: 16),
                     _LockedQr(label: l.posPinHidden),
                     const SizedBox(height: 14),
-                    Text(
-                      Localizations.localeOf(context).languageCode == 'ar' ? 'المتوفر في مخزن الوكيل: ${s.available}' : 'In main-agent pool: ${s.available}',
-                      style: IntesharType.codec(size: 12, color: cs.onSurfaceVariant, w: FontWeight.w700),
-                    ),
+                    // A supplier card has no stock count: it is bought when sold, and what
+                    // limits it is the credit left along the chain.
+                    if (s.live)
+                      Text(
+                        _ar ? 'يُشترى من المورّد عند البيع · حدّ الدين يكفي ${s.affordable} بطاقة'
+                            : 'Bought from the supplier when sold · credit covers ${s.affordable}',
+                        textAlign: TextAlign.center,
+                        style: IntesharType.codec(size: 12, color: cs.onSurfaceVariant, w: FontWeight.w700),
+                      )
+                    else
+                      Text(
+                        Localizations.localeOf(context).languageCode == 'ar' ? 'المتوفر في مخزن الوكيل: ${s.available}' : 'In main-agent pool: ${s.available}',
+                        style: IntesharType.codec(size: 12, color: cs.onSurfaceVariant, w: FontWeight.w700),
+                      ),
                     // UX-52: the tile's count and this pool count are DIFFERENT
                     // numbers (what your balance covers vs. what the agent holds),
                     // which read as a contradiction. Say both when they differ.
-                    if (s.affordable < s.available) ...[
+                    if (!s.live && s.affordable < s.available) ...[
                       const SizedBox(height: 2),
                       Text(
                         _ar ? 'رصيدك يكفي ${s.affordable} بطاقة' : 'Your balance covers ${s.affordable}',

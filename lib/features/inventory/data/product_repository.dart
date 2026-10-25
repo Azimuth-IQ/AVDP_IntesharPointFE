@@ -1,6 +1,9 @@
 import 'dart:typed_data';
 
+import 'package:dio/dio.dart';
+
 import 'package:inteshar/core/api/api_client.dart';
+import 'package:inteshar/core/api/api_exception.dart';
 import 'package:inteshar/core/api/endpoints.dart';
 import 'package:inteshar/features/inventory/domain/print_operation.dart';
 import 'package:inteshar/features/inventory/domain/product.dart';
@@ -121,6 +124,10 @@ class SellableSku {
   final num price;
   final int available;
   final int affordable;
+
+  /// Bought from a supplier (Nojoom) at the moment of sale: there is no stock count,
+  /// [affordable] is what the credit limits along the chain still allow.
+  final bool live;
   const SellableSku({
     required this.sku,
     required this.name,
@@ -131,6 +138,7 @@ class SellableSku {
     this.price = 0,
     this.available = 0,
     this.affordable = 0,
+    this.live = false,
   });
 
   factory SellableSku.fromJson(Map<String, dynamic> m) => SellableSku(
@@ -143,6 +151,7 @@ class SellableSku {
         price: (m['price'] as num?) ?? 0,
         available: (m['available'] as num?)?.toInt() ?? 0,
         affordable: (m['affordable'] as num?)?.toInt() ?? 0,
+        live: m['live'] == true,
       );
 }
 
@@ -313,7 +322,20 @@ class ProductRepository {
       if (governorate != null && governorate.isNotEmpty) 'governorate': governorate,
       if (clientRef != null && clientRef.isNotEmpty) 'clientRef': clientRef,
     });
+    _throwIfProcessing(response);
     return _api.unwrap(response, _revealFromJson);
+  }
+
+  /// A supplier (live) sale the supplier has not confirmed comes back 202 with no card.
+  /// It is NOT a sale to print: surface it as an error the sheet explains, so the
+  /// operator neither sells the card again nor treats it as failed (see posSaleFailure).
+  static void _throwIfProcessing(Response<dynamic> response) {
+    final body = response.data;
+    final status = body is Map ? (body['status'] as num?)?.toInt() : null;
+    if (response.statusCode == 202 || status == 202) {
+      final message = body is Map ? body['message'] as String? : null;
+      throw ApiException(message ?? 'SALE_PROCESSING', 202, body);
+    }
   }
 
   /// Recover a drawn voucher whose response was lost: re-returns the SAME PIN + receipt for
@@ -325,6 +347,7 @@ class ProductRepository {
       if (clientRef != null && clientRef.isNotEmpty) 'clientRef': clientRef,
       if (productId != null && productId.isNotEmpty) 'productId': productId,
     });
+    _throwIfProcessing(response);
     return _api.unwrap(response, _revealFromJson);
   }
 

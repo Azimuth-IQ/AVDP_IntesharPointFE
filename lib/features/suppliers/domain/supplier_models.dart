@@ -93,6 +93,13 @@ class SupplierOrder {
   final List<({String entityId, String creditorId, double amount})> charges;
   final DateTime? createdAt;
 
+  /// premium = a BeIN Connect subscription; [beinStatus] success | failed | pending.
+  final String? packageType;
+  final String? beinStatus;
+
+  /// Masked (+9647•••••1234): the full number is never stored.
+  final String? subscriberPhone;
+
   const SupplierOrder({
     required this.id,
     required this.status,
@@ -107,10 +114,16 @@ class SupplierOrder {
     this.resolution,
     this.charges = const [],
     this.createdAt,
+    this.packageType,
+    this.beinStatus,
+    this.subscriberPhone,
   });
 
   /// UNKNOWN and NEEDS_REVIEW are the two HQ can settle.
   bool get needsHq => status == 'UNKNOWN' || status == 'NEEDS_REVIEW';
+
+  /// A sold card HQ can still refund down the chain once the supplier refunded it.
+  bool get canPassRefundDown => status == 'SUCCEEDED';
 
   /// What the shop was charged (the first level of the chain).
   double get sellerCharge => charges.isEmpty ? 0 : charges.first.amount;
@@ -136,6 +149,185 @@ class SupplierOrder {
                 ))
             .toList(),
         createdAt: _t(j['createdAt']),
+        packageType: j['packageType'] as String?,
+        beinStatus: j['beinStatus'] as String?,
+        subscriberPhone: j['subscriberPhone'] as String?,
+      );
+}
+
+/// HQ's month with Nojoom (`GET /api/supplier/statement`): our sales against their list.
+class SupplierStatement {
+  final String month;
+  final int cards;
+  final double cost;
+  final double income;
+  final double margin;
+  final int directCards;
+  final double directCost;
+  final int refundedCards;
+  final double refundedCost;
+  final int inDoubt;
+  final double inDoubtCost;
+  final List<StatementLine> lines;
+  final int supplierPurchases;
+  final double supplierCharged;
+  final int supplierRefunds;
+  final double supplierRefunded;
+  final double supplierNet;
+  final double owedToSupplier;
+  final int daysInPeriod;
+  final int daysSynced;
+  final List<String> daysMissing;
+  final DateTime? supplierSyncedAt;
+  final bool syncing;
+  final List<StatementDifference> differences;
+  final int differenceCount;
+
+  const SupplierStatement({
+    this.month = '',
+    this.cards = 0,
+    this.cost = 0,
+    this.income = 0,
+    this.margin = 0,
+    this.directCards = 0,
+    this.directCost = 0,
+    this.refundedCards = 0,
+    this.refundedCost = 0,
+    this.inDoubt = 0,
+    this.inDoubtCost = 0,
+    this.lines = const [],
+    this.supplierPurchases = 0,
+    this.supplierCharged = 0,
+    this.supplierRefunds = 0,
+    this.supplierRefunded = 0,
+    this.supplierNet = 0,
+    this.owedToSupplier = 0,
+    this.daysInPeriod = 0,
+    this.daysSynced = 0,
+    this.daysMissing = const [],
+    this.supplierSyncedAt,
+    this.syncing = false,
+    this.differences = const [],
+    this.differenceCount = 0,
+  });
+
+  /// Every day of the month so far has been read from Nojoom.
+  bool get complete => daysMissing.isEmpty;
+
+  /// Our figure for the invoice minus theirs; 0 when they agree.
+  double get gap => owedToSupplier - supplierNet;
+
+  factory SupplierStatement.fromJson(Map<String, dynamic> j) => SupplierStatement(
+        month: j['month'] as String? ?? '',
+        cards: _i(j['cards']),
+        cost: _d(j['cost']),
+        income: _d(j['income']),
+        margin: _d(j['margin']),
+        directCards: _i(j['directCards']),
+        directCost: _d(j['directCost']),
+        refundedCards: _i(j['refundedCards']),
+        refundedCost: _d(j['refundedCost']),
+        inDoubt: _i(j['inDoubt']),
+        inDoubtCost: _d(j['inDoubtCost']),
+        lines: ((j['lines'] as List?) ?? const [])
+            .map((e) => StatementLine.fromJson((e as Map).cast<String, dynamic>()))
+            .toList(),
+        supplierPurchases: _i(j['supplierPurchases']),
+        supplierCharged: _d(j['supplierCharged']),
+        supplierRefunds: _i(j['supplierRefunds']),
+        supplierRefunded: _d(j['supplierRefunded']),
+        supplierNet: _d(j['supplierNet']),
+        owedToSupplier: _d(j['owedToSupplier']),
+        daysInPeriod: _i(j['daysInPeriod']),
+        daysSynced: _i(j['daysSynced']),
+        daysMissing: ((j['daysMissing'] as List?) ?? const []).map((e) => '$e').toList(),
+        supplierSyncedAt: _t(j['supplierSyncedAt']),
+        syncing: j['syncing'] == true,
+        differences: ((j['differences'] as List?) ?? const [])
+            .map((e) => StatementDifference.fromJson((e as Map).cast<String, dynamic>()))
+            .toList(),
+        differenceCount: _i(j['differenceCount']),
+      );
+}
+
+class StatementLine {
+  final String sku;
+  final String category;
+  final String? governorate;
+  final int cards;
+  final double cost;
+  final double income;
+  final double margin;
+  final int direct;
+  final int refunded;
+
+  const StatementLine({
+    this.sku = '',
+    this.category = '',
+    this.governorate,
+    this.cards = 0,
+    this.cost = 0,
+    this.income = 0,
+    this.margin = 0,
+    this.direct = 0,
+    this.refunded = 0,
+  });
+
+  factory StatementLine.fromJson(Map<String, dynamic> j) => StatementLine(
+        sku: j['sku'] as String? ?? '',
+        category: j['category'] as String? ?? '',
+        governorate: j['governorate'] as String?,
+        cards: _i(j['cards']),
+        cost: _d(j['cost']),
+        income: _d(j['income']),
+        margin: _d(j['margin']),
+        direct: _i(j['direct']),
+        refunded: _i(j['refunded']),
+      );
+}
+
+/// A card our records and Nojoom's disagree on, or that still needs HQ. [kind] is one of
+/// CHARGED_BUT_REFUNDED, NOT_OURS, MISSING_AT_SUPPLIER, SUPPLIER_REFUND,
+/// REFUND_NOT_AT_SUPPLIER, PRICE_DIFF, BEIN_FAILED, IN_DOUBT (worst first).
+class StatementDifference {
+  final String kind;
+  final String? orderId;
+  final String? cardId;
+  final String? sku;
+  final String? governorate;
+  final String? status;
+  final double? ourPrice;
+  final double? theirPrice;
+  final DateTime? at;
+  final String? note;
+
+  const StatementDifference({
+    required this.kind,
+    this.orderId,
+    this.cardId,
+    this.sku,
+    this.governorate,
+    this.status,
+    this.ourPrice,
+    this.theirPrice,
+    this.at,
+    this.note,
+  });
+
+  /// Nojoom refunded a card we still count as sold: HQ can pass the refund down.
+  bool get canPassRefundDown => kind == 'SUPPLIER_REFUND' && status == 'SUCCEEDED' && orderId != null;
+
+  factory StatementDifference.fromJson(Map<String, dynamic> j) => StatementDifference(
+        kind: j['kind'] as String? ?? '',
+        orderId: j['orderId'] as String?,
+        cardId: j['cardId'] as String?,
+        sku: j['sku'] as String?,
+        governorate: j['governorate'] as String?,
+        status: j['status'] as String?,
+        ourPrice: j['ourPrice'] == null ? null : _d(j['ourPrice']),
+        theirPrice: j['theirPrice'] == null ? null : _d(j['theirPrice']),
+        at: _t(j['at']),
+        note: j['note'] as String?,
       );
 }
 
@@ -143,6 +335,7 @@ class SupplierOrder {
 class SimulatorState {
   final String holdFault;
   final String purchaseFault;
+  final String beinFault;
   final int remaining;
   final int latencyMs;
   final int openHolds;
@@ -151,6 +344,7 @@ class SimulatorState {
   const SimulatorState({
     this.holdFault = 'NONE',
     this.purchaseFault = 'NONE',
+    this.beinFault = 'NONE',
     this.remaining = -1,
     this.latencyMs = 0,
     this.openHolds = 0,
@@ -162,6 +356,7 @@ class SimulatorState {
     return SimulatorState(
       holdFault: f['hold'] as String? ?? 'NONE',
       purchaseFault: f['purchase'] as String? ?? 'NONE',
+      beinFault: f['bein'] as String? ?? 'NONE',
       remaining: _i(f['remaining']),
       latencyMs: _i(f['latencyMs']),
       openHolds: _i(j['openHolds']),
@@ -224,12 +419,20 @@ class CreditStatement {
   final double refunds;
   final double payments;
 
+  /// An agent's side: what its sub-accounts owe it for the period's sales, and what it
+  /// keeps after paying its own parent for them. Null for a shop; HQ has no [margin] here
+  /// (its cost is Nojoom's price, on the supplier statement).
+  final double? earned;
+  final double? margin;
+
   const CreditStatement({
     required this.account,
     this.rows = const [],
     this.sales = 0,
     this.refunds = 0,
     this.payments = 0,
+    this.earned,
+    this.margin,
   });
 
   factory CreditStatement.fromJson(Map<String, dynamic> j) => CreditStatement(
@@ -240,5 +443,7 @@ class CreditStatement {
         sales: _d(j['sales']),
         refunds: _d(j['refunds']),
         payments: _d(j['payments']),
+        earned: j['earned'] == null ? null : _d(j['earned']),
+        margin: j['margin'] == null ? null : _d(j['margin']),
       );
 }

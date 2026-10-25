@@ -124,6 +124,18 @@ PosSaleFailure? supplierSaleFailure(Object? e, {required bool ar}) {
     case 'SALE_FAILED':
       return answered('لم تتم هذه العملية وأُعيد المبلغ.', 'This sale did not go through and was refunded.',
           'يمكنك البيع من جديد.', 'You can sell it again.');
+    case 'SUBSCRIBER_REQUIRED':
+      return answered('بيانات مشترك BeIN ناقصة.', 'The BeIN subscriber details are incomplete.',
+          'أكمل الاسم ورقم الهاتف والمحافظة ثم أعد المحاولة.', 'Fill in the name, phone number and province, then try again.');
+    case 'SUBSCRIBER_REJECTED':
+      // BeIN's own reason, as Nojoom passed it on (English), so the operator can fix it.
+      final reason = RegExp(r'subscriber: (.+?)\. Nothing was charged').firstMatch(api.message)?.group(1)?.trim();
+      return answered('رفضت BeIN بيانات المشترك.', 'BeIN turned down the subscriber details.',
+          'تأكد من رقم هاتف الزبون ثم أعد المحاولة.${reason == null ? '' : ' ($reason)'}',
+          'Check the customer\'s phone number, then try again.${reason == null ? '' : ' ($reason)'}');
+    case 'BEIN_UNAVAILABLE':
+      return answered('خدمة BeIN لا تستجيب الآن.', 'BeIN is not answering right now.',
+          'أعد المحاولة بعد دقيقة.', 'Try again in a minute.');
   }
   return null;
 }

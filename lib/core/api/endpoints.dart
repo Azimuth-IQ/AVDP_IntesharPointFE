@@ -142,6 +142,12 @@ class Endpoints {
   static const supplierSimulatorFaults = '/api/supplier/simulator/faults';
   static const supplierSimulatorReset = '/api/supplier/simulator/reset';
   static String supplierOrderResolve(String id) => '/api/supplier/orders/$id/resolve';
+  static const supplierStatement = '/api/supplier/statement';
+  static const supplierStatementRefresh = '/api/supplier/statement/refresh';
+  static const supplierSimulatorRefund = '/api/supplier/simulator/refund';
+  static const supplierSimulatorBein = '/api/supplier/simulator/bein';
+  // What a shop needs to sell a supplier card (any signed-in account).
+  static const liveBeinProvinces = '/api/live/bein-provinces';
   static const balanceGrant = '/api/balance/grant';
   static const balanceGrants = '/api/balance/grants';
   // B-034 take-back: the inverse of a grant.

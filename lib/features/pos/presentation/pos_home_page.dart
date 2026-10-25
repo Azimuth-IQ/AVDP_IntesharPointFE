@@ -31,6 +31,7 @@ import 'package:inteshar/features/pos/data/pos_self_repository.dart';
 import 'package:inteshar/features/chat/presentation/chat_thread_screen.dart';
 import 'package:inteshar/features/entities/data/entity_repository.dart';
 import 'package:inteshar/features/notifications/presentation/alert_banner.dart';
+import 'package:inteshar/features/pos/presentation/bein_subscriber_form.dart';
 import 'package:inteshar/features/pos/presentation/pos_account_panel.dart';
 import 'package:inteshar/features/pos/presentation/pos_brand.dart';
 import 'package:inteshar/features/pos/presentation/pos_sales_panel.dart';
@@ -1565,6 +1566,10 @@ class _VoucherSheetState extends ConsumerState<_VoucherSheet> {
   // and the human-readable category name (the product-definition name).
   String? _companyName;
   String? _categoryName;
+  // BeIN Premium: who the subscription is for (null until the form is complete), and what
+  // became of it once sold.
+  SubscriberDetails? _subscriber;
+  String? _beinStatus;
   bool _revealing = false;
   bool _printing = false;
   /// Last draw/sale failure — shown as a persistent in-sheet banner. Classified
@@ -1883,7 +1888,12 @@ class _VoucherSheetState extends ConsumerState<_VoucherSheet> {
     });
     try {
       final api = ref.read(apiClientProvider);
-      final full = await ProductRepository(api).draw(sku: widget.sku.sku, governorate: widget.sku.governorate, clientRef: _clientRef);
+      final full = await ProductRepository(api).draw(
+        sku: widget.sku.sku,
+        governorate: widget.sku.governorate,
+        clientRef: _clientRef,
+        subscriber: widget.sku.subscriberRequired ? _subscriber : null,
+      );
       // A card has been drawn from the pool (atomically claimed + debited). Mark the sheet
       // consumed so the parent reloads pool counts on close.
       widget.onConsumed();
@@ -1896,6 +1906,7 @@ class _VoucherSheetState extends ConsumerState<_VoucherSheet> {
           _companyLogoUrl = full.companyLogoUrl;
           _companyName = full.companyName;
           _categoryName = full.categoryName;
+          _beinStatus = full.beinStatus;
         });
         // Warm the logo cache now (off the print's critical path) so the eventual
         // print is instant and works even if the link drops by then.
@@ -2187,6 +2198,13 @@ class _VoucherSheetState extends ConsumerState<_VoucherSheet> {
               ),
             ),
             const SizedBox(height: 20),
+            if (revealed && _beinStatus != null) ...[
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 360),
+                child: BeinStatusBanner(status: _beinStatus!),
+              ),
+              const SizedBox(height: 14),
+            ],
             if (!revealed) _buildRevealActions(l, cs) else _buildPrintActions(l, cs),
           ],
         ),
@@ -2545,6 +2563,15 @@ class _VoucherSheetState extends ConsumerState<_VoucherSheet> {
                         style: IntesharType.codec(size: 12, color: context.tones.brandInk, w: FontWeight.w800),
                       ),
                     ],
+                    // BeIN Premium: the subscription is created for a named customer, so
+                    // the sale needs their details first (Sell stays off until complete).
+                    if (s.subscriberRequired) ...[
+                      const SizedBox(height: 18),
+                      BeinSubscriberForm(
+                        enabled: !_revealing,
+                        onChanged: (v) => setState(() => _subscriber = v),
+                      ),
+                    ],
                     // B-086: sell several cards at once (a shop asking for e.g. 10).
                     // Only rendered when this account is actually allowed more than one.
                     if (_bulkAvailable) _quantityStepper(cs),
@@ -2733,7 +2760,7 @@ class _VoucherSheetState extends ConsumerState<_VoucherSheet> {
                               : (ar ? 'بيع وإظهار' : 'Sell & reveal'))),
                   leading: _revealing ? null : Icons.lock_open_outlined,
                   loading: _revealing,
-                  onPressed: _revealing ? null : _reveal,
+                  onPressed: (_revealing || (widget.sku.subscriberRequired && _subscriber == null)) ? null : _reveal,
                 ),
               ),
             ],

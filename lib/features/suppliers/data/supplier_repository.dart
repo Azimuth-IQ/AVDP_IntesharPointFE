@@ -60,6 +60,18 @@ class SupplierRepository {
     _api.unwrap(r, (_) => null);
   }
 
+  /// [month] yyyy-MM (Baghdad); null = this month.
+  Future<SupplierStatement> statement({String? month}) async {
+    final r = await _api.get(Endpoints.supplierStatement, params: {'month': ?month});
+    return _api.unwrap(r, (d) => SupplierStatement.fromJson((d as Map).cast<String, dynamic>()));
+  }
+
+  /// Reads the month's days from Nojoom again in the background; returns the statement as it stands.
+  Future<SupplierStatement> refreshStatement({String? month}) async {
+    final r = await _api.post(Endpoints.supplierStatementRefresh, params: {'month': ?month});
+    return _api.unwrap(r, (d) => SupplierStatement.fromJson((d as Map).cast<String, dynamic>()));
+  }
+
   Future<void> reconcile() async {
     final r = await _api.post(Endpoints.supplierReconcile);
     _api.unwrap(r, (_) => null);
@@ -70,13 +82,26 @@ class SupplierRepository {
     return _api.unwrap(r, (d) => SimulatorState.fromJson((d as Map).cast<String, dynamic>()));
   }
 
-  Future<SimulatorState> setFaults({String hold = 'NONE', String purchase = 'NONE', int remaining = 1, int latencyMs = 0}) async {
+  Future<SimulatorState> setFaults({
+    String hold = 'NONE',
+    String purchase = 'NONE',
+    String bein = 'NONE',
+    int remaining = 1,
+    int latencyMs = 0,
+  }) async {
     final r = await _api.post(Endpoints.supplierSimulatorFaults, data: {
       'hold': hold,
       'purchase': purchase,
+      'bein': bein,
       'remaining': remaining,
       'latencyMs': latencyMs,
     });
+    return _api.unwrap(r, (d) => SimulatorState.fromJson((d as Map).cast<String, dynamic>()));
+  }
+
+  /// Simulator: Nojoom's team refunds a card (a refund row in their list).
+  Future<SimulatorState> simulateRefund(String cardId) async {
+    final r = await _api.post(Endpoints.supplierSimulatorRefund, data: {'cardId': cardId});
     return _api.unwrap(r, (d) => SimulatorState.fromJson((d as Map).cast<String, dynamic>()));
   }
 

@@ -8,6 +8,7 @@ import 'package:inteshar/features/inventory/data/definition_repository.dart';
 import 'package:inteshar/features/inventory/domain/product_definition.dart';
 import 'package:inteshar/features/suppliers/data/supplier_repository.dart';
 import 'package:inteshar/features/suppliers/domain/supplier_models.dart';
+import 'package:inteshar/features/suppliers/presentation/supplier_statement_card.dart';
 import 'package:inteshar/shared/widgets/app_snackbar.dart';
 import 'package:inteshar/shared/widgets/confirm_dialog.dart';
 import 'package:inteshar/shared/widgets/design_system.dart';
@@ -66,6 +67,19 @@ class _S {
       'اجعل الطلبات القادمة للمورّد تفشل عمداً لتجربة سلوك نقطة البيع وقائمة المراجعة.');
   String get holdFault => p('On reserve', 'عند الحجز');
   String get purchaseFault => p('On purchase', 'عند الشراء');
+  String get beinFault => p('BeIN subscription', 'اشتراك BeIN');
+  String get simRefund => p('Refund a card (as Nojoom)', 'إرجاع بطاقة (كأنها نجوم)');
+  String get cardIdLabel => p('Nojoom card number', 'رقم البطاقة لدى نجوم');
+  String get bein => p('BeIN follow-up', 'متابعة BeIN');
+  String get beinHelp => p(
+      'BeIN Premium cards whose subscription failed or is still pending. The card was sold; take a failed one up with Nojoom.',
+      'بطاقات BeIN Premium لم يتفعّل اشتراكها أو ما زال قيد التفعيل. البطاقة مُباعة؛ تابع الفاشلة مع نجوم.');
+  String beinStatus(String v) => switch (v) {
+        'success' => p('BeIN active', 'BeIN مفعّل'),
+        'pending' => p('BeIN pending', 'BeIN قيد التفعيل'),
+        'failed' => p('BeIN failed', 'BeIN لم يتفعّل'),
+        _ => v,
+      };
   String get times => p('For the next', 'للطلبات القادمة');
   String get arm => p('Arm', 'تفعيل');
   String get reset => p('Reset simulator', 'إعادة ضبط المحاكي');
@@ -75,6 +89,7 @@ class _S {
         'FAILED' => p('Failed · refunded', 'فشل · أُعيد المبلغ'),
         'UNKNOWN' => p('Unconfirmed', 'غير مؤكد'),
         'NEEDS_REVIEW' => p('Needs review', 'بحاجة مراجعة'),
+        'REFUNDED' => p('Sold · refunded by supplier', 'مُباعة · أرجعها المورّد'),
         'SENT' || 'HELD' || 'CREATED' => p('In progress', 'قيد التنفيذ'),
         _ => s,
       };
@@ -93,6 +108,7 @@ class _SupplierDeskPageState extends ConsumerState<SupplierDeskPage> {
   SupplierStatus? _status;
   List<SupplierOrder> _review = const [];
   List<SupplierOrder> _recent = const [];
+  List<SupplierOrder> _bein = const [];
   List<SupplierOffer> _offers = const [];
   List<ProductDefinition> _liveDefs = const [];
   SimulatorState? _sim;
@@ -119,6 +135,7 @@ class _SupplierDeskPageState extends ConsumerState<SupplierDeskPage> {
       final status = await _repo.status();
       final review = await _repo.orders(status: 'REVIEW');
       final recent = await _repo.orders();
+      final bein = await _repo.orders(status: 'BEIN');
       final offers = await _repo.offers();
       final defs = await DefinitionRepository(api).readAll();
       SimulatorState? sim;
@@ -134,6 +151,7 @@ class _SupplierDeskPageState extends ConsumerState<SupplierDeskPage> {
         _status = status;
         _review = review;
         _recent = recent.take(30).toList();
+        _bein = bein;
         _offers = offers;
         _liveDefs = defs.where((d) => d.isLive).toList();
         _sim = sim;
@@ -187,6 +205,12 @@ class _SupplierDeskPageState extends ConsumerState<SupplierDeskPage> {
                           _statusCard(s),
                           const SizedBox(height: 16),
                           _reviewCard(s),
+                          if (_bein.isNotEmpty) ...[
+                            const SizedBox(height: 16),
+                            _beinCard(s),
+                          ],
+                          const SizedBox(height: 16),
+                          SupplierStatementCard(onChanged: _load),
                           const SizedBox(height: 16),
                           _offersCard(s),
                           const SizedBox(height: 16),
@@ -259,11 +283,25 @@ class _SupplierDeskPageState extends ConsumerState<SupplierDeskPage> {
     );
   }
 
+  Widget _beinCard(_S s) {
+    final cs = Theme.of(context).colorScheme;
+    return InkCard(
+      ruleColor: _bein.any((o) => o.beinStatus == 'failed') ? context.status.danger : context.status.warn,
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        SectionLabel(s.bein),
+        const SizedBox(height: 4),
+        Text(s.beinHelp, style: IntesharType.sans(12, color: cs.onSurfaceVariant)),
+        const SizedBox(height: 8),
+        for (final o in _bein) _orderTile(s, o),
+      ]),
+    );
+  }
+
   Widget _orderTile(_S s, SupplierOrder o, {bool actions = false}) {
     final cs = Theme.of(context).colorScheme;
     final color = switch (o.status) {
       'SUCCEEDED' => context.status.success,
-      'FAILED' => context.status.neutral,
+      'FAILED' || 'REFUNDED' => context.status.neutral,
       'NEEDS_REVIEW' => context.status.danger,
       _ => context.status.inFlight,
     };
@@ -284,9 +322,22 @@ class _SupplierDeskPageState extends ConsumerState<SupplierDeskPage> {
             if (o.operatorPhone != null) o.operatorPhone!,
             if (o.sellerCharge > 0) Formatters.iqdOf(context, o.sellerCharge),
             if (o.cardId != null) '#${o.cardId}',
+            if (o.subscriberPhone != null) o.subscriberPhone!,
           ].join(' · '),
           style: IntesharType.sans(12, color: cs.onSurfaceVariant),
         ),
+        if (o.beinStatus != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: StampPill(
+              label: s.beinStatus(o.beinStatus!),
+              color: switch (o.beinStatus) {
+                'success' => context.status.success,
+                'pending' => context.status.warn,
+                _ => context.status.danger,
+              },
+            ),
+          ),
         if (o.resolution != null || o.responseMessage != null)
           Text(o.resolution ?? o.responseMessage!, style: IntesharType.sans(12, color: cs.onSurfaceVariant)),
         if (actions && o.needsHq)
@@ -444,9 +495,34 @@ class _SupplierDeskPageState extends ConsumerState<SupplierDeskPage> {
     'HOLD_EXPIRED',
     'PRICE_UP',
   ];
+  static const _beinFaults = ['NONE', 'FAILED', 'PENDING'];
   String _holdFault = 'NONE';
   String _purchaseFault = 'NONE';
+  String _beinFault = 'NONE';
   int _times = 1;
+
+  Future<void> _simRefund(_S s) async {
+    final ctrl = TextEditingController();
+    final card = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(s.simRefund),
+        content: TextField(
+          controller: ctrl,
+          autofocus: true,
+          keyboardType: TextInputType.number,
+          decoration: InputDecoration(labelText: s.cardIdLabel),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: Text(s.p('Cancel', 'إلغاء'))),
+          FilledButton(onPressed: () => Navigator.pop(ctx, ctrl.text.trim()), child: Text(s.refund)),
+        ],
+      ),
+    );
+    if (card == null || card.isEmpty || !mounted) return;
+    await _run(() async => _repo.simulateRefund(card),
+        ok: s.p('Refunded on Nojoom\'s side — read their list again on the statement', 'أُرجعت لدى نجوم — اقرأ كشفهم من جديد في الكشف الشهري'));
+  }
 
   Widget _simulatorCard(_S s) {
     final cs = Theme.of(context).colorScheme;
@@ -459,8 +535,8 @@ class _SupplierDeskPageState extends ConsumerState<SupplierDeskPage> {
         Text(s.simHelp, style: IntesharType.sans(12, color: cs.onSurfaceVariant)),
         const SizedBox(height: 4),
         Text(s.simState(sim.sold, sim.openHolds), style: IntesharType.sans(12, color: cs.onSurface, w: FontWeight.w700)),
-        if (sim.holdFault != 'NONE' || sim.purchaseFault != 'NONE')
-          Text('${sim.holdFault} / ${sim.purchaseFault} × ${sim.remaining < 0 ? '∞' : sim.remaining}',
+        if (sim.holdFault != 'NONE' || sim.purchaseFault != 'NONE' || sim.beinFault != 'NONE')
+          Text('${sim.holdFault} / ${sim.purchaseFault} / ${sim.beinFault} × ${sim.remaining < 0 ? '∞' : sim.remaining}',
               style: IntesharType.mono(12, color: context.status.warn, w: FontWeight.w700)),
         const SizedBox(height: 10),
         DropdownButtonFormField<String>(
@@ -479,6 +555,14 @@ class _SupplierDeskPageState extends ConsumerState<SupplierDeskPage> {
           onChanged: (v) => setState(() => _purchaseFault = v ?? 'NONE'),
         ),
         const SizedBox(height: 8),
+        DropdownButtonFormField<String>(
+          initialValue: _beinFault,
+          isExpanded: true,
+          decoration: InputDecoration(labelText: s.beinFault),
+          items: [for (final f in _beinFaults) DropdownMenuItem(value: f, child: Text(f))],
+          onChanged: (v) => setState(() => _beinFault = v ?? 'NONE'),
+        ),
+        const SizedBox(height: 8),
         DropdownButtonFormField<int>(
           initialValue: _times,
           decoration: InputDecoration(labelText: s.times),
@@ -486,14 +570,18 @@ class _SupplierDeskPageState extends ConsumerState<SupplierDeskPage> {
           onChanged: (v) => setState(() => _times = v ?? 1),
         ),
         const SizedBox(height: 10),
-        Wrap(spacing: 8, children: [
+        Wrap(spacing: 8, runSpacing: 8, children: [
           FilledButton(
             onPressed: _busy
                 ? null
                 : () => _run(() async {
-                      await _repo.setFaults(hold: _holdFault, purchase: _purchaseFault, remaining: _times);
+                      await _repo.setFaults(hold: _holdFault, purchase: _purchaseFault, bein: _beinFault, remaining: _times);
                     }, ok: s.p('Armed', 'تم التفعيل')),
             child: Text(s.arm),
+          ),
+          OutlinedButton(
+            onPressed: _busy ? null : () => _simRefund(s),
+            child: Text(s.simRefund),
           ),
           OutlinedButton(
             onPressed: _busy ? null : () => _run(() async => _repo.resetSimulator(), ok: s.p('Reset', 'تمت إعادة الضبط')),

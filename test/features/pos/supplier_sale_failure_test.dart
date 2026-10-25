@@ -28,6 +28,21 @@ void main() {
     }
   });
 
+  test('BeIN subscriber problems say nothing was sold, and pass on BeIN\'s reason', () {
+    final missing = classify('SUBSCRIBER_REQUIRED — Enter the subscriber\'s first and last name', 400);
+    expect(missing.outcomeUnknown, isFalse);
+    expect(missing.headline, contains('BeIN'));
+
+    final rejected = classify(
+        'SUBSCRIBER_REJECTED — BeIN Connect did not accept the subscriber: Invalid phone number. Nothing was charged.', 409);
+    expect(rejected.outcomeUnknown, isFalse);
+    expect(rejected.detail, contains('لم تُبَع أي بطاقة'));
+    expect(rejected.detail, contains('(Invalid phone number)'));
+
+    expect(classify('BEIN_UNAVAILABLE — BeIN Connect is not answering.', 503).outcomeUnknown, isFalse,
+        reason: 'the province list failing is not a sale in doubt');
+  });
+
   test('English copy is used when the app is in English', () {
     expect(classify('OUT_OF_STOCK — none left', 409, ar: false).headline, 'The supplier has run out of this card.');
   });

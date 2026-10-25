@@ -43,6 +43,11 @@ class _S {
   String get sales => p('Sales', 'مبيعات');
   String get refunds => p('Refunds', 'مرتجعات');
   String get payments => p('Payments', 'مدفوعات');
+  String get earned => p('Owed to you', 'مستحق لك');
+  String get margin => p('You keep', 'ربحك');
+  String get earnedHelp => p(
+      'Owed to you: what your accounts owe you for this month\'s Nojoom sales. You keep: that minus what you owe for the same cards.',
+      'مستحق لك: ما تدين به حساباتك لك عن مبيعات نجوم هذا الشهر. ربحك: هذا المبلغ مطروحاً منه ما تدين به أنت عن البطاقات نفسها.');
   String type(String t) => switch (t) {
         'SALE' => p('Sale', 'بيع'),
         'REFUND' => p('Refund', 'إرجاع'),
@@ -302,7 +307,18 @@ class _StatementSheetState extends State<_StatementSheet> {
                 StampPill(label: '${s.sales} ${Formatters.iqdOf(context, st.sales)}', color: context.tones.brand),
                 StampPill(label: '${s.payments} ${Formatters.iqdOf(context, st.payments)}', color: context.status.success),
                 if (st.refunds > 0) StampPill(label: '${s.refunds} ${Formatters.iqdOf(context, st.refunds)}', color: context.status.neutral),
+                if (st.earned != null && st.earned! > 0)
+                  StampPill(label: '${s.earned} ${Formatters.iqdOf(context, st.earned!)}', color: context.tones.brand),
+                if (st.margin != null && (st.earned ?? 0) > 0)
+                  StampPill(
+                    label: '${s.margin} ${Formatters.iqdOf(context, st.margin!)}',
+                    color: st.margin! >= 0 ? context.status.success : context.status.danger,
+                  ),
               ]),
+              if (st.earned != null && st.earned! > 0) ...[
+                const SizedBox(height: 6),
+                Text(s.earnedHelp, style: IntesharType.sans(12, color: cs.onSurfaceVariant)),
+              ],
               const SizedBox(height: 8),
               ConstrainedBox(
                 constraints: BoxConstraints(maxHeight: MediaQuery.of(context).size.height * 0.5),

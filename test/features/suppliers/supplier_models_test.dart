@@ -60,4 +60,65 @@ void main() {
     expect(Entity.fromJson({'id': 'e', 'type': 'STORE', 'suppliersEnabled': true}).suppliersEnabled, isTrue);
     expect(Entity.fromJson({'id': 'e', 'type': 'STORE'}).suppliersEnabled, isFalse);
   });
+
+  test('a premium order carries its BeIN result and only a masked phone', () {
+    final o = SupplierOrder.fromJson({
+      'id': 'o3',
+      'status': 'SUCCEEDED',
+      'packageType': 'premium',
+      'beinStatus': 'failed',
+      'subscriberPhone': '+9647•••••4567',
+    });
+    expect(o.beinStatus, 'failed');
+    expect(o.subscriberPhone, '+9647•••••4567');
+    expect(o.canPassRefundDown, isTrue);
+    expect(SupplierOrder.fromJson({'id': 'o4', 'status': 'REFUNDED'}).canPassRefundDown, isFalse);
+  });
+
+  test('the monthly statement reads totals, coverage and differences', () {
+    final st = SupplierStatement.fromJson({
+      'month': '2026-10',
+      'cards': 2,
+      'cost': 47000,
+      'income': 48000,
+      'margin': 1000,
+      'owedToSupplier': 47000,
+      'supplierNet': 47000,
+      'daysInPeriod': 25,
+      'daysSynced': 25,
+      'daysMissing': [],
+      'lines': [
+        {'sku': 'NJ-NET1', 'category': 'إنترنت شهر', 'governorate': 'BAGHDAD', 'cards': 2, 'cost': 47000, 'income': 48000, 'margin': 1000},
+      ],
+      'differences': [
+        {'kind': 'SUPPLIER_REFUND', 'orderId': 'o1', 'cardId': '1001', 'status': 'SUCCEEDED', 'ourPrice': 23500},
+        {'kind': 'NOT_OURS', 'cardId': '1002', 'theirPrice': 23500},
+        {'kind': 'SUPPLIER_REFUND', 'orderId': 'o2', 'cardId': '1003', 'status': 'NEEDS_REVIEW'},
+      ],
+      'differenceCount': 3,
+    });
+    expect(st.complete, isTrue);
+    expect(st.gap, 0);
+    expect(st.lines.single.margin, 1000);
+    expect(st.differences.map((d) => d.canPassRefundDown), [true, false, false],
+        reason: 'only a sold card can be passed down; one still in review is refunded from the review list');
+
+    final partial = SupplierStatement.fromJson({'daysMissing': ['2026-10-01'], 'owedToSupplier': 100, 'supplierNet': 0});
+    expect(partial.complete, isFalse);
+    expect(partial.gap, 100);
+  });
+
+  test('a credit statement reads what an agent earned and kept, null when it does not apply', () {
+    final a2 = CreditStatement.fromJson({'account': {'entityId': 'a2'}, 'earned': 52000, 'margin': 2000});
+    expect(a2.earned, 52000);
+    expect(a2.margin, 2000);
+    final shop = CreditStatement.fromJson({'account': {'entityId': 's1'}});
+    expect(shop.earned, isNull);
+    expect(shop.margin, isNull);
+  });
+
+  test('the simulator state reads the BeIN fault', () {
+    expect(SimulatorState.fromJson({'faults': {'bein': 'PENDING'}}).beinFault, 'PENDING');
+    expect(SimulatorState.fromJson({}).beinFault, 'NONE');
+  });
 }

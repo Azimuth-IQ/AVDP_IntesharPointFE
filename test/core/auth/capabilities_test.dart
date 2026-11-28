@@ -379,15 +379,12 @@ void main() {
   });
 
   group('AgentUserPreset capability sets', () {
-    test('admin preset contains all capabilities', () {
-      expect(
-        AgentUserPreset.admin.capabilities,
-        containsAll(Capability.values),
-      );
-      expect(
-        AgentUserPreset.admin.capabilities.length,
-        Capability.values.length,
-      );
+    test('admin preset contains every agency capability (none of the HQ-only ones)', () {
+      final agency = Capability.values.where((c) => !hqOnlyCapabilities.contains(c));
+      expect(AgentUserPreset.admin.capabilities, containsAll(agency));
+      expect(AgentUserPreset.admin.capabilities.length, agency.length);
+      // PROD-040: the price-change log is HQ's; an agent admin is never given it.
+      expect(AgentUserPreset.admin.capabilities, isNot(contains(Capability.VIEW_PRICE_LOG)));
     });
 
     test('pricing preset: MANAGE_PRICING + VIEW_REPORTS only', () {
@@ -434,9 +431,10 @@ void main() {
   // presetForCapabilities — reverse lookup
   // -------------------------------------------------------------------------
   group('presetForCapabilities — reverse lookup', () {
-    test('returns admin for ADMIN role + all caps', () {
+    test('returns admin for ADMIN role + all agency caps', () {
       expect(
-        presetForCapabilities(UserRole.ADMIN, Capability.values.toSet()),
+        presetForCapabilities(UserRole.ADMIN,
+            Capability.values.where((c) => !hqOnlyCapabilities.contains(c)).toSet()),
         AgentUserPreset.admin,
       );
     });

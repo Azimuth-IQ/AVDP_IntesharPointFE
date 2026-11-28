@@ -254,6 +254,7 @@ void main() {
 
     expect(api.setBulkBodies, hasLength(2), reason: 'the same file was applied again after the code');
     expect(api.setBulkBodies.last, api.setBulkBodies.first);
+    expect((api.setBulkBodies.first as Map)['source'], 'SHEET', reason: 'PROD-040: the log says "Excel sheet"');
     expect(find.textContaining('Applied'), findsOneWidget);
     expect(find.textContaining('PRICING_LOCKED'), findsNothing);
   });
@@ -303,6 +304,7 @@ void main() {
     await tester.tap(find.textContaining('Save prices'));
     await tester.pumpAndSettle();
     expect(api.setBulkBodies, hasLength(1));
+    expect((api.setBulkBodies.single as Map)['source'], 'PAGE', reason: 'PROD-040: the log says "price page"');
   });
 
   testWidgets('HQ is not held to the floor and sees no hint', (tester) async {

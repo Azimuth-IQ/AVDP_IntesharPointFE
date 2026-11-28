@@ -24,6 +24,7 @@ import 'package:inteshar/features/notifications/presentation/notifications_inbox
 import 'package:inteshar/features/settings/presentation/working_hours_page.dart';
 import 'package:inteshar/features/companies/presentation/companies_page.dart';
 import 'package:inteshar/features/company_portal/presentation/company_accounts_page.dart';
+import 'package:inteshar/features/price_log/presentation/price_log_page.dart';
 import 'package:inteshar/features/company_portal/presentation/company_portal_page.dart';
 import 'package:inteshar/features/pos/presentation/pos_home_page.dart';
 import 'package:inteshar/features/pos/presentation/pos_pin_lock_page.dart';
@@ -203,6 +204,7 @@ final routerProvider = Provider<GoRouter>((ref) {
           GoRoute(path: '/hq/chat', builder: (_, _) => const ChatThreadsPage()),
           GoRoute(path: '/hq/pos-users', builder: (_, _) => const PosAdminPage()),
           GoRoute(path: '/hq/company-accounts', builder: (_, _) => const CompanyAccountsPage()), // PROD-037
+          GoRoute(path: '/hq/price-log', builder: (_, _) => const PriceLogPage()), // PROD-040
 
           // Agent1
           GoRoute(path: '/agent1/home', builder: (_, _) => const DashboardPage()),

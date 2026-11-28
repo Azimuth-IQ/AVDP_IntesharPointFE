@@ -46,13 +46,18 @@ class PricingRepository {
   /// B-059: apply the same price list to one or more agents (Excel re-upload).
   /// [entityIds] empty = the caller itself. Each row = {sku, governorate?, price}.
   /// Returns per-agent applied counts.
+  ///
+  /// PROD-040: [source] tells the price-change log how the prices came in — 'PAGE' (the
+  /// page's Save) or 'SHEET' (an Excel sheet).
   Future<Map<String, int>> setBulk({
     required List<Map<String, dynamic>> prices,
     List<String> entityIds = const [],
+    String? source,
   }) async {
     final r = await _api.post(Endpoints.pricingSetBulk, data: {
       if (entityIds.isNotEmpty) 'entityIds': entityIds,
       'prices': prices,
+      'source': ?source,
     });
     return _api.unwrap(r, (d) {
       final m = (d as Map).cast<String, dynamic>();

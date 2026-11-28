@@ -31,6 +31,8 @@ String? _capHint(BuildContext c, Capability cap) => switch (cap) {
       Capability.MANAGE_AGENTS =>
         _tr(c, 'الوكلاء والكيانات والمتاجر', 'Agents, entities & stores'),
       Capability.MANAGE_COMPANIES => _tr(c, 'كتالوج الشركات', 'Companies catalog'),
+      Capability.VIEW_PRICE_LOG => _tr(c, 'من غيّر أي سعر ومتى — للقراءة فقط',
+          'Who changed which price, and when — read-only'),
       _ => null,
     };
 

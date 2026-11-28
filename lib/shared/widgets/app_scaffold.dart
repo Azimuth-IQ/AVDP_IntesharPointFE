@@ -425,6 +425,15 @@ class AppShell extends ConsumerWidget {
             required: Capability.AGENT_ADMIN,
             group: 'administration',
           ),
+          // PROD-040: who changed which price — HQ users given the permission only.
+          _NavItem(
+            Icons.price_change_outlined,
+            Icons.price_change,
+            l.localeName.startsWith('ar') ? 'سجل تغيير الأسعار' : 'Price-change log',
+            '/hq/price-log',
+            required: Capability.VIEW_PRICE_LOG,
+            group: 'oversight',
+          ),
           _NavItem(
             Icons.schedule_outlined,
             Icons.schedule,

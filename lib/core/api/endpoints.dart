@@ -132,6 +132,7 @@ class Endpoints {
   static const companyAccountsActivity = '/api/company-accounts/activity';
   static const pricingCatalog = '/api/pricing/catalog';
   static const pricingSet = '/api/pricing/set';
+  static const priceChanges = '/api/price-changes';             // PROD-040 HQ price-change log
   static const pricingSetBulk = '/api/pricing/set-bulk';       // B-059 Excel bulk apply
   static const pricingUnpricedAgents = '/api/pricing/unpriced-agents'; // B-060 HQ oversight
   static const pricingUnlock = '/api/pricing/unlock'; // PROD-026: a Main Agent opens pricing with the code

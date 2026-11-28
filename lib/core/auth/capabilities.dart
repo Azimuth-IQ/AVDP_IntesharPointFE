@@ -34,7 +34,15 @@ enum Capability {
 
   /// May manage the companies (voucher providers) catalog. Split out of [AGENT_ADMIN].
   MANAGE_COMPANIES,
+
+  /// PROD-040 (HQ only): may read the price-change log. HQ's full admins have it; any other
+  /// HQ user only when ticked. Never offered to an agent's users (see [hqOnlyCapabilities]).
+  VIEW_PRICE_LOG,
 }
+
+/// PROD-040: capabilities that mean something only on HQ's own users — never part of an
+/// agent's presets.
+const hqOnlyCapabilities = {Capability.VIEW_PRICE_LOG};
 
 extension CapabilityX on Capability {
   String get en => switch (this) {
@@ -46,6 +54,7 @@ extension CapabilityX on Capability {
         Capability.MANAGE_CATALOG => 'Manage catalog',
         Capability.MANAGE_AGENTS => 'Manage agents',
         Capability.MANAGE_COMPANIES => 'Manage companies',
+        Capability.VIEW_PRICE_LOG => 'Price-change log',
       };
 
   String get ar => switch (this) {
@@ -57,6 +66,7 @@ extension CapabilityX on Capability {
         Capability.MANAGE_CATALOG => 'إدارة الكتالوج',
         Capability.MANAGE_AGENTS => 'إدارة الوكلاء',
         Capability.MANAGE_COMPANIES => 'إدارة الشركات',
+        Capability.VIEW_PRICE_LOG => 'سجل تغيير الأسعار',
       };
 
   String label(String localeCode) =>
@@ -98,7 +108,8 @@ extension AgentUserPresetX on AgentUserPreset {
       this == AgentUserPreset.admin ? UserRole.ADMIN : UserRole.USER;
 
   Set<Capability> get capabilities => switch (this) {
-        AgentUserPreset.admin => Capability.values.toSet(),
+        AgentUserPreset.admin =>
+            Capability.values.where((c) => !hqOnlyCapabilities.contains(c)).toSet(),
         AgentUserPreset.pricing => {
             Capability.MANAGE_PRICING,
             Capability.VIEW_REPORTS,

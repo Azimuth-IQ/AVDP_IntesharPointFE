@@ -695,6 +695,7 @@ class _PricingPageState extends ConsumerState<PricingPage> {
         entityIds: [
           if (_targetId != null && _targetId!.isNotEmpty) _targetId!,
         ],
+        source: 'PAGE', // PROD-040: the price-change log says "price page"
       );
       // One target, so one count — but take the smallest either way rather than
       // reporting the most flattering number.
@@ -1019,6 +1020,7 @@ class _PricingPageState extends ConsumerState<PricingPage> {
           result = await _repo.setBulk(
             prices: parsed,
             entityIds: targetIds, // empty = self only; non-empty = exactly these
+            source: 'SHEET', // PROD-040: the price-change log says "Excel sheet"
           );
           break;
         } catch (e) {

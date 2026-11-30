@@ -1,3 +1,5 @@
+import 'package:inteshar/core/utils/formatters.dart';
+
 /// One row of the balance reports (#1 POS balances, #2 agent balances) from
 /// `GET /api/reports/balances`. Mirrors backend `Pricing/DTOs/BalanceRosterRow`.
 /// [data] as rows of [T].
@@ -198,6 +200,39 @@ class UploadsRow {
         sku: j['sku'] as String? ?? '',
         count: (j['count'] as num?)?.toInt() ?? 0,
       );
+}
+
+/// PROD-045: an upload's date, in Baghdad time (the server's report days are Baghdad days). '' when unknown.
+String uploadDate(DateTime? at) => at == null ? '' : Formatters.date(Formatters.baghdad(at));
+
+/// PROD-045: an upload's time, in Baghdad time. '' when unknown.
+String uploadTime(DateTime? at) => at == null ? '' : Formatters.time(Formatters.baghdad(at));
+
+/// PROD-045: the uploaded-cards Excel sheet. One line per upload with its date and its time (Baghdad) as two
+/// columns, so Excel can filter by day; a server from before sends sums with no time, and the two columns are
+/// left out. Counts are numbers, so they total in Excel (UX-42).
+({List<String> headers, List<List<Object>> rows}) uploadsSheet(
+  List<UploadsRow> list, {
+  required String date,
+  required String time,
+  required String mainAgent,
+  required String governorate,
+  required String company,
+  required String category,
+  required String cards,
+  required String Function(String) gov,
+}) {
+  final perUpload = list.any((r) => r.at != null);
+  return (
+    headers: [if (perUpload) ...[date, time], mainAgent, governorate, company, category, cards],
+    rows: [
+      for (final r in list)
+        [
+          if (perUpload) ...[uploadDate(r.at), uploadTime(r.at)],
+          r.agentName, gov(r.governorate), r.companyName, r.category, r.count,
+        ],
+    ],
+  );
 }
 
 /// The server writes an Instant as ISO text or as epoch seconds (with a fraction); shown in local time.

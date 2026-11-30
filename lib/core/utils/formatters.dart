@@ -55,6 +55,11 @@ class Formatters {
   static String date(DateTime d) => DateFormat('yyyy-MM-dd').format(d);
   static String time(DateTime d) => DateFormat('HH:mm').format(d);
   static String dateTime(DateTime d) => DateFormat('yyyy-MM-dd HH:mm').format(d);
+
+  /// [d] as a Baghdad wall-clock time. Iraq keeps UTC+3 all year (no daylight saving since 2008). The server's
+  /// report days are Baghdad days, so a time shown beside them is Baghdad time too — whatever zone the PC is set to
+  /// (PROD-045).
+  static DateTime baghdad(DateTime d) => d.toUtc().add(const Duration(hours: 3));
 }
 
 /// B-093: groups digits with thousand separators AS THE OPERATOR TYPES, so a money

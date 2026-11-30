@@ -67,6 +67,37 @@ void main() {
     });
   });
 
+  group('date and time', () {
+    test('shown in Baghdad time, whatever zone the device is in — the day rolls over at Baghdad midnight', () {
+      final late = UploadsRow.fromJson({'at': '2026-11-30T21:30:00Z'}).at; // 00:30 on 1 Dec in Baghdad
+      expect(uploadDate(late), '2026-12-01');
+      expect(uploadTime(late), '00:30');
+      expect(uploadDate(DateTime.utc(2026, 11, 30, 7, 15)), '2026-11-30');
+      expect(uploadTime(DateTime.utc(2026, 11, 30, 7, 15)), '10:15');
+      expect(uploadDate(null), '');
+      expect(uploadTime(null), '');
+    });
+
+    test('the Excel sheet has the date and the time as two columns; the counts stay numbers', () {
+      final rows = [
+        UploadsRow.fromJson({'batchId': 'b2', 'at': '2026-11-30T09:15:00Z', 'agentName': 'تجريبي',
+          'companyName': 'Asiacell', 'category': 'آسيا 5000', 'governorate': 'BAGHDAD', 'count': 100}),
+      ];
+      final sheet = uploadsSheet(rows,
+          date: 'التاريخ', time: 'الوقت (بغداد)', mainAgent: 'الوكيل', governorate: 'المحافظة',
+          company: 'الشركة', category: 'الفئة', cards: 'العدد', gov: (g) => g == 'BAGHDAD' ? 'بغداد' : g);
+      expect(sheet.headers, ['التاريخ', 'الوقت (بغداد)', 'الوكيل', 'المحافظة', 'الشركة', 'الفئة', 'العدد']);
+      expect(sheet.rows.single, ['2026-11-30', '12:15', 'تجريبي', 'بغداد', 'Asiacell', 'آسيا 5000', 100]);
+      expect(sheet.rows.single.last, isA<int>(), reason: 'sums in Excel');
+    });
+
+    test('a server from before (sums, no time) leaves the two columns out rather than leave them blank', () {
+      final sheet = uploadsSheet([UploadsRow.fromJson({'agentName': 'x', 'count': 3})],
+          date: 'D', time: 'T', mainAgent: 'A', governorate: 'G', company: 'C', category: 'K', cards: 'N', gov: (g) => g);
+      expect(sheet.headers, ['A', 'G', 'C', 'K', 'N']);
+    });
+  });
+
   group('repository', () {
     test('reads one row per upload, newest first as the server sends them', () async {
       final api = _FakeApi();
@@ -107,9 +138,12 @@ void main() {
       await tester.tap(find.text('Uploaded'));
       await tester.pumpAndSettle();
 
-      expect(find.text('التاريخ والوقت'), findsOneWidget, reason: 'the date-and-time column');
-      expect(find.text('2026-11-30 10:15'), findsOneWidget);
-      expect(find.text('2026-11-29 18:40'), findsOneWidget);
+      expect(find.text('التاريخ'), findsOneWidget, reason: 'the date column');
+      expect(find.text('الوقت (بغداد)'), findsOneWidget, reason: 'the time column, in Baghdad time');
+      expect(find.text('2026-11-30'), findsOneWidget);
+      expect(find.text('10:15'), findsOneWidget);
+      expect(find.text('2026-11-29'), findsOneWidget);
+      expect(find.text('18:40'), findsOneWidget);
       expect(find.text('عمليات الرفع'), findsOneWidget, reason: 'the total counts uploads, not categories');
       expect(find.text('6,200'), findsOneWidget, reason: 'total cards 5,000 + 1,200');
     });

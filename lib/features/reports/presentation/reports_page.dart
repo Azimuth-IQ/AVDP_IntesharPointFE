@@ -130,8 +130,9 @@ class _RS {
   String get totalMoved => p('Total moved', 'إجمالي المحوَّل');
   String get totalSoldCards => p('Total cards sold', 'إجمالي الكروت المباعة');
   String get totalUploaded => p('Total cards uploaded', 'إجمالي الكروت المرفوعة');
-  // PROD-045: the per-upload rows.
-  String get uploadAt => p('Date & time', 'التاريخ والوقت');
+  // PROD-045: the per-upload rows — the date and the time as two columns, on screen and in Excel.
+  String get uploadDate => p('Date', 'التاريخ');
+  String get uploadTime => p('Time (Baghdad)', 'الوقت (بغداد)');
   String get uploadsCount => p('Uploads', 'عمليات الرفع');
   String get emptyInRange =>
       p('Nothing in this date range.', 'لا توجد بيانات ضمن هذه المدة.');
@@ -912,20 +913,19 @@ class _ReportsPageState extends ConsumerState<ReportsPage> {
         ];
         return _Export([s.mainAgent, s.subAgent, s.governorate, s.company, s.category, s.cards], rows, 'total_sold');
       case 'uploaded':
-        final list = _uploadsIn(data);
-        // PROD-045: one line per upload, with its date and time, when the server gives them.
-        final perUpload = list.any((r) => r.at != null);
-        final rows = <List<XlsxCell>>[
-          for (final r in list)
-            [
-              if (perUpload) r.at == null ? '' : Formatters.dateTime(r.at!),
-              r.agentName, gov(r.governorate), r.companyName, r.category, r.count,
-            ],
-        ];
+        final sheet = uploadsSheet(
+          _uploadsIn(data),
+          date: s.uploadDate,
+          time: s.uploadTime,
+          mainAgent: s.mainAgent,
+          governorate: s.governorate,
+          company: s.company,
+          category: s.category,
+          cards: s.cards,
+          gov: gov,
+        );
         final tag = _slug(_upCompany ?? '');
-        return _Export(
-            [if (perUpload) s.uploadAt, s.mainAgent, s.governorate, s.company, s.category, s.cards], rows,
-            tag.isEmpty ? 'uploaded' : 'uploaded-$tag');
+        return _Export(sheet.headers, sheet.rows, tag.isEmpty ? 'uploaded' : 'uploaded-$tag');
       default:
         return null;
     }
@@ -2225,7 +2225,7 @@ class _UploadsReport extends StatelessWidget {
         delta: delta,
       ),
       columns: [
-        if (perUpload) _RCol(s.uploadAt, flex: 3),
+        if (perUpload) ...[_RCol(s.uploadDate, flex: 2), _RCol(s.uploadTime, flex: 2)],
         _RCol('${s.company} · ${s.category}', flex: 4, primary: true),
         _RCol(s.mainAgent, flex: 3),
         _RCol(s.governorate, flex: 2),
@@ -2234,7 +2234,7 @@ class _UploadsReport extends StatelessWidget {
       rows: [
         for (final r in rows)
           [
-            if (perUpload) _RCell(r.at == null ? '' : Formatters.dateTime(r.at!)),
+            if (perUpload) ...[_RCell(uploadDate(r.at)), _RCell(uploadTime(r.at))],
             _RCell([r.companyName, r.category].where((x) => x.isNotEmpty).join(' · ')),
             _RCell(r.agentName),
             _RCell(r.governorate.isEmpty ? '' : governorateLabel(r.governorate, loc)),
@@ -2759,9 +2759,9 @@ class ReportsPreviewPage extends StatelessWidget {
 
   // PROD-045: one row per upload, with its date and time.
   static final _uploads = [
-    UploadsRow(batchId: 'b2', at: DateTime(2026, 11, 30, 10, 15), agentName: 'وكيل بغداد',
+    UploadsRow(batchId: 'b2', at: DateTime.utc(2026, 11, 30, 7, 15), // 10:15 Baghdad agentName: 'وكيل بغداد',
         governorate: 'BAGHDAD', companyName: 'Asiacell', category: 'Asia 5,000', count: 5000),
-    UploadsRow(batchId: 'b1', at: DateTime(2026, 11, 29, 18, 40), agentName: 'Basra Main',
+    UploadsRow(batchId: 'b1', at: DateTime.utc(2026, 11, 29, 15, 40), // 18:40 Baghdad agentName: 'Basra Main',
         governorate: 'BASRA', companyName: 'Zain', category: 'Zain 10,000', count: 1200),
   ];
 

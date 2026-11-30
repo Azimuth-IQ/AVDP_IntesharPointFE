@@ -62,7 +62,12 @@ class _PrinterPickerPageState extends ConsumerState<PrinterPickerPage>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _service = ref.read(printerServiceProvider.notifier);
-    _refresh();
+    // PROD-048: nothing to discover on the website or an iPhone — the page says so instead.
+    if (PrinterService.printingSupported) {
+      _refresh();
+    } else {
+      _loading = false;
+    }
   }
 
   /// B-150: the Bluetooth card sends the operator to Android's settings; coming
@@ -361,6 +366,39 @@ class _PrinterPickerPageState extends ConsumerState<PrinterPickerPage>
         );
       }),
     ];
+
+    // PROD-048: the website and an iPhone cannot print — say so plainly, search for nothing.
+    if (!PrinterService.printingSupported) {
+      return Scaffold(
+        appBar: AppBar(
+          title: Text(l.printerPickerTitle, style: Theme.of(context).appBarTheme.titleTextStyle),
+        ),
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(IntesharSpacing.xl),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              Icon(Icons.print_disabled_outlined, size: 48, color: cs.onSurfaceVariant),
+              const SizedBox(height: IntesharSpacing.md),
+              Text(
+                ar
+                    ? 'الطباعة تعمل من تطبيق نقطة البيع على أجهزة أندرويد فقط.'
+                    : 'Printing works only from the POS app on Android devices.',
+                textAlign: TextAlign.center,
+                style: IntesharType.sans(16, w: IntesharWeight.bold),
+              ),
+              const SizedBox(height: IntesharSpacing.sm),
+              Text(
+                ar
+                    ? 'المتصفح والآيفون ما يتصلون بالطابعة. وصّل الطابعة من جهاز نقطة البيع.'
+                    : 'A browser or an iPhone cannot reach a printer. Connect the printer from the POS device.',
+                textAlign: TextAlign.center,
+                style: IntesharType.sans(13, color: cs.onSurfaceVariant),
+              ),
+            ]),
+          ),
+        ),
+      );
+    }
 
     return Scaffold(
       appBar: AppBar(

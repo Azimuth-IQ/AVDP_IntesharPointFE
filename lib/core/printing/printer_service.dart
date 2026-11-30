@@ -579,11 +579,22 @@ class PrinterService extends Notifier<PrinterState> {
   Stream<List<ScanResult>> scan({
     Duration timeout = const Duration(seconds: 8),
   }) {
+    // PROD-048: off Android (the website, an iPhone) there is no Bluetooth printing. FlutterBluePlus fails there
+    // and its results stream never closes, so the screen spun forever and reported an error: answer "nothing
+    // found" at once instead — the same guard every other transport already has.
+    if (!printingSupported) return Stream.value(const <ScanResult>[]);
     FlutterBluePlus.startScan(timeout: timeout);
     return FlutterBluePlus.scanResults;
   }
 
-  void stopScan() => FlutterBluePlus.stopScan();
+  void stopScan() {
+    if (!printingSupported) return; // PROD-048: nothing to stop off Android.
+    FlutterBluePlus.stopScan();
+  }
+
+  /// PROD-048: receipts print only from the Android POS app (built-in head, Bluetooth, USB, network). The
+  /// website and an iPhone (the web app in Safari) have no printer path at all.
+  static bool get printingSupported => !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
   /// BLE peripherals the system already knows about — a separate list from the
   /// bonded **Classic** devices in [PrinterInventory.bondedClassic]. Do not merge

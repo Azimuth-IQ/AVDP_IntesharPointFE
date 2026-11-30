@@ -150,16 +150,14 @@ class _SystemActivityPageState extends ConsumerState<SystemActivityPage> {
 
   Future<void> _loadOverview() async {
     setState(() => _overviewLoading = true);
+    // PROD-049: both are asked at once, and the figures show the moment the overview answers. The
+    // «agents without prices» warning used to be awaited first, so one slow extra held the whole page.
+    final unpricedDone = _loadUnpriced();
     try {
       final o = await _repo().overview();
-      List<UnpricedAgent> unpriced = const [];
-      try {
-        unpriced = await PricingRepository(ref.read(apiClientProvider)).unpricedAgents();
-      } catch (_) {}
       if (!mounted) return;
       setState(() {
         _overview = o;
-        _unpriced = unpriced;
         _overviewLoading = false;
       });
     } catch (_) {
@@ -167,6 +165,18 @@ class _SystemActivityPageState extends ConsumerState<SystemActivityPage> {
       // The KPI strip degrades to "—"; the feeds carry their own errors.
       setState(() => _overviewLoading = false);
     }
+    await unpricedDone; // a pull-to-refresh ends when both have answered
+  }
+
+  /// B-060's warning card; it fills in whenever its answer arrives.
+  Future<void> _loadUnpriced() async {
+    List<UnpricedAgent> unpriced = const [];
+    try {
+      unpriced = await PricingRepository(ref.read(apiClientProvider)).unpricedAgents();
+    } catch (_) {
+      // An extra: without it the page is still complete.
+    }
+    if (mounted) setState(() => _unpriced = unpriced);
   }
 
   Future<void> _reload<T>(_PagedFeed<T> feed) async {

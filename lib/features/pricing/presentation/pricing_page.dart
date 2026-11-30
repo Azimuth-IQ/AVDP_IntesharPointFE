@@ -19,6 +19,7 @@ import 'package:inteshar/features/entities/domain/entity_summary_row.dart';
 import 'package:inteshar/features/entities/domain/entity_type.dart';
 import 'package:inteshar/features/entities/presentation/confirm_code_dialog.dart';
 import 'package:inteshar/features/pricing/data/pricing_repository.dart';
+import 'package:inteshar/features/pricing/domain/agent_price_matrix.dart';
 import 'package:inteshar/features/pricing/domain/price_filter.dart';
 import 'package:inteshar/features/pricing/domain/price_sheet.dart';
 import 'package:inteshar/features/pricing/domain/pricing_models.dart';
@@ -145,6 +146,46 @@ class _S {
   String get bulkHint => p(
       'Download these rows as Excel, edit the price column, upload it back — faster than typing each one.',
       'نزّل هذه الصفوف كملف Excel، عدّل عمود السعر، ثم أعد رفعه — أسرع من كتابة كل صف.');
+  // PROD-041 (client 29 Nov, the owner 30 Nov): one sheet with a price column per agent, uploaded back.
+  String get exportAll => p('Export all', 'تصدير الكل');
+  String exportAllTip(EntityType? tier) => switch (tier) {
+        EntityType.AGENT1 => p('One sheet: a price column for each main agent', 'ملف واحد: عمود أسعار لكل وكيل رئيسي'),
+        EntityType.AGENT2 => p('One sheet: a price column for each sub-agent', 'ملف واحد: عمود أسعار لكل وكيل فرعي'),
+        _ => p('One sheet: a price column for each agent', 'ملف واحد: عمود أسعار لكل وكيل'),
+      };
+  String get matrixSheet => p('Prices', 'الأسعار');
+  String get matrixNotesSheet => p('Notes', 'ملاحظات');
+  String get matrixIdRow => p('Agent ID — do not edit this row', 'معرّف الوكيل — لا تعدّل هذا الصف');
+  List<String> get matrixNotes => [
+        p('One column per agent. Change the prices you want, then upload the file on the Prices page (Upload).',
+            'عمود لكل وكيل. عدّل الأسعار التي تريدها ثم ارفع الملف من صفحة الأسعار (رفع).'),
+        p('A grey italic price is what the agent inherits: it has no price of its own yet.',
+            'السعر الرمادي المائل هو السعر الموروث: لم يُحدَّد للوكيل سعر خاص بعد.'),
+        p('An empty cell, or a price left as it is, changes nothing.',
+            'الخانة الفارغة، أو السعر المتروك كما هو، لا يغيّر شيئًا.'),
+        p('Do not edit the second row: it tells the upload which agent each column belongs to.',
+            'لا تعدّل الصف الثاني: منه يعرف الرفع لأي وكيل كل عمود.'),
+        p('Asiacell / Zain: a price below what the agent inherits is not saved; the upload lists each one.',
+            'آسيا سيل / زين: السعر الأقل من سعر الجهة الأعلى لا يُحفظ، ويُعرض كل واحد منها عند الرفع.'),
+      ];
+  String get matrixTitle => p('Prices for all agents', 'أسعار كل الوكلاء');
+  String matrixSummary(int prices, int agents) => p(
+      '${pricesPhrase(prices)} to change, for ${accountsPhrase(agents)}',
+      'سيتغيّر ${pricesPhrase(prices)} لـ ${accountsPhrase(agents)}');
+  String get matrixNothing => p('The sheet changes no price.', 'الملف لا يغيّر أي سعر.');
+  String matrixUnchanged(int n) => p('$n unchanged', '$n بدون تغيير');
+  String matrixSkipped(int n) =>
+      p('$n skipped (zero, or a category the agent does not have)', '$n تم تجاهلها (صفر، أو فئة ليست لدى الوكيل)');
+  String matrixUnreadable(int n) => p('$n cells are not numbers', '$n خانة ليست رقمًا');
+  String matrixForeign(String names) =>
+      p('Not your agents, so ignored: $names', 'ليسوا من وكلائك، فتم تجاهلهم: $names');
+  String matrixBelowFloorTitle(int n) => p(
+      '${pricesPhrase(n)} not saved — below the floor (Asiacell / Zain)',
+      'لم يُحفظ ${pricesPhrase(n)} — أقل من سعر الجهة الأعلى (آسيا سيل / زين)');
+  String matrixBelowFloorLine(String agent, String category, String price, String floor) => p(
+      '$agent · $category: $price (lowest allowed $floor)',
+      '$agent · $category: $price (الحد الأدنى $floor)');
+  String get ok => p('OK', 'حسنًا');
   // PROD-043 (call with the client, 29 Nov): the top of the page folds away so the price list has the screen.
   String get foldTop => p('Hide', 'إخفاء');
   String get unfoldTop => p('Show', 'إظهار');
@@ -841,6 +882,220 @@ class _PricingPageState extends ConsumerState<PricingPage> {
     );
   }
 
+  // ── PROD-041: one sheet for every agent ────────────────────────────────────
+
+  /// Every agent this account prices ([_targets]) with its current prices. PROD-039's rule for a lock that ran
+  /// out: ask for the code once and read again. Null when the code prompt was backed out of.
+  Future<List<MatrixAgent>?> _matrixAgents() async {
+    final targets = List.of(_targets);
+    for (var attempt = 0;; attempt++) {
+      try {
+        final catalogs = await Future.wait([for (final t in targets) _repo.catalog(entityId: t.id)]);
+        return [
+          for (var i = 0; i < targets.length; i++)
+            MatrixAgent(id: targets[i].id, name: targets[i].name, catalog: catalogs[i]),
+        ];
+      } catch (e) {
+        if (!mounted || attempt > 0 || !_isLocked(e)) rethrow;
+        setState(() => _locked = true);
+        if (!await _unlock(reload: false)) return null;
+      }
+    }
+  }
+
+  /// «تصدير الكل»: a row per category (the filters on screen apply), the official price, a column per agent.
+  Future<void> _exportAll(_S s) async {
+    if (_targets.isEmpty) return;
+    setState(() => _saving = true);
+    try {
+      final agents = await _matrixAgents();
+      if (agents == null || !mounted) return;
+      final filter = _filter;
+      final rows = matrixRows(filter.apply(_catalog?.rows ?? const []), agents, keep: filter.matches);
+      final bytes = buildAgentPriceMatrixXlsx(
+        rows: rows,
+        agents: agents,
+        labels: MatrixLabels(
+          sku: s.colSku,
+          name: s.colName,
+          official: s.colOfficial,
+          idRow: s.matrixIdRow,
+          sheet: s.matrixSheet,
+          notesSheet: s.matrixNotesSheet,
+          notes: s.matrixNotes,
+        ),
+      );
+      if (bytes == null) {
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(s.nothingToExport)));
+        return;
+      }
+      await saveXlsxBytes('${priceSheetFileName(filter)}-all-agents', bytes);
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(friendlyError(e, context))));
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  /// The all-agents sheet coming back: compared with each agent's prices now, previewed per agent, then saved
+  /// one agent at a time. Prices under the Asiacell / Zain floor are never sent; they are listed in the preview
+  /// and, after saving, in an error alert — each one (agent · category · price · floor), not just counted.
+  Future<void> _uploadMatrix(_S s, ParsedMatrix sheet) async {
+    if (sheet.prices.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(s.nothingParsed)));
+      return;
+    }
+    setState(() => _saving = true);
+    List<MatrixAgent>? agents;
+    try {
+      agents = await _matrixAgents();
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(friendlyError(e, context))));
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+    if (agents == null || !mounted) return;
+    final plan = planAgentPriceMatrix(
+      sheet: sheet,
+      agents: {for (final a in agents) a.id: a},
+      // PROD-038: HQ is not held to the floor; a Main Agent pricing its sub-agents is.
+      enforceFloor: !_callerIsHq,
+    );
+    final go = await _confirmMatrix(s, plan, agents, sheet.unreadable);
+    if (go != true || !mounted) return;
+
+    setState(() => _saving = true);
+    var applied = 0;
+    var sent = 0;
+    var accounts = 0;
+    try {
+      for (final a in agents) {
+        final prices = plan.pricesByAgent[a.id];
+        if (prices == null || prices.isEmpty) continue;
+        final result = await _setBulkWithUnlock(prices, [a.id]);
+        if (result == null) return; // backed out of the code: what was sent so far stays
+        applied += result[a.id] ?? prices.length;
+        sent += prices.length;
+        accounts++;
+      }
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(applied >= sent
+              ? s.appliedPrices(sent, accounts)
+              : s.appliedPricesPartial(applied, sent, accounts)),
+        ));
+      }
+      await _load();
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(friendlyError(e, context))));
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+    if (plan.belowFloor.isNotEmpty && mounted) await _showFloorErrors(s, plan.belowFloor);
+  }
+
+  /// PROD-039: a lock that ran out asks for the code and sends the same prices again. Null = backed out.
+  Future<Map<String, int>?> _setBulkWithUnlock(List<Map<String, dynamic>> prices, List<String> entityIds) async {
+    for (var attempt = 0;; attempt++) {
+      try {
+        return await _repo.setBulk(prices: prices, entityIds: entityIds, source: 'SHEET');
+      } catch (e) {
+        if (!mounted || attempt > 0 || !_isLocked(e)) rethrow;
+        setState(() => _locked = true);
+        if (!await _unlock(reload: false)) return null;
+      }
+    }
+  }
+
+  /// The preview: how many prices change per agent, what is left alone, and every price under its floor.
+  Future<bool?> _confirmMatrix(_S s, MatrixPlan plan, List<MatrixAgent> agents, int unreadable) {
+    final withChanges = [for (final a in agents) if (plan.changesFor(a.id) > 0) a];
+    return showDialog<bool>(
+      context: context,
+      builder: (ctx) {
+        final cs = Theme.of(ctx).colorScheme;
+        final muted = IntesharType.sans(12, color: cs.onSurfaceVariant);
+        return AlertDialog(
+          key: const ValueKey('matrix-preview'),
+          title: Text(s.matrixTitle),
+          content: SizedBox(
+            width: 440,
+            child: SingleChildScrollView(
+              child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(
+                  plan.changes.isEmpty ? s.matrixNothing : s.matrixSummary(plan.changes.length, withChanges.length),
+                  style: IntesharType.sans(14, color: cs.onSurface, w: FontWeight.w700),
+                ),
+                const SizedBox(height: IntesharSpacing.sm),
+                for (final a in withChanges)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 2),
+                    child: Row(children: [
+                      Expanded(child: Text(a.name, overflow: TextOverflow.ellipsis)),
+                      Text('${plan.changesFor(a.id)}', style: IntesharType.mono(13, color: cs.onSurface)),
+                    ]),
+                  ),
+                if (plan.unchanged > 0) Text(s.matrixUnchanged(plan.unchanged), style: muted),
+                if (plan.skipped > 0) Text(s.matrixSkipped(plan.skipped), style: muted),
+                if (unreadable > 0) Text(s.matrixUnreadable(unreadable), style: muted),
+                if (plan.foreignAgents.isNotEmpty)
+                  Text(s.matrixForeign(plan.foreignAgents.join('، ')),
+                      style: IntesharType.sans(12, color: ctx.status.danger, w: FontWeight.w700)),
+                if (plan.belowFloor.isNotEmpty) ...[
+                  const SizedBox(height: IntesharSpacing.sm),
+                  _floorList(ctx, s, plan.belowFloor),
+                ],
+              ]),
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(s.cancel)),
+            FilledButton(
+              onPressed: plan.changes.isEmpty ? null : () => Navigator.pop(ctx, true),
+              child: Text(s.apply),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  /// Every price under its floor, one line each, in the danger tone.
+  Widget _floorList(BuildContext ctx, _S s, List<MatrixFloorError> errors) {
+    final danger = ctx.status.danger;
+    return Container(
+      key: const ValueKey('matrix-below-floor'),
+      width: double.infinity,
+      padding: const EdgeInsets.all(IntesharSpacing.sm2),
+      decoration: BoxDecoration(
+        color: danger.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(IntesharRadii.sm),
+        border: Border.all(color: danger.withValues(alpha: 0.5)),
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(s.matrixBelowFloorTitle(errors.length), style: IntesharType.sans(13, color: danger, w: FontWeight.w800)),
+        const SizedBox(height: 4),
+        for (final e in errors)
+          Text(
+            s.matrixBelowFloorLine(
+                e.agentName, e.name.isEmpty ? e.sku : e.name, Formatters.iqd(e.price.round()), Formatters.iqd(e.floor.round())),
+            style: IntesharType.sans(12, color: Theme.of(ctx).colorScheme.onSurface),
+          ),
+      ]),
+    );
+  }
+
+  /// After saving: the error alert the owner asked for (30 Nov) — what was NOT saved, and why.
+  Future<void> _showFloorErrors(_S s, List<MatrixFloorError> errors) => showDialog<void>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          key: const ValueKey('matrix-floor-alert'),
+          icon: Icon(Icons.error_outline, color: ctx.status.danger),
+          content: SizedBox(width: 440, child: SingleChildScrollView(child: _floorList(ctx, s, errors))),
+          actions: [FilledButton(onPressed: () => Navigator.pop(ctx), child: Text(s.ok))],
+        ),
+      );
+
   /// B-059: parse an edited price sheet and apply it — to me by default, with an
   /// optional multi-agent target. Columns: sku, name, governorate, official, your.
   Future<void> _uploadXlsx(_S s) async {
@@ -851,6 +1106,10 @@ class _PricingPageState extends ConsumerState<PricingPage> {
     );
     final bytes = res?.files.firstOrNull?.bytes;
     if (bytes == null || !mounted) return;
+
+    // PROD-041: the all-agents sheet (recognised by its agent-id row) goes its own way.
+    final matrix = parseAgentPriceMatrix(bytes);
+    if (matrix != null) return _uploadMatrix(s, matrix);
 
     final parsed = <Map<String, dynamic>>[];
     var sheetDataRows = 0; // rows below the header we attempted to read
@@ -1241,7 +1500,7 @@ class _PricingPageState extends ConsumerState<PricingPage> {
                 ),
               ),
             ]),
-            Row(mainAxisSize: MainAxisSize.min, children: [
+            Wrap(spacing: IntesharSpacing.sm, runSpacing: 4, children: [
               OutlinedButton.icon(
                 style: OutlinedButton.styleFrom(
                     visualDensity: VisualDensity.compact, padding: const EdgeInsets.symmetric(horizontal: 12)),
@@ -1249,7 +1508,19 @@ class _PricingPageState extends ConsumerState<PricingPage> {
                 icon: const Icon(Icons.download_outlined, size: 16),
                 label: Text(s.exportXlsx),
               ),
-              const SizedBox(width: IntesharSpacing.sm),
+              // PROD-041: every agent's prices in one sheet (the Upload button reads it back).
+              if (_targets.isNotEmpty)
+                Tooltip(
+                  message: s.exportAllTip(_targetsTier),
+                  child: OutlinedButton.icon(
+                    key: const ValueKey('pricing-export-all'),
+                    style: OutlinedButton.styleFrom(
+                        visualDensity: VisualDensity.compact, padding: const EdgeInsets.symmetric(horizontal: 12)),
+                    onPressed: _saving ? null : () => _exportAll(s),
+                    icon: const Icon(Icons.grid_on_outlined, size: 16),
+                    label: Text(s.exportAll),
+                  ),
+                ),
               FilledButton.tonalIcon(
                 style: FilledButton.styleFrom(
                     visualDensity: VisualDensity.compact, padding: const EdgeInsets.symmetric(horizontal: 12)),

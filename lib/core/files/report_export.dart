@@ -119,6 +119,12 @@ Future<String?> exportRowsToXlsx({
   final bytes = buildReportXlsx(
       sheetName: sheetName, headers: headers, rows: rows, provenance: provenance);
   if (bytes == null) return null;
+  return saveXlsxBytes(fileName, bytes);
+}
+
+/// Saves an already-built workbook the same way [exportRowsToXlsx] does (PROD-041's all-agents price sheet has
+/// two sheets and styled cells, so it builds its own bytes).
+Future<String?> saveXlsxBytes(String fileName, Uint8List bytes) async {
   final name = fileName.toLowerCase().endsWith('.xlsx') ? fileName : '$fileName.xlsx';
 
   if (kIsWeb) {

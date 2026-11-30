@@ -629,7 +629,7 @@ class _UserFormSheetState extends ConsumerState<_UserFormSheet> {
               const SizedBox(height: IntesharSpacing.md),
               // Masked: this is typed in an office, frequently with the new
               // supervisor (or anyone else) standing over the shoulder.
-              NewPasswordField(
+              NewPasswordField(allowGenerate: true, 
                 controller: _password,
                 label: _tr(context, 'كلمة المرور المبدئية', 'Initial password'),
               ),

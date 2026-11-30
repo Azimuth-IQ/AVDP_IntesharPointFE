@@ -338,7 +338,7 @@ class _AddAccountDialogState extends State<_AddAccountDialog> {
                     : _t('11 رقمًا يبدأ بـ 0', '11 digits starting with 0'),
               ),
               const SizedBox(height: IntesharSpacing.md),
-              NewPasswordField(controller: _password, label: _t('كلمة المرور الأولى', 'First password')),
+              NewPasswordField(allowGenerate: true, controller: _password, label: _t('كلمة المرور الأولى', 'First password')),
               const SizedBox(height: IntesharSpacing.sm),
               Text(
                 _t('تُغيِّر الشركة كلمة المرور وتربط تطبيق المصادقة عند أول دخول.',
@@ -392,7 +392,7 @@ class _PasswordDialogState extends State<_PasswordDialog> {
       title: Text(ar ? 'كلمة مرور جديدة — ${widget.name}' : 'New password — ${widget.name}'),
       content: SizedBox(
         width: 420,
-        child: NewPasswordField(controller: _pw, label: ar ? 'كلمة المرور' : 'Password', autofocus: true),
+        child: NewPasswordField(allowGenerate: true, controller: _pw, label: ar ? 'كلمة المرور' : 'Password', autofocus: true),
       ),
       actions: [
         TextButton(onPressed: () => Navigator.of(context).pop(), child: Text(ar ? 'إلغاء' : 'Cancel')),

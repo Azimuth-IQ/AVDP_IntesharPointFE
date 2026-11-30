@@ -186,7 +186,7 @@ class _ManageUsersSheetState extends State<ManageUsersSheet> {
         // every point is met.
         content: Form(
           key: formKey,
-          child: NewPasswordField(
+          child: NewPasswordField(allowGenerate: true, 
             controller: ctrl,
             autofocus: true,
             label: _ar ? 'كلمة المرور' : 'Password',

@@ -921,7 +921,7 @@ class _PosAdminPageState extends ConsumerState<PosAdminPage> {
         content: Form(
           key: formKey,
           // PROD-008: the strong rule, with its checklist under the field.
-          child: NewPasswordField(
+          child: NewPasswordField(allowGenerate: true, 
             controller: ctrl,
             label: s.newPassword,
             autofocus: true,
@@ -1022,7 +1022,7 @@ class _PosAdminPageState extends ConsumerState<PosAdminPage> {
                 // checklist under the field).
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: IntesharSpacing.xs),
-                  child: NewPasswordField(controller: pw, label: s.password, isDense: true),
+                  child: NewPasswordField(allowGenerate: true, controller: pw, label: s.password, isDense: true),
                 ),
                 _field(name, s.posName, validator: _req(s)),
                 _field(owner, s.ownerName, validator: _req(s)),

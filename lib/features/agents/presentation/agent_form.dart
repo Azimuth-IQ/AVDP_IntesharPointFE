@@ -1364,7 +1364,7 @@ class _UserCard extends StatelessWidget {
             },
           ),
           const SizedBox(height: IntesharSpacing.sm2),
-          NewPasswordField(
+          NewPasswordField(allowGenerate: true, 
             controller: draft.password,
             isDense: true,
             allowEmpty: draft.id.isNotEmpty,

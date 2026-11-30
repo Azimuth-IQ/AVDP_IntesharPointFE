@@ -286,7 +286,7 @@ class _StorePosViewState extends ConsumerState<StorePosView> {
         content: Form(
           key: formKey,
           // PROD-008: the strong rule, with its checklist under the field.
-          child: NewPasswordField(
+          child: NewPasswordField(allowGenerate: true, 
             controller: ctrl,
             label: s.newPassword,
             autofocus: true,

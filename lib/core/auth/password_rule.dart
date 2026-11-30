@@ -6,6 +6,8 @@
 /// Keep the two in step. POS PINs (4 digits) are a separate credential and are not affected.
 library;
 
+import 'dart:math';
+
 /// One point of the rule, in the order it is shown.
 enum PasswordNeed { length, upper, lower, digit, symbol }
 
@@ -47,6 +49,23 @@ class PasswordRule {
   }
 
   static bool isStrong(String? value) => missing(value).isEmpty;
+
+  /// PROD-046: a password that meets every point — [length] characters (12 by default), at least one capital, small
+  /// letter, number and symbol, from a secure random source, without look-alikes (I/l/1, O/0) so it can be read out
+  /// or typed from a note.
+  static String generate({int length = 12, Random? random}) {
+    final r = random ?? Random.secure();
+    const upper = 'ABCDEFGHJKLMNPQRSTUVWXYZ', lower = 'abcdefghijkmnpqrstuvwxyz', digits = '23456789';
+    const symbols = '@#\$%!';
+    String pick(String from) => from[r.nextInt(from.length)];
+    final n = length < minLength ? minLength : length;
+    final chars = [pick(upper), pick(lower), pick(digits), pick(symbols)];
+    while (chars.length < n) {
+      chars.add(pick(upper + lower + digits));
+    }
+    chars.shuffle(r);
+    return chars.join();
+  }
 
   /// The line shown for one point of the rule.
   static String label(PasswordNeed n, {required bool ar}) => switch (n) {

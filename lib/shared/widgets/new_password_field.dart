@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:inteshar/app/theme.dart';
 import 'package:inteshar/core/auth/password_rule.dart';
 import 'package:inteshar/shared/widgets/password_field.dart';
@@ -20,6 +21,10 @@ class NewPasswordField extends StatefulWidget {
   final bool allowEmpty;
   final TextInputAction? textInputAction;
 
+  /// PROD-046: a «توليد» button that fills a password meeting the rule and shows it once, with Copy — for a
+  /// manager setting someone else's password (a POS, a user). Not for a person choosing their own.
+  final bool allowGenerate;
+
   const NewPasswordField({
     super.key,
     required this.controller,
@@ -30,6 +35,7 @@ class NewPasswordField extends StatefulWidget {
     this.autofocus = false,
     this.allowEmpty = false,
     this.textInputAction,
+    this.allowGenerate = false,
   });
 
   @override
@@ -62,6 +68,17 @@ class _NewPasswordFieldState extends State<NewPasswordField> {
     if (mounted) setState(() {});
   }
 
+  /// PROD-046: the password this field generated, shown while it is still the field's value.
+  String? _generated;
+
+  void _generate() {
+    final pw = PasswordRule.generate();
+    widget.controller.text = pw;
+    widget.controller.selection = TextSelection.collapsed(offset: pw.length);
+    widget.onChanged?.call(pw);
+    setState(() => _generated = pw);
+  }
+
   @override
   Widget build(BuildContext context) {
     final ar = Localizations.localeOf(context).languageCode == 'ar';
@@ -82,6 +99,14 @@ class _NewPasswordFieldState extends State<NewPasswordField> {
             return PasswordRule.validate(v, ar: ar);
           },
         ),
+        if (widget.allowGenerate) ...[
+          const SizedBox(height: IntesharSpacing.xs),
+          _GeneratedPassword(
+            value: _generated != null && _generated == widget.controller.text ? _generated : null,
+            ar: ar,
+            onGenerate: _generate,
+          ),
+        ],
         const SizedBox(height: IntesharSpacing.sm),
         PasswordRuleChecklist(value: widget.controller.text),
       ],
@@ -142,6 +167,50 @@ class PasswordRuleChecklist extends StatelessWidget {
             ),
         ],
       ),
+    );
+  }
+}
+
+/// PROD-046: «توليد» and, once used, the password in clear with Copy — so it can be handed to the shop.
+class _GeneratedPassword extends StatelessWidget {
+  final String? value;
+  final bool ar;
+  final VoidCallback onGenerate;
+  const _GeneratedPassword({required this.value, required this.ar, required this.onGenerate});
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return Wrap(
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: IntesharSpacing.sm,
+      runSpacing: IntesharSpacing.xs,
+      children: [
+        TextButton.icon(
+          key: const ValueKey('password-generate'),
+          onPressed: onGenerate,
+          icon: const Icon(Icons.auto_fix_high, size: 18),
+          label: Text(ar ? 'توليد كلمة مرور' : 'Generate a password'),
+        ),
+        if (value != null) ...[
+          SelectableText(
+            value!,
+            key: const ValueKey('password-generated'),
+            style: IntesharType.mono(15, color: cs.onSurface, w: IntesharWeight.bold),
+          ),
+          IconButton(
+            tooltip: ar ? 'نسخ' : 'Copy',
+            icon: const Icon(Icons.copy, size: 18),
+            onPressed: () async {
+              await Clipboard.setData(ClipboardData(text: value!));
+              if (context.mounted) {
+                ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+                    SnackBar(content: Text(ar ? 'نُسخت كلمة المرور' : 'Password copied')));
+              }
+            },
+          ),
+        ],
+      ],
     );
   }
 }

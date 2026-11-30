@@ -25,6 +25,10 @@ class Company {
   /// parent's, or HQ's official). On for Asiacell and Zain; every other company is unbound.
   final bool parentPriceFloor;
 
+  /// PROD-015 part 3: this company's card files come in the NEW upload format (serial, PIN, expiry), as Asiacell's
+  /// and Zain's do. The upload screen lists its categories under NEW only; the rest under OTHER.
+  final bool newUploadFormat;
+
   const Company({
     this.id = '',
     required this.name,
@@ -37,6 +41,7 @@ class Company {
     this.withdrawalWindowHours = 24,
     this.voucherTemplate,
     this.parentPriceFloor = false,
+    this.newUploadFormat = false,
   });
 
   factory Company.fromJson(Map<String, dynamic> j) => Company(
@@ -53,6 +58,7 @@ class Company {
             ? VoucherTemplate.fromJson(j['voucherTemplate'] as Map<String, dynamic>)
             : null,
         parentPriceFloor: j['parentPriceFloor'] as bool? ?? false,
+        newUploadFormat: j['newUploadFormat'] as bool? ?? false,
       );
 
   Map<String, dynamic> toJson() => {
@@ -66,9 +72,10 @@ class Company {
         'withdrawalCap': withdrawalCap,
         'withdrawalWindowHours': withdrawalWindowHours,
         'parentPriceFloor': parentPriceFloor,
+        'newUploadFormat': newUploadFormat,
       };
 
-  Company copyWith({String? id, String? name, String? logoUrl, String? receiptLogoUrl, String? description, int? displayOrder, bool? active, int? withdrawalCap, int? withdrawalWindowHours, bool? parentPriceFloor}) =>
+  Company copyWith({String? id, String? name, String? logoUrl, String? receiptLogoUrl, String? description, int? displayOrder, bool? active, int? withdrawalCap, int? withdrawalWindowHours, bool? parentPriceFloor, bool? newUploadFormat}) =>
       Company(
         id: id ?? this.id,
         name: name ?? this.name,
@@ -81,5 +88,6 @@ class Company {
         withdrawalWindowHours: withdrawalWindowHours ?? this.withdrawalWindowHours,
         voucherTemplate: voucherTemplate,
         parentPriceFloor: parentPriceFloor ?? this.parentPriceFloor,
+        newUploadFormat: newUploadFormat ?? this.newUploadFormat,
       );
 }

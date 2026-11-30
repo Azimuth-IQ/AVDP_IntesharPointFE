@@ -14,6 +14,7 @@ import 'package:inteshar/core/files/web_download.dart';
 import 'package:inteshar/core/utils/formatters.dart';
 import 'package:inteshar/core/geo/governorate_picker.dart';
 import 'package:inteshar/core/geo/governorates.dart';
+import 'package:inteshar/features/companies/data/company_repository.dart';
 import 'package:inteshar/features/entities/data/entity_repository.dart';
 import 'package:inteshar/features/entities/domain/entity_summary_row.dart';
 import 'package:inteshar/features/entities/domain/entity_type.dart';
@@ -251,6 +252,21 @@ class _UploadTabState extends ConsumerState<_UploadTab> {
 
   List<ProductDefinition> _defs = [];
   ProductDefinition? _selectedDef;
+
+  /// PROD-015 part 3: the companies whose files come in the NEW format (Asiacell, Zain — HQ marks them in
+  /// الشركات). NEW lists only their categories; OTHER the rest. Empty = none marked yet: both list everything.
+  Set<String> _newFormatCompanies = const {};
+
+  List<ProductDefinition> _defsFor(ImportFormat f) => categoriesForFormat(_defs, _newFormatCompanies, f);
+
+  /// Changes the format, and the category with it when the chosen one is not offered under the new format.
+  void _applyFormat(ImportFormat f) {
+    _format = f;
+    final offered = _defsFor(f);
+    if (_selectedDef == null || !offered.contains(_selectedDef)) {
+      _selectedDef = offered.isEmpty ? null : offered.first;
+    }
+  }
   List<EntitySummaryRow> _entities = [];
   EntitySummaryRow? _target; // who receives the vouchers (the agent/warehouse)
   String? _selectedGovernorate;
@@ -307,6 +323,14 @@ class _UploadTabState extends ConsumerState<_UploadTab> {
     try {
       final api = ref.read(apiClientProvider);
       final defs = await DefinitionRepository(api).readAll();
+      // PROD-015 part 3: which companies use the NEW format. Best effort — without it every category shows.
+      var newFormat = <String>{};
+      try {
+        newFormat = {
+          for (final c in await CompanyRepository(api).readAll())
+            if (c.newUploadFormat && c.id.isNotEmpty) c.id,
+        };
+      } catch (_) {}
       // Batch target must be a Main Agent — fetch AGENT1 rows only (bounded: one
       // per governorate) instead of downloading every entity (B-023).
       final agent1s =
@@ -315,8 +339,10 @@ class _UploadTabState extends ConsumerState<_UploadTab> {
       if (mounted) {
         setState(() {
           _defs = defs;
+          _newFormatCompanies = newFormat;
           _entities = agent1s;
-          if (defs.isNotEmpty) _selectedDef = defs.first;
+          _selectedDef = null;
+          _applyFormat(_format);
           // Deliberately NOT defaulted (UX-14) — see the picker below. The
           // category may default; the warehouse thousands of codes land in
           // may not.
@@ -429,7 +455,7 @@ class _UploadTabState extends ConsumerState<_UploadTab> {
     try {
       final parsed = parseVoucherFileDetailed(text, detected ?? _format);
       setState(() {
-        if (detected != null) _format = detected;
+        if (detected != null) _applyFormat(detected);
         _pickedBytes = Uint8List.fromList(utf8.encode(text));
         _pickedExt = 'txt';
         _fileName = _tr(context, 'نص ملصوق', 'pasted text');
@@ -989,7 +1015,7 @@ class _UploadTabState extends ConsumerState<_UploadTab> {
               ],
               selected: {_format},
               onSelectionChanged: (s) {
-                setState(() => _format = s.first);
+                setState(() => _applyFormat(s.first));
                 _reparse();
               },
             ),
@@ -1006,16 +1032,27 @@ class _UploadTabState extends ConsumerState<_UploadTab> {
 
             // ── Category (definition) ────────────────────────────────────
             SectionLabel(_tr(context, 'الفئة', 'Category')),
+            // PROD-015 part 3: only the categories of this format (re-keyed so a format change shows its pick).
             DropdownButtonFormField<ProductDefinition>(
+              key: ValueKey('batch-category-${_format.name}'),
               initialValue: _selectedDef,
               isExpanded: true,
               decoration: InputDecoration(labelText: l.batchAddProductDefinition),
-              items: _defs
+              items: _defsFor(_format)
                   .map((d) => DropdownMenuItem(
                       value: d, child: Text('${d.name} (${d.sku})')))
                   .toList(),
               onChanged: (v) => setState(() => _selectedDef = v),
             ),
+            if (_newFormatCompanies.isEmpty && _defs.isNotEmpty) ...[
+              const SizedBox(height: 6),
+              Text(
+                _tr(context, 'لعرض فئات كل صيغة وحدها، فعّل «ملفات الرفع بصيغة NEW» لآسيا سيل وزين في الشركات.',
+                    'To list only each format\'s categories, turn on «Card files in the NEW format» for Asiacell and Zain in Companies.'),
+                key: const ValueKey('batch-format-hint'),
+                style: IntesharType.sans(12, color: cs.onSurfaceVariant),
+              ),
+            ],
             IntesharSpacing.gapXl,
 
             // ── Target Main Agent ────────────────────────────────────────

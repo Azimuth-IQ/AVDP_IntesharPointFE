@@ -1,3 +1,5 @@
+import 'package:inteshar/features/inventory/domain/product_definition.dart';
+
 /// Supplier voucher-batch upload formats (spec r12–r13). Both are comma-separated
 /// with NO header row and dates in DD/MM/YYYY (day-first):
 ///   NEW/SEW (Asiacell, Zain):   serial,pin,expiry
@@ -7,6 +9,23 @@
 /// region-locked to a governorate; that is the operator's separate sale-scope
 /// answer on the import screen.
 enum ImportFormat { newSew, other }
+
+/// PROD-015 part 3 (client, 19 Nov): the categories the upload screen offers for [format]. NEW = the categories of
+/// the companies marked «ملفات الرفع بصيغة NEW» ([newFormatCompanyIds]: Asiacell, Zain); OTHER = every other
+/// category, those with no company included. While no company is marked, both list every category, so nothing
+/// disappears before HQ sets the switch.
+List<ProductDefinition> categoriesForFormat(
+  List<ProductDefinition> defs,
+  Set<String> newFormatCompanyIds,
+  ImportFormat format,
+) {
+  if (newFormatCompanyIds.isEmpty) return defs;
+  final wantNew = format == ImportFormat.newSew;
+  return [
+    for (final d in defs)
+      if (newFormatCompanyIds.contains(d.companyId) == wantNew) d,
+  ];
+}
 
 extension ImportFormatX on ImportFormat {
   /// Wire value sent to the backend.

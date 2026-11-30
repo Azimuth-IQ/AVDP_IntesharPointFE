@@ -392,6 +392,8 @@ class _CompanyDialogState extends State<_CompanyDialog> {
   late bool _active = widget.existing?.active ?? true;
   // PROD-038: agents may not price below the price from above (Asiacell, Zain).
   late bool _floor = widget.existing?.parentPriceFloor ?? false;
+  // PROD-015 part 3: the company's files come in the NEW upload format (Asiacell, Zain).
+  late bool _newFormat = widget.existing?.newUploadFormat ?? false;
   bool _saving = false;
   String? _error;
 
@@ -426,6 +428,7 @@ class _CompanyDialogState extends State<_CompanyDialog> {
       displayOrder: int.tryParse(_order.text.trim()) ?? 0,
       active: _active,
       parentPriceFloor: _floor,
+      newUploadFormat: _newFormat,
       withdrawalCap: int.tryParse(_cap.text.trim()) ?? 0,
       withdrawalWindowHours: int.tryParse(_window.text.trim()) ?? 24,
     );
@@ -577,6 +580,19 @@ class _CompanyDialogState extends State<_CompanyDialog> {
                   : 'Like Asiacell and Zain. Without it an agent prices freely.'),
               value: _floor,
               onChanged: (v) => setState(() => _floor = v),
+            ),
+            // PROD-015 part 3 (client, 19 Nov): on the upload screen NEW shows only these companies' categories.
+            SwitchListTile(
+              key: const ValueKey('company-new-format'),
+              contentPadding: EdgeInsets.zero,
+              title: Text(Localizations.localeOf(context).languageCode == 'ar'
+                  ? 'ملفات الرفع بصيغة NEW'
+                  : 'Card files in the NEW format'),
+              subtitle: Text(Localizations.localeOf(context).languageCode == 'ar'
+                  ? 'مثل آسيا سيل وزين (الرقم التسلسلي، الرمز، تاريخ الانتهاء). في صفحة الرفع تظهر فئاتها تحت NEW فقط.'
+                  : 'Like Asiacell and Zain (serial, PIN, expiry). The upload page lists its categories under NEW only.'),
+              value: _newFormat,
+              onChanged: (v) => setState(() => _newFormat = v),
             ),
             if (widget.existing != null) ...[
               const Divider(height: 20),

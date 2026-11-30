@@ -1020,8 +1020,9 @@ class _SkuCard extends StatelessWidget {
     final s = sellable;
     // UX-53: the server only returns a row when the pool HAS stock (`avail > 0`), so
     // `affordable == 0` can only mean the shop's withdrawal limit no longer covers a single card.
-    // Selling it would fail 402 after the customer has been promised a card, so the tile says so
-    // up front and refuses the tap.
+    // The tile says so up front. PROD-052 (the client, 30 Nov): it still OPENS — the shop may look at
+    // the category; the sale sheet then refuses to sell (no code, no print, copy or share), and the
+    // server refuses the sale (402) anyway.
     final unaffordable = s.affordable <= 0;
     return PosPictureTile(
       name: s.name,
@@ -1029,7 +1030,7 @@ class _SkuCard extends StatelessWidget {
       decodeWidth: decodeWidth,
       fallback: _artFallback(context, cs, s.sku),
       notice: unaffordable ? (ar ? 'الرصيد لا يكفي' : 'Balance too low') : null,
-      onTap: unaffordable ? null : onTap,
+      onTap: onTap,
     );
   }
 
@@ -1173,6 +1174,9 @@ class _VoucherSheetState extends ConsumerState<_VoucherSheet> {
       // Non-fatal: without a quote the sheet simply stays on the single-card path.
     }
   }
+
+  /// PROD-052: the shop opened a category its balance does not cover. It may look; it may not sell.
+  bool get _noBalance => widget.sku.affordable <= 0;
 
   /// The most cards this sale may include (server-authoritative; the server clamps again).
   int get _maxQty {
@@ -1430,6 +1434,7 @@ class _VoucherSheetState extends ConsumerState<_VoucherSheet> {
   }
 
   Future<void> _reveal() async {
+    if (_noBalance) return; // PROD-052: never a sale without balance (the server refuses it too).
     // qty > 1 takes the batched path; qty == 1 stays exactly the old single-card flow.
     if (_qty > 1) return _sellBulk();
     setState(() {
@@ -2232,6 +2237,30 @@ class _VoucherSheetState extends ConsumerState<_VoucherSheet> {
             ),
             const SizedBox(height: 12),
           ],
+          if (_noBalance) ...[
+            // PROD-052: the category may be looked at, not sold.
+            Container(
+              key: const ValueKey('pos-no-balance'),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              decoration: BoxDecoration(
+                color: cs.errorContainer,
+                borderRadius: BorderRadius.circular(IntesharRadii.md),
+              ),
+              child: Row(children: [
+                Icon(Icons.account_balance_wallet_outlined, size: 18, color: cs.onErrorContainer),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    ar
+                        ? 'الرصيد لا يكفي لهذه الفئة. اطلب رصيداً من وكيلك ثم ارجع لها.'
+                        : 'Your balance does not cover this category. Ask your agent for balance, then come back.',
+                    style: IntesharType.codec(size: 12.5, height: 1.35, w: FontWeight.w800, color: cs.onErrorContainer),
+                  ),
+                ),
+              ]),
+            ),
+            const SizedBox(height: 12),
+          ],
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
             decoration: BoxDecoration(
@@ -2264,7 +2293,9 @@ class _VoucherSheetState extends ConsumerState<_VoucherSheet> {
                   // The button that actually performs the irreversible draw+debit; its
                   // label names the consequence ("Sell & reveal") rather than reading like
                   // a harmless preview.
-                  label: _revealing
+                  label: _noBalance
+                      ? (ar ? 'الرصيد لا يكفي' : 'Balance too low')
+                      : _revealing
                       ? l.posRevealing
                       : (_saleError != null
                           ? l.retryButton
@@ -2282,7 +2313,7 @@ class _VoucherSheetState extends ConsumerState<_VoucherSheet> {
                           ? Icons.print_outlined
                           : Icons.lock_open_outlined),
                   loading: _revealing,
-                  onPressed: _revealing ? null : _reveal,
+                  onPressed: (_revealing || _noBalance) ? null : _reveal,
                 ),
               ),
             ],

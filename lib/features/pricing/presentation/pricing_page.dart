@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:excel/excel.dart' hide Border;
 import 'package:file_picker/file_picker.dart';
@@ -24,6 +26,7 @@ import 'package:inteshar/shared/widgets/design_system.dart';
 import 'package:inteshar/shared/widgets/entity_search_picker.dart';
 import 'package:inteshar/shared/widgets/error_state.dart';
 import 'package:inteshar/shared/widgets/responsive.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 /// Test seam for the UX-88 write confirmations. A price upload's snackbar is the
 /// only report the operator gets about a 200-row write, and its wording is
@@ -142,6 +145,12 @@ class _S {
   String get bulkHint => p(
       'Download these rows as Excel, edit the price column, upload it back — faster than typing each one.',
       'نزّل هذه الصفوف كملف Excel، عدّل عمود السعر، ثم أعد رفعه — أسرع من كتابة كل صف.');
+  // PROD-043 (call with the client, 29 Nov): the top of the page folds away so the price list has the screen.
+  String get foldTop => p('Hide', 'إخفاء');
+  String get unfoldTop => p('Show', 'إظهار');
+  String get foldTopTip => p('Hide the top of the page to see more prices', 'إخفاء أعلى الصفحة لعرض أسعار أكثر');
+  String get unfoldTopTip =>
+      p('Show the inventory worth, search and Excel again', 'إظهار قيمة المخزون والبحث والإكسل من جديد');
   String get applyToSelf => p('Apply to me', 'تطبيق على حسابي');
   String get alsoAgents => p('Also apply to agents…', 'تطبيق على وكلاء أيضاً…');
   // B-125: apply one sheet to every sub-agent in one action.
@@ -317,6 +326,37 @@ class _PricingPageState extends ConsumerState<PricingPage> {
   String _gov = ''; // '' = every governorate
   Object? _error;
 
+  /// PROD-043: the search text lives here, not in a throwaway field, so folding the top away (or the layout
+  /// switching between one row and stacked) never shows an empty box over a filtered list — and «مسح» empties it.
+  final TextEditingController _searchCtrl = TextEditingController();
+
+  /// PROD-043: the top of the page (worth, picker, filters, Excel) folded away; remembered on this device.
+  bool _folded = false;
+  static const String _kFoldedKey = 'pricing_top_folded';
+
+  /// PROD-043: from this width the picker, search and company fit on one row.
+  static const double _kOneRowWidth = 760;
+
+  Future<void> _loadFolded() async {
+    try {
+      final saved = (await SharedPreferences.getInstance()).getBool(_kFoldedKey) ?? false;
+      if (mounted && saved != _folded) setState(() => _folded = saved);
+    } catch (_) {
+      // No device storage (a locked-down browser): the page simply opens unfolded.
+    }
+  }
+
+  void _setFolded(bool folded) {
+    setState(() => _folded = folded);
+    unawaited(SharedPreferences.getInstance()
+        .then((prefs) => prefs.setBool(_kFoldedKey, folded))
+        .then((_) {}, onError: (Object _) {}));
+  }
+
+  /// The price list is on screen — the only state in which there is anything to fold.
+  bool get _catalogShown =>
+      _authorized && !_locked && !_loading && _error == null && (_catalog?.rows.isNotEmpty ?? false);
+
   /// B-117: one description of "in scope", shared by the list, the Excel export
   /// and the upload. Derived rather than stored so it cannot fall out of step
   /// with the controls that set these fields.
@@ -415,6 +455,7 @@ class _PricingPageState extends ConsumerState<PricingPage> {
   @override
   void initState() {
     super.initState();
+    _loadFolded();
     // Guard: only agents with MANAGE_PRICING may load the catalog. An AGENT1
     // user that reaches this route without the capability sees an empty state
     // and the catalog fetch is skipped entirely (no needless server call).
@@ -506,6 +547,7 @@ class _PricingPageState extends ConsumerState<PricingPage> {
       c.dispose();
     }
     _dirtyCount.dispose();
+    _searchCtrl.dispose();
     super.dispose();
   }
 
@@ -1091,13 +1133,67 @@ class _PricingPageState extends ConsumerState<PricingPage> {
           // agent picker and the filter bar — page chrome, three controls away
           // from the grid they replace. They now sit in a labelled strip
           // directly above the rows (see [_bulkStrip]).
-          PageHeader(
-            eyebrow: s.eyebrow,
-            title: s.title,
-            subtitle: s.subtitle,
-          ),
+          // PROD-043: folded, the title goes too — the slim bar above the list names the page and the account.
+          if (!(_folded && _catalogShown))
+            PageHeader(
+              eyebrow: s.eyebrow,
+              title: s.title,
+              subtitle: s.subtitle,
+              trailing: _catalogShown ? _foldButton(s) : null,
+            ),
           Expanded(child: _body(s)),
         ],
+      ),
+    );
+  }
+
+  /// PROD-043: folds the top of the page away, or brings it back.
+  Widget _foldButton(_S s) => Tooltip(
+        message: _folded ? s.unfoldTopTip : s.foldTopTip,
+        child: TextButton.icon(
+          key: ValueKey(_folded ? 'pricing-unfold' : 'pricing-fold'),
+          onPressed: () => _setFolded(!_folded),
+          icon: Icon(_folded ? Icons.unfold_more : Icons.unfold_less, size: 18),
+          label: Text(_folded ? s.unfoldTop : s.foldTop),
+        ),
+      );
+
+  /// PROD-043: all that is left of the top when it is folded — whose prices these are, the filter still at
+  /// work, and the way back.
+  Widget _foldedBar(_S s, String loc) {
+    final cs = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+      child: Container(
+        key: const ValueKey('pricing-folded-bar'),
+        padding: const EdgeInsetsDirectional.fromSTEB(12, 2, 4, 2),
+        decoration: BoxDecoration(
+          color: cs.surfaceContainerHighest,
+          borderRadius: BorderRadius.circular(IntesharRadii.md),
+          border: Border.all(color: cs.outlineVariant),
+        ),
+        child: Row(children: [
+          Icon(Icons.sell_outlined, size: 18, color: context.tones.brandInk),
+          const SizedBox(width: IntesharSpacing.sm),
+          Expanded(
+            child: Text(
+              '${s.title} — ${_targetLabel(s, loc)}',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: IntesharType.sans(14, color: cs.onSurface, w: FontWeight.w700),
+            ),
+          ),
+          if (_filter.isActive)
+            Flexible(
+              child: Text(
+                s.scopedTo(_scopeLabel(s, loc)),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: IntesharType.sans(12, color: cs.onSurfaceVariant, w: IntesharWeight.semibold),
+              ),
+            ),
+          _foldButton(s),
+        ]),
       ),
     );
   }
@@ -1108,56 +1204,55 @@ class _PricingPageState extends ConsumerState<PricingPage> {
   /// escape hatch, but the layout said the opposite — so admins hand-typed
   /// hundreds of fields. The strip sits immediately above the grid, says what
   /// the two buttons are FOR, and stays scoped by the filter bar just above it.
+  ///
+  /// PROD-043: one slim row now — the title, its two buttons, and the "what is this for" sentence as the
+  /// title's tooltip — so the price list keeps the height.
   Widget _bulkStrip(_S s) {
     final cs = Theme.of(context).colorScheme;
     return Padding(
       padding: const EdgeInsetsDirectional.fromSTEB(16, 0, 16, 8),
       child: Container(
-        padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+        key: const ValueKey('pricing-bulk-row'),
+        padding: const EdgeInsets.fromLTRB(12, 6, 12, 6),
         decoration: BoxDecoration(
           color: cs.surfaceContainerHighest,
           borderRadius: BorderRadius.circular(IntesharRadii.md),
           border: Border.all(color: cs.outlineVariant),
         ),
+        // One line wherever it fits; on a phone the two buttons drop under the title instead of overflowing.
         child: Wrap(
-          spacing: IntesharSpacing.md,
-          runSpacing: IntesharSpacing.sm,
-          crossAxisAlignment: WrapCrossAlignment.center,
           alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: IntesharSpacing.sm,
+          runSpacing: 4,
           children: [
-            SizedBox(
-              width: 320,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Row(mainAxisSize: MainAxisSize.min, children: [
-                    Icon(Icons.table_chart_outlined,
-                        size: 16, color: context.tones.brandInk),
-                    const SizedBox(width: 6),
-                    Flexible(
-                      child: Text(
-                        s.bulkTitle,
-                        style: IntesharType.sans(14,
-                            color: cs.onSurface, w: FontWeight.w800),
-                      ),
-                    ),
-                  ]),
-                  const SizedBox(height: 2),
-                  Text(
-                    s.bulkHint,
-                    style: IntesharType.sans(12, color: cs.onSurfaceVariant),
+            Row(mainAxisSize: MainAxisSize.min, children: [
+              Icon(Icons.table_chart_outlined, size: 16, color: context.tones.brandInk),
+              const SizedBox(width: 6),
+              Flexible(
+                child: Tooltip(
+                  message: s.bulkHint,
+                  child: Text(
+                    s.bulkTitle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: IntesharType.sans(13, color: cs.onSurface, w: FontWeight.w800),
                   ),
-                ],
+                ),
               ),
-            ),
-            Wrap(spacing: IntesharSpacing.sm, runSpacing: IntesharSpacing.sm, children: [
+            ]),
+            Row(mainAxisSize: MainAxisSize.min, children: [
               OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                    visualDensity: VisualDensity.compact, padding: const EdgeInsets.symmetric(horizontal: 12)),
                 onPressed: _saving ? null : () => _exportXlsx(s),
                 icon: const Icon(Icons.download_outlined, size: 16),
                 label: Text(s.exportXlsx),
               ),
+              const SizedBox(width: IntesharSpacing.sm),
               FilledButton.tonalIcon(
+                style: FilledButton.styleFrom(
+                    visualDensity: VisualDensity.compact, padding: const EdgeInsets.symmetric(horizontal: 12)),
                 onPressed: _saving ? null : () => _uploadXlsx(s),
                 icon: const Icon(Icons.upload_file, size: 16),
                 label: Text(s.uploadXlsx),
@@ -1181,20 +1276,31 @@ class _PricingPageState extends ConsumerState<PricingPage> {
   /// the shared server-searched picker now — the same one the "Also apply to
   /// agents…" button in the upload dialog on this very screen already used, so
   /// the two controls that resolve an agent here finally resolve it the same way.
-  Widget _agentPicker(_S s, String loc) {
+  /// The account being priced, as the picker and the folded bar name it.
+  String _targetLabel(_S s, String loc) {
+    final r = _targetRow;
+    if (r == null) return s.myOwnPrices;
+    final gs = r.governorates.where((g) => g.isNotEmpty).toList();
+    if (gs.isEmpty) return r.name;
+    // UX-01: a SUB-agent covers exactly one governorate (B-127), but a MAIN
+    // agent may span several — and HQ's picker is all main agents. Naming only
+    // the first would file a multi-governorate agent under one region.
+    final first = governorateLabel(gs.first, loc);
+    return gs.length == 1
+        ? '${r.name} — $first'
+        : '${r.name} — $first +${gs.length - 1}';
+  }
+
+  Widget _agentPicker(_S s, String loc) => Padding(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+        child: _agentPickerField(s, loc, withHelper: true),
+      );
+
+  /// The picker itself. [withHelper] off where it shares one row with the search (PROD-043): the price
+  /// column's own label already says whose price it is (UX-23).
+  Widget _agentPickerField(_S s, String loc, {required bool withHelper}) {
     final cs = Theme.of(context).colorScheme;
     final row = _targetRow;
-    String labelFor(EntitySummaryRow r) {
-      final gs = r.governorates.where((g) => g.isNotEmpty).toList();
-      if (gs.isEmpty) return r.name;
-      // UX-01: a SUB-agent covers exactly one governorate (B-127), but a MAIN
-      // agent may span several — and HQ's picker is all main agents. Naming only
-      // the first would file a multi-governorate agent under one region.
-      final first = governorateLabel(gs.first, loc);
-      return gs.length == 1
-          ? '${r.name} — $first'
-          : '${r.name} — $first +${gs.length - 1}';
-    }
 
     // UX-68: _load() disposes and clears every controller, so an unguarded
     // switch silently threw away a screenful of typed prices. Both ways of
@@ -1209,9 +1315,7 @@ class _PricingPageState extends ConsumerState<PricingPage> {
       _load();
     }
 
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-      child: InkWell(
+    return InkWell(
         borderRadius: BorderRadius.circular(IntesharRadii.sm),
         onTap: () async {
           final picked = await showEntitySearchPicker(
@@ -1241,93 +1345,132 @@ class _PricingPageState extends ConsumerState<PricingPage> {
                     icon: const Icon(Icons.close, size: 18),
                     onPressed: () => retarget(null),
                   ),
-            helperText: row == null
-                ? s.pricingForMeHint
-                : s.pricingForAgentHint(_targetType),
+            helperText: !withHelper
+                ? null
+                : row == null
+                    ? s.pricingForMeHint
+                    : s.pricingForAgentHint(_targetType),
             helperMaxLines: 2,
             helperStyle: IntesharType.sans(11, color: cs.onSurfaceVariant),
           ),
           child: Text(
-            row == null ? s.myOwnPrices : labelFor(row),
+            _targetLabel(s, loc),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: IntesharText.bodyLg(color: cs.onSurface),
           ),
         ),
-      ),
-    );
+      );
   }
   /// B-114: search + company + governorate, beside the existing unpriced pill.
   /// The pill was the only filter, so finding one category in a multi-company
   /// catalog meant scrolling.
   Widget _filterBar(_S s, String loc, List<String> companies, List<String> govs,
       int shown, int total) {
-    final cs = Theme.of(context).colorScheme;
-    final filtering = _query.isNotEmpty || _company.isNotEmpty || _gov.isNotEmpty;
+    final filtering = _filtering;
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
       child: Column(children: [
-        TextField(
-          decoration: InputDecoration(
-            isDense: true,
-            prefixIcon: const Icon(Icons.search, size: 18),
-            hintText: s.searchHint,
-            // Say what the filter DID, not just that one is on.
-            suffixText: filtering ? '$shown/$total' : null,
-          ),
-          onChanged: (v) => setState(() => _query = v.trim()),
-        ),
+        _searchField(s, shown, total),
         if (companies.length > 1 || govs.isNotEmpty) ...[
           const SizedBox(height: IntesharSpacing.sm),
           Row(children: [
-            if (companies.length > 1)
-              Expanded(
-                child: DropdownButtonFormField<String>(
-                  initialValue: _company,
-                  isExpanded: true,
-                  decoration: InputDecoration(labelText: s.company, isDense: true),
-                  items: [
-                    DropdownMenuItem(value: '', child: Text(s.allCompanies)),
-                    for (final c in companies)
-                      DropdownMenuItem(value: c, child: Text(c, overflow: TextOverflow.ellipsis)),
-                  ],
-                  onChanged: (v) => setState(() => _company = v ?? ''),
-                ),
-              ),
+            if (companies.length > 1) Expanded(child: _companyField(s, companies)),
             // B-122: the governorate dropdown is gone. A sub-agent covers exactly
             // one governorate (B-127), so choosing the AGENT already chooses the
             // region — two controls for one fact just let them disagree.
             if (filtering) ...[
               const SizedBox(width: IntesharSpacing.xs),
-              IconButton(
-                tooltip: s.clearFilters,
-                icon: Icon(Icons.filter_alt_off_outlined, size: 20, color: cs.onSurfaceVariant),
-                onPressed: () => setState(() {
-                  _query = '';
-                  _company = '';
-                  _gov = '';
-                }),
-              ),
+              _clearFiltersButton(s),
             ],
           ]),
         ],
-        // B-117: the export follows these controls, so say so — otherwise
-        // "Export" reads as "export everything" and the scoped file looks like
-        // data loss. UX-10 moved the buttons directly below this line, so the
-        // note now sits between the filters and the thing they scope.
+        ..._scopeNote(s, loc),
+      ]),
+    );
+  }
+
+  /// PROD-043: on a wide screen the picker, the search and the company share ONE row (was three stacked).
+  Widget _wideControls(_S s, String loc, List<String> companies, int shown, int total) {
+    return Padding(
+      key: const ValueKey('pricing-controls-row'),
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+      child: Column(children: [
+        Row(children: [
+          if (_targets.isNotEmpty) ...[
+            Expanded(flex: 4, child: _agentPickerField(s, loc, withHelper: false)),
+            const SizedBox(width: IntesharSpacing.md),
+          ],
+          Expanded(flex: 4, child: _searchField(s, shown, total)),
+          if (companies.length > 1) ...[
+            const SizedBox(width: IntesharSpacing.md),
+            Expanded(flex: 3, child: _companyField(s, companies)),
+          ],
+          if (_filtering) ...[
+            const SizedBox(width: IntesharSpacing.xs),
+            _clearFiltersButton(s),
+          ],
+        ]),
+        ..._scopeNote(s, loc),
+      ]),
+    );
+  }
+
+  bool get _filtering => _query.isNotEmpty || _company.isNotEmpty || _gov.isNotEmpty;
+
+  Widget _searchField(_S s, int shown, int total) => TextField(
+        key: const ValueKey('pricing-search'),
+        controller: _searchCtrl,
+        decoration: InputDecoration(
+          isDense: true,
+          prefixIcon: const Icon(Icons.search, size: 18),
+          hintText: s.searchHint,
+          // Say what the filter DID, not just that one is on.
+          suffixText: _filtering ? '$shown/$total' : null,
+        ),
+        onChanged: (v) => setState(() => _query = v.trim()),
+      );
+
+  Widget _companyField(_S s, List<String> companies) => DropdownButtonFormField<String>(
+        key: const ValueKey('pricing-company'),
+        initialValue: _company,
+        isExpanded: true,
+        decoration: InputDecoration(labelText: s.company, isDense: true),
+        items: [
+          DropdownMenuItem(value: '', child: Text(s.allCompanies)),
+          for (final c in companies) DropdownMenuItem(value: c, child: Text(c, overflow: TextOverflow.ellipsis)),
+        ],
+        onChanged: (v) => setState(() => _company = v ?? ''),
+      );
+
+  Widget _clearFiltersButton(_S s) => IconButton(
+        tooltip: s.clearFilters,
+        icon: Icon(Icons.filter_alt_off_outlined, size: 20, color: Theme.of(context).colorScheme.onSurfaceVariant),
+        onPressed: () => setState(() {
+          _searchCtrl.clear();
+          _query = '';
+          _company = '';
+          _gov = '';
+        }),
+      );
+
+  /// B-117: the export follows these controls, so say so — otherwise
+  /// "Export" reads as "export everything" and the scoped file looks like
+  /// data loss. UX-10 moved the buttons directly below this line, so the
+  /// note now sits between the filters and the thing they scope.
+  List<Widget> _scopeNote(_S s, String loc) => [
         if (_filter.isActive) ...[
           const SizedBox(height: 6),
           Align(
             alignment: AlignmentDirectional.centerStart,
             child: Text(
               s.scopedTo(_scopeLabel(s, loc)),
-              style: IntesharType.sans(12, color: cs.onSurfaceVariant, w: IntesharWeight.semibold),
+              style: IntesharType.sans(12,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant, w: IntesharWeight.semibold),
             ),
           ),
         ],
-      ]),
-    );
-  }
+      ];
 
   /// Human description of the active scope, for the hint and the dialogs.
   String _scopeLabel(_S s, String loc) {
@@ -1421,17 +1564,28 @@ class _PricingPageState extends ConsumerState<PricingPage> {
 
     return Column(
       children: [
-        _BalanceHeader(
-          s: s,
-          worth: catalog.inventoryWorth,
-          unpriced: catalog.unpricedCount,
-          unpricedOnly: _unpricedOnly,
-          onToggleUnpriced: () => setState(() => _unpricedOnly = !_unpricedOnly),
-        ),
-        if (_targets.isNotEmpty) _agentPicker(s, loc),
-        _filterBar(s, loc, companies, govs, visibleRows.length, catalog.rows.length),
-        // UX-10: the bulk route, beside the grid it replaces.
-        _bulkStrip(s),
+        // PROD-043: folded, one slim bar is left and the list takes the rest of the screen.
+        if (_folded)
+          _foldedBar(s, loc)
+        else ...[
+          _BalanceHeader(
+            s: s,
+            worth: catalog.inventoryWorth,
+            unpriced: catalog.unpricedCount,
+            unpricedOnly: _unpricedOnly,
+            onToggleUnpriced: () => setState(() => _unpricedOnly = !_unpricedOnly),
+          ),
+          LayoutBuilder(
+            builder: (context, box) => box.maxWidth >= _kOneRowWidth
+                ? _wideControls(s, loc, companies, visibleRows.length, catalog.rows.length)
+                : Column(children: [
+                    if (_targets.isNotEmpty) _agentPicker(s, loc),
+                    _filterBar(s, loc, companies, govs, visibleRows.length, catalog.rows.length),
+                  ]),
+          ),
+          // UX-10: the bulk route, beside the grid it replaces.
+          _bulkStrip(s),
+        ],
         Expanded(
           child: visibleRows.isEmpty
               ? Center(
@@ -1522,9 +1676,11 @@ class _BalanceHeader extends StatelessWidget {
     // This card is a BRAND fill, so its ink is the measured on-brand token — a
     // hardcoded `IntesharColors.ink` stayed black under a dark white-label brand.
     final onBrand = context.tones.onBrand;
+    // PROD-043: about half its old height — tighter padding, and the basis sits beside the figure, not under it.
     return Container(
+      key: const ValueKey('pricing-worth'),
       margin: const EdgeInsets.fromLTRB(16, 4, 16, 4),
-      padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
       decoration: BoxDecoration(
         color: context.tones.brand,
         borderRadius: BorderRadius.circular(IntesharRadii.lg),
@@ -1542,33 +1698,39 @@ class _BalanceHeader extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 2),
-                Align(
-                  alignment: AlignmentDirectional.centerStart,
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    alignment: AlignmentDirectional.centerStart,
-                    child: Text(
-                      Formatters.iqd(worth.round()),
-                      // UX-127: was a hand-typed 26. `display` (24) is the step
-                      // `BrandKpiStrip` paints its figures at, and this sits in a
-                      // scale-down box, so the change cannot cost a digit.
-                      style: IntesharText.display(color: onBrand)
-                          .copyWith(height: 1),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Flexible(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: AlignmentDirectional.centerStart,
+                        child: Text(
+                          Formatters.iqd(worth.round()),
+                          // UX-127: was a hand-typed 26. `display` (24) is the step
+                          // `BrandKpiStrip` paints its figures at, and this sits in a
+                          // scale-down box, so the change cannot cost a digit.
+                          style: IntesharText.display(color: onBrand)
+                              .copyWith(height: 1),
+                        ),
+                      ),
                     ),
-                  ),
-                ),
-                // UX-20: this and the dashboard's الرصيد (credited − granted out)
-                // are two large IQD figures one tap apart that never agree,
-                // because they are not the same quantity. Neither stated its
-                // basis; this one now does.
-                const SizedBox(height: IntesharSpacing.xs),
-                Text(
-                  s.worthBasis,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: IntesharType.sans(11,
-                      color: onBrand.withValues(alpha: 0.75),
-                      w: IntesharWeight.semibold),
+                    const SizedBox(width: IntesharSpacing.sm),
+                    // UX-20: this and the dashboard's الرصيد (credited − granted out)
+                    // are two large IQD figures one tap apart that never agree,
+                    // because they are not the same quantity. Neither stated its
+                    // basis; this one now does.
+                    Flexible(
+                      child: Text(
+                        s.worthBasis,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: IntesharType.sans(11,
+                            color: onBrand.withValues(alpha: 0.75),
+                            w: IntesharWeight.semibold),
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),

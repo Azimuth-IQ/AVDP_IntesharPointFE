@@ -40,7 +40,9 @@ class PosAdminPage extends ConsumerStatefulWidget {
   /// agent's POS points instead of the signed-in entity's. Null = the signed-in entity.
   final String? targetEntityId;
   final String? targetName;
-  const PosAdminPage({super.key, this.targetEntityId, this.targetName});
+  /// PROD-050: opened from a POS row in الهيكل التنظيمي — the list starts filtered to that POS.
+  final String? initialQuery;
+  const PosAdminPage({super.key, this.targetEntityId, this.targetName, this.initialQuery});
 
   @override
   ConsumerState<PosAdminPage> createState() => _PosAdminPageState();
@@ -207,7 +209,38 @@ class _PosAdminPageState extends ConsumerState<PosAdminPage> {
 
   /// HQ drilling into an agent (from the network view) vs managing the signed-in entity.
   bool get _isDrill => widget.targetEntityId != null;
-  String? get _effectiveId => widget.targetEntityId ?? _myId;
+  String? get _effectiveId => widget.targetEntityId ?? _subAgentId ?? _myId;
+
+  /// PROD-050: a main agent picks «مالتي» (null) or one of its sub-agents, and manages that one's POS — the same
+  /// actions as its own (the server allows it unless HQ switched it off), never sending them balance.
+  String? _subAgentId;
+  List<EntitySummaryRow> _subAgents = const [];
+
+  bool get _subPosLocked =>
+      ref.read(authStateProvider).signedIn?.entity.meta.subPosManagementLocked ?? false;
+
+  Future<void> _loadSubAgents() async {
+    if (_isDrill || _signedInType != EntityType.AGENT1 || _subPosLocked) return;
+    final me = _myId;
+    if (me == null) return;
+    try {
+      final page = await EntityRepository(ref.read(apiClientProvider)).children(me, size: 200);
+      final subs = page.items.where((e) => e.type == EntityType.AGENT2).toList()
+        ..sort((a, b) => a.label.compareTo(b.label));
+      if (mounted) setState(() => _subAgents = subs);
+    } catch (_) {
+      // The filter is a convenience: without it the page still manages the agent's own POS.
+    }
+  }
+
+  void _pickHost(String? subAgentId) {
+    if (subAgentId == _subAgentId) return;
+    setState(() {
+      _subAgentId = subAgentId;
+      _selection = SelectionState.off;
+    });
+    _load();
+  }
 
   /// HQ on its own screen shows the network oversight, not a self-management body.
   bool get _showNetwork => !_isDrill && _signedInType == EntityType.INTESHAR;
@@ -217,7 +250,7 @@ class _PosAdminPageState extends ConsumerState<PosAdminPage> {
   /// Not in drill mode — that viewer *is* headquarters and already has the Grant
   /// button next to this line — and not for a root quota, which is unbounded.
   bool _canAskForSlots(PosSlotBalance q) =>
-      !_isDrill && !q.root && _signedInType != EntityType.INTESHAR;
+      !_isDrill && _subAgentId == null && !q.root && _signedInType != EntityType.INTESHAR;
 
   /// A STORE *is* a POS point: it can never host one (the server only onboards
   /// under an agent), so this body — quota, onboard, list of hosted shops —
@@ -235,6 +268,8 @@ class _PosAdminPageState extends ConsumerState<PosAdminPage> {
   /// manager typing a name does not fire a request per keystroke.
   String _query = '';
   Timer? _searchDebounce;
+  // PROD-050: holds the starting search when the page is opened on one POS from الهيكل التنظيمي.
+  late final TextEditingController _searchCtrl = TextEditingController(text: widget.initialQuery ?? '');
 
   /// UX-11: multi-select over the shop roster. Deactivating for a holiday, or
   /// reactivating after one, was N × (find row → tap → confirm → wait → reload)
@@ -258,6 +293,7 @@ class _PosAdminPageState extends ConsumerState<PosAdminPage> {
 
   @override
   void dispose() {
+    _searchCtrl.dispose();
     _searchDebounce?.cancel();
     super.dispose();
   }
@@ -374,8 +410,12 @@ class _PosAdminPageState extends ConsumerState<PosAdminPage> {
     if (_showStoreSelf) return const StorePosView();
     if (!_started) {
       _started = true;
+      _query = widget.initialQuery ?? '';
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _load();
+        if (mounted) {
+          _load();
+          _loadSubAgents();
+        }
       });
     }
     final s = _S.of(context);
@@ -458,8 +498,9 @@ class _PosAdminPageState extends ConsumerState<PosAdminPage> {
                 label: Text(s.onboard),
               ),
             ),
-            // Only HQ drilling into an agent may grant points (B-043).
-            if (_isDrill) ...[
+            // Only HQ drilling into an agent may grant points (B-043). PROD-050: a main agent now opens this view
+            // too (from a POS in الهيكل التنظيمي) — no grant button for it; the server refuses it anyway.
+            if (_isDrill && _signedInType == EntityType.INTESHAR) ...[
               const SizedBox(width: IntesharSpacing.md),
               Expanded(
                 child: OutlinedButton.icon(
@@ -505,10 +546,27 @@ class _PosAdminPageState extends ConsumerState<PosAdminPage> {
             ]),
           ],
           const SizedBox(height: IntesharSpacing.lg),
+          // PROD-050: «مالتي» or one of the sub-agents (call with the client, 30 Nov, point 1).
+          if (_subAgents.isNotEmpty) ...[
+            DropdownButtonFormField<String?>(
+              key: const ValueKey('pos-host-filter'),
+              initialValue: _subAgentId,
+              isExpanded: true,
+              decoration: InputDecoration(isDense: true, labelText: s.belongsTo),
+              items: [
+                DropdownMenuItem<String?>(value: null, child: Text(s.ar ? 'مالتي' : 'Mine')),
+                for (final a in _subAgents)
+                  DropdownMenuItem<String?>(value: a.id, child: Text(a.label, overflow: TextOverflow.ellipsis)),
+              ],
+              onChanged: _bulkBusy ? null : _pickHost,
+            ),
+            const SizedBox(height: IntesharSpacing.sm),
+          ],
           // B-129: find one shop without scrolling a paged list.
           Row(children: [
             Expanded(
               child: TextField(
+                controller: _searchCtrl,
                 enabled: !_bulkBusy,
                 decoration: InputDecoration(
                   isDense: true,
@@ -523,6 +581,7 @@ class _PosAdminPageState extends ConsumerState<PosAdminPage> {
                           icon: const Icon(Icons.close, size: 18),
                           onPressed: () {
                             _searchDebounce?.cancel();
+                            _searchCtrl.clear();
                             setState(() => _query = '');
                             _load(silent: true);
                           },
@@ -894,7 +953,8 @@ class _PosAdminPageState extends ConsumerState<PosAdminPage> {
   /// PROD-031: a Main Agent may add a POS for itself or for one of its sub-agents.
   Future<List<EntitySummaryRow>> _subAgentsForOnboard() async {
     if (_isDrill || _signedInType != EntityType.AGENT1) return const [];
-    final id = _effectiveId;
+    // PROD-050: the main agent's own sub-agents, even while the list shows one of them.
+    final id = _myId;
     if (id == null || id.isEmpty) return const [];
     try {
       final page = await EntityRepository(ref.read(apiClientProvider)).children(id, size: 200);

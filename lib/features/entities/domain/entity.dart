@@ -76,10 +76,12 @@ class EntityMeta {
   final bool receiptHeaderHidden;
   // PROD-031 (Sub-Agent): it may not add POS itself — its Main Agent adds them for it.
   final bool posCreationLocked;
+  // PROD-050 (Main Agent): HQ stopped it from managing its sub-agents' POS. HQ's alone.
+  final bool subPosManagementLocked;
   final List<String> governorates; // governorate codes this entity operates in (geo-lock)
   final WorkingHours? workingHours; // per-account login window (BRD FR-03); null = always open
 
-  const EntityMeta({this.name = '', this.slogan = '', this.description = '', this.logoUrl = '', this.backgroundUrl = '', this.sliderImagesUrl = const [], this.sliderImages = const [], this.primaryColor = '', this.secondaryColor = '', this.lowStockThreshold = 0, this.maxBulkPrint = 0, this.bulkLimitLocked = true, this.receiptHeaderHidden = false, this.posCreationLocked = false, this.governorates = const [], this.workingHours});
+  const EntityMeta({this.name = '', this.slogan = '', this.description = '', this.logoUrl = '', this.backgroundUrl = '', this.sliderImagesUrl = const [], this.sliderImages = const [], this.primaryColor = '', this.secondaryColor = '', this.lowStockThreshold = 0, this.maxBulkPrint = 0, this.bulkLimitLocked = true, this.receiptHeaderHidden = false, this.posCreationLocked = false, this.subPosManagementLocked = false, this.governorates = const [], this.workingHours});
 
   /// The structured slider list, migrating legacy flat [sliderImagesUrl] (all
   /// active, in order) when no structured list has been saved yet.
@@ -110,6 +112,7 @@ class EntityMeta {
     bulkLimitLocked: j['bulkLimitLocked'] as bool? ?? true,
     receiptHeaderHidden: j['receiptHeaderHidden'] as bool? ?? false,
     posCreationLocked: j['posCreationLocked'] as bool? ?? false,
+    subPosManagementLocked: j['subPosManagementLocked'] as bool? ?? false,
     governorates: (j['governorates'] as List<dynamic>?)?.cast<String>() ?? const [],
     workingHours: j['workingHours'] == null ? null : WorkingHours.fromJson((j['workingHours'] as Map).cast<String, dynamic>()),
   );
@@ -129,11 +132,12 @@ class EntityMeta {
     'bulkLimitLocked': bulkLimitLocked,
     'receiptHeaderHidden': receiptHeaderHidden,
     'posCreationLocked': posCreationLocked,
+    'subPosManagementLocked': subPosManagementLocked,
     'governorates': governorates,
     if (workingHours != null) 'workingHours': workingHours!.toJson(),
   };
 
-  EntityMeta copyWith({String? name, String? slogan, String? description, String? logoUrl, String? backgroundUrl, List<String>? sliderImagesUrl, List<SliderImage>? sliderImages, String? primaryColor, String? secondaryColor, int? lowStockThreshold, int? maxBulkPrint, bool? bulkLimitLocked, bool? receiptHeaderHidden, bool? posCreationLocked, List<String>? governorates, WorkingHours? workingHours}) => EntityMeta(
+  EntityMeta copyWith({String? name, String? slogan, String? description, String? logoUrl, String? backgroundUrl, List<String>? sliderImagesUrl, List<SliderImage>? sliderImages, String? primaryColor, String? secondaryColor, int? lowStockThreshold, int? maxBulkPrint, bool? bulkLimitLocked, bool? receiptHeaderHidden, bool? posCreationLocked, bool? subPosManagementLocked, List<String>? governorates, WorkingHours? workingHours}) => EntityMeta(
     name: name ?? this.name,
     slogan: slogan ?? this.slogan,
     description: description ?? this.description,
@@ -148,6 +152,7 @@ class EntityMeta {
     bulkLimitLocked: bulkLimitLocked ?? this.bulkLimitLocked,
     receiptHeaderHidden: receiptHeaderHidden ?? this.receiptHeaderHidden,
     posCreationLocked: posCreationLocked ?? this.posCreationLocked,
+    subPosManagementLocked: subPosManagementLocked ?? this.subPosManagementLocked,
     governorates: governorates ?? this.governorates,
     workingHours: workingHours ?? this.workingHours,
   );

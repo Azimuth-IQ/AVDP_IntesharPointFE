@@ -94,6 +94,8 @@ class _AgentFormState extends ConsumerState<AgentForm> {
   bool _bulkLocked = true;
   bool _receiptHeaderHidden = false; // PROD-029
   bool _posLocked = false;           // PROD-031
+  bool _subPosLocked = false;        // PROD-050
+  bool get _ar => Localizations.localeOf(context).languageCode == 'ar';
   final _ownerName = TextEditingController();
   List<String> _documentUrls = [];
   final _landmark = TextEditingController();
@@ -180,6 +182,7 @@ class _AgentFormState extends ConsumerState<AgentForm> {
       _bulkLocked = e.meta.bulkLimitLocked;
       _receiptHeaderHidden = e.meta.receiptHeaderHidden;
       _posLocked = e.meta.posCreationLocked;
+      _subPosLocked = e.meta.subPosManagementLocked;
       _primary.text = e.meta.primaryColor;
       _secondary.text = e.meta.secondaryColor;
       _background.text = e.meta.backgroundUrl;
@@ -567,6 +570,7 @@ class _AgentFormState extends ConsumerState<AgentForm> {
       bulkLimitLocked: _bulkLocked,
       receiptHeaderHidden: _receiptHeaderHidden,
       posCreationLocked: _posLocked,
+      subPosManagementLocked: _subPosLocked,
     );
     final profile = EntityProfile(
       ownerName: _ownerName.text.trim(),
@@ -790,9 +794,21 @@ class _AgentFormState extends ConsumerState<AgentForm> {
         // B-055 + B-073: which sections this agent — and its ENTIRE subtree — may
         // see. Server-enforced; the nav mirrors it. All-on by default, so it lives
         // in a collapsed "Advanced access" expander instead of a wall of chips up top.
-        Theme(
+        // PROD-050: the owner could not find this line (30 Nov) — a framed card now, open whenever a section is
+        // hidden.
+        DecoratedBox(
+          decoration: BoxDecoration(
+            border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
+            borderRadius: BorderRadius.circular(IntesharRadii.md),
+          ),
+          child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: IntesharSpacing.md),
+          child: Theme(
           data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
           child: ExpansionTile(
+            key: const ValueKey('sections-card'),
+            initiallyExpanded: _allowedSections.length != _sectionChoices.length,
+            leading: const Icon(Icons.admin_panel_settings_outlined),
             tilePadding: EdgeInsets.zero,
             childrenPadding: const EdgeInsets.only(bottom: IntesharSpacing.sm),
             title: SectionLabel(Localizations.localeOf(context).languageCode == 'ar'
@@ -829,6 +845,8 @@ class _AgentFormState extends ConsumerState<AgentForm> {
                 ],
               ),
             ],
+          ),
+          ),
           ),
         ),
         const SizedBox(height: IntesharSpacing.xl),
@@ -1113,6 +1131,21 @@ class _AgentFormState extends ConsumerState<AgentForm> {
             subtitle: Text(s.receiptHeaderShownHint),
             value: !_receiptHeaderHidden,
             onChanged: (v) => setState(() => _receiptHeaderHidden = !v),
+          ),
+        ],
+        if (tier == AgentTier.main) ...[
+          const SizedBox(height: IntesharSpacing.md),
+          // PROD-050 (call with the client, 30 Nov, point 6): HQ decides whether this main agent manages its
+          // sub-agents' POS (list, add, password, PIN, 2FA, stop). Its own POS it always manages.
+          SwitchListTile(
+            key: const ValueKey('sub-pos-switch'),
+            contentPadding: EdgeInsets.zero,
+            title: Text(_ar ? 'إدارة نقاط بيع الوكلاء الفرعيين' : 'Manage its sub-agents\' points of sale'),
+            subtitle: Text(_ar
+                ? 'كلمة المرور، الرمز، المصادقة، الإيقاف والأرشفة لنقاط بيع وكلائه الفرعيين. بدون تحويل رصيد لها.'
+                : 'Password, PIN, 2FA, stop and archive for its sub-agents\' points of sale. Never sending them balance.'),
+            value: !_subPosLocked,
+            onChanged: (v) => setState(() => _subPosLocked = !v),
           ),
         ],
         if (tier == AgentTier.sub) ...[

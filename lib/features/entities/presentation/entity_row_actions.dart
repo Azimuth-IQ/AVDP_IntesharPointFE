@@ -17,6 +17,7 @@ import 'package:inteshar/features/entities/presentation/confirm_code_dialog.dart
 import 'package:inteshar/features/entities/presentation/delete_agent_sheet.dart';
 import 'package:inteshar/features/entities/presentation/manage_users_sheet.dart';
 import 'package:inteshar/features/entities/presentation/visible_products_sheet.dart';
+import 'package:inteshar/features/pos_admin/presentation/pos_admin_page.dart';
 import 'package:inteshar/l10n/app_localizations.dart';
 import 'package:inteshar/shared/widgets/color_hex_field.dart';
 import 'package:inteshar/shared/widgets/image_upload_field.dart';
@@ -105,7 +106,7 @@ EntityType? childTypeOf(EntityType parent) => switch (parent) {
       EntityType.COMPANY => null,
     };
 
-enum EntityRowAction { open, edit, manageUsers, visibleProducts, viewInventory, addChild, delete }
+enum EntityRowAction { open, edit, manageUsers, managePos, visibleProducts, viewInventory, addChild, delete }
 
 /// The canonical row menu. Renders nothing at all when this viewer has no action
 /// on this row, rather than a button that opens onto an empty list.
@@ -182,6 +183,7 @@ List<EntityRowAction> availableActions(
     if (showOpen && entityHasDetailPage(row.type)) EntityRowAction.open,
     if (canManage) EntityRowAction.edit,
     if (canManage) EntityRowAction.manageUsers,
+    if (canManagePosRow(ref, row)) EntityRowAction.managePos,
     // B-081: which voucher definitions this account (and its whole subtree) may
     // see and sell. Meaningless on the root itself.
     if (canManage && row.type != EntityType.INTESHAR) EntityRowAction.visibleProducts,
@@ -196,10 +198,27 @@ List<EntityRowAction> availableActions(
   ];
 }
 
+/// PROD-050: who gets «إدارة نقطة البيع» on a POS row of الهيكل التنظيمي — HQ, and a main agent with «إدارة نقاط
+/// البيع» on its own POS and (unless HQ switched it off) on its sub-agents' POS. The server checks the same.
+bool canManagePosRow(WidgetRef ref, EntitySummaryRow row) =>
+    canManagePosRowFor(ref.read(authStateProvider).signedIn, row);
+
+@visibleForTesting
+bool canManagePosRowFor(AuthAuthenticated? me, EntitySummaryRow row) {
+  if (row.type != EntityType.STORE || row.parentId.isEmpty) return false;
+  if (me == null || !me.can({Capability.MANAGE_POS})) return false;
+  return switch (me.entity.type) {
+    EntityType.INTESHAR => true,
+    EntityType.AGENT1 => row.parentId == me.entity.id || !me.entity.meta.subPosManagementLocked,
+    _ => false,
+  };
+}
+
 IconData _iconFor(EntityRowAction a) => switch (a) {
       EntityRowAction.open => Icons.open_in_new,
       EntityRowAction.edit => Icons.edit_outlined,
       EntityRowAction.manageUsers => Icons.manage_accounts_outlined,
+      EntityRowAction.managePos => Icons.storefront_outlined,
       EntityRowAction.visibleProducts => Icons.inventory_2_outlined,
       EntityRowAction.viewInventory => Icons.style_outlined,
       EntityRowAction.addChild => Icons.add,
@@ -210,6 +229,8 @@ String _labelFor(EntityRowAction a, AppLocalizations l, bool ar) => switch (a) {
       EntityRowAction.open => ar ? 'فتح ملف الوكيل' : 'Open agent',
       EntityRowAction.edit => l.entityTreeEdit,
       EntityRowAction.manageUsers => l.entityTreeManageUsers,
+      // PROD-050: password, PIN, 2FA, stop / start, archive — on the POS page, opened on this POS.
+      EntityRowAction.managePos => ar ? 'إدارة نقطة البيع' : 'Manage this POS',
       EntityRowAction.visibleProducts => ar ? 'المنتجات المتاحة' : 'Visible products',
       // UX-104: the SAME stock screen grants different powers depending on how it
       // was reached — HQ can withdraw from the `/hq/inventory` dropdown but not
@@ -238,6 +259,15 @@ Future<void> runEntityRowAction(
       await showEntityEditor(context, ref, row, onChanged: onChanged);
     case EntityRowAction.manageUsers:
       await showEntityUsersSheet(context, ref, row, onChanged: onChanged);
+    case EntityRowAction.managePos:
+      await Navigator.of(context).push<void>(MaterialPageRoute(
+        builder: (_) => PosAdminPage(
+          targetEntityId: row.parentId,
+          targetName: row.parentName.isNotEmpty ? row.parentName : row.label,
+          initialQuery: row.name,
+        ),
+      ));
+      onChanged();
     case EntityRowAction.visibleProducts:
       // UX-159: the sheet writes, so it reports whether it wrote and the caller
       // refreshes — the same contract every other mutating sheet here follows.

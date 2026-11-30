@@ -130,6 +130,9 @@ class _RS {
   String get totalMoved => p('Total moved', 'إجمالي المحوَّل');
   String get totalSoldCards => p('Total cards sold', 'إجمالي الكروت المباعة');
   String get totalUploaded => p('Total cards uploaded', 'إجمالي الكروت المرفوعة');
+  // PROD-045: the per-upload rows.
+  String get uploadAt => p('Date & time', 'التاريخ والوقت');
+  String get uploadsCount => p('Uploads', 'عمليات الرفع');
   String get emptyInRange =>
       p('Nothing in this date range.', 'لا توجد بيانات ضمن هذه المدة.');
   String get searchAllDates => p('Search all dates', 'ابحث في كل التواريخ');
@@ -910,12 +913,18 @@ class _ReportsPageState extends ConsumerState<ReportsPage> {
         return _Export([s.mainAgent, s.subAgent, s.governorate, s.company, s.category, s.cards], rows, 'total_sold');
       case 'uploaded':
         final list = _uploadsIn(data);
+        // PROD-045: one line per upload, with its date and time, when the server gives them.
+        final perUpload = list.any((r) => r.at != null);
         final rows = <List<XlsxCell>>[
           for (final r in list)
-            [r.agentName, gov(r.governorate), r.companyName, r.category, r.count],
+            [
+              if (perUpload) r.at == null ? '' : Formatters.dateTime(r.at!),
+              r.agentName, gov(r.governorate), r.companyName, r.category, r.count,
+            ],
         ];
         final tag = _slug(_upCompany ?? '');
-        return _Export([s.mainAgent, s.governorate, s.company, s.category, s.cards], rows,
+        return _Export(
+            [if (perUpload) s.uploadAt, s.mainAgent, s.governorate, s.company, s.category, s.cards], rows,
             tag.isEmpty ? 'uploaded' : 'uploaded-$tag');
       default:
         return null;
@@ -2204,16 +2213,19 @@ class _UploadsReport extends StatelessWidget {
   Widget build(BuildContext context) {
     if (rows.isEmpty) return _empty(context, s);
     final loc = Localizations.localeOf(context).languageCode;
+    // PROD-045: one row per upload, with its date and time (a server from before sends sums, no time).
+    final perUpload = rows.any((r) => r.at != null);
     return _ReportTable(
       s: s,
       leading: _TotalStrip(
         label: s.totalUploaded,
         value: Formatters.money(rows.fold<int>(0, (a, r) => a + r.count)),
-        subLabel: s.category,
+        subLabel: perUpload ? s.uploadsCount : s.category,
         subValue: Formatters.money(rows.length),
         delta: delta,
       ),
       columns: [
+        if (perUpload) _RCol(s.uploadAt, flex: 3),
         _RCol('${s.company} · ${s.category}', flex: 4, primary: true),
         _RCol(s.mainAgent, flex: 3),
         _RCol(s.governorate, flex: 2),
@@ -2222,6 +2234,7 @@ class _UploadsReport extends StatelessWidget {
       rows: [
         for (final r in rows)
           [
+            if (perUpload) _RCell(r.at == null ? '' : Formatters.dateTime(r.at!)),
             _RCell([r.companyName, r.category].where((x) => x.isNotEmpty).join(' · ')),
             _RCell(r.agentName),
             _RCell(r.governorate.isEmpty ? '' : governorateLabel(r.governorate, loc)),
@@ -2622,12 +2635,16 @@ class _TotalStrip extends StatelessWidget {
             const SizedBox(width: IntesharSpacing.xl),
             Container(width: 1, height: 30, color: cs.outlineVariant),
             const SizedBox(width: IntesharSpacing.xl),
-            FigureBlock(
-              label: subLabel ?? '',
-              value: subValue!,
-              size: FigureSize.small,
-              monoValue: true,
-              showDot: false,
+            // PROD-045: Flexible, like the main figure. Bare, it got an unbounded width and FigureBlock's own
+            // Row (a Flexible label) failed layout — every tab with a second figure (e.g. «عمليات الرفع»).
+            Flexible(
+              child: FigureBlock(
+                label: subLabel ?? '',
+                value: subValue!,
+                size: FigureSize.small,
+                monoValue: true,
+                showDot: false,
+              ),
             ),
           ],
           const Spacer(),
@@ -2740,11 +2757,12 @@ class ReportsPreviewPage extends StatelessWidget {
         category: 'Zain 10,000', mainAgentName: 'Basra Main', subAgentName: 'Ashar Sub', count: 46),
   ];
 
+  // PROD-045: one row per upload, with its date and time.
   static final _uploads = [
-    const UploadsRow(agentName: 'وكيل بغداد', governorate: 'BAGHDAD',
-        companyName: 'Asiacell', category: 'Asia 5,000', count: 5000),
-    const UploadsRow(agentName: 'Basra Main', governorate: 'BASRA',
-        companyName: 'Zain', category: 'Zain 10,000', count: 1200),
+    UploadsRow(batchId: 'b2', at: DateTime(2026, 11, 30, 10, 15), agentName: 'وكيل بغداد',
+        governorate: 'BAGHDAD', companyName: 'Asiacell', category: 'Asia 5,000', count: 5000),
+    UploadsRow(batchId: 'b1', at: DateTime(2026, 11, 29, 18, 40), agentName: 'Basra Main',
+        governorate: 'BASRA', companyName: 'Zain', category: 'Zain 10,000', count: 1200),
   ];
 
   static const _catalog = PricingCatalog(inventoryWorth: 128760000, rows: [

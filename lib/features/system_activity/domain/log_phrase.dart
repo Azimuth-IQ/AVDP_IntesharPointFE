@@ -210,6 +210,8 @@ const Map<String, (String, String)> _routes = {
   '/reports/balances': ('Balances report', 'تقرير الأرصدة'),
   '/reports/sales': ('Sales report', 'تقرير المبيعات'),
   '/reports/transfers': ('Transfers report', 'تقرير التحويلات'),
+  // PROD-045: the same report, one row per upload (before '/reports/uploads': first match wins).
+  '/reports/uploads/batches': ('Uploads report', 'تقرير الكروت المرفوعة'),
   '/reports/uploads': ('Uploads report', 'تقرير الكروت المرفوعة'),
 
   // ── oversight / platform ────────────────────────────────────────────────

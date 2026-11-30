@@ -1,4 +1,5 @@
 import 'package:inteshar/core/api/api_client.dart';
+import 'package:inteshar/core/api/api_exception.dart';
 import 'package:inteshar/core/api/paged.dart';
 import 'package:inteshar/core/api/endpoints.dart';
 import 'package:inteshar/features/inventory/data/product_repository.dart';
@@ -85,8 +86,25 @@ class ReportsRepository {
   }
 
   /// #6 uploaded cards (per main-agent×company×category×gov) in the subtree + date window.
+  /// PROD-045: one row per upload, newest first. A server from before has no per-upload list (404): then the
+  /// sums per agent × company × category × governorate, as before.
   Future<List<UploadsRow>> uploads(
       {String? rootId, String? from, String? to, bool allDates = false}) async {
+    final params = <String, dynamic>{
+      if (rootId != null && rootId.isNotEmpty) 'rootId': rootId,
+      if (from != null && from.isNotEmpty) 'from': from,
+      if (to != null && to.isNotEmpty) 'to': to,
+      if (allDates) 'allDates': true,
+    };
+    try {
+      final r = await _api.get(Endpoints.reportsUploadBatches, params: params);
+      return _api.unwrap(r, (d) {
+        final list = (d as List<dynamic>?) ?? const [];
+        return list.map((e) => UploadsRow.fromJson(e as Map<String, dynamic>)).toList();
+      });
+    } catch (e) {
+      if (ApiException.from(e)?.statusCode != 404) rethrow;
+    }
     final r = await _api.get(Endpoints.reportsUploads, params: {
       if (rootId != null && rootId.isNotEmpty) 'rootId': rootId,
       if (from != null && from.isNotEmpty) 'from': from,

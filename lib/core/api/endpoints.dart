@@ -184,6 +184,7 @@ class Endpoints {
   static const reportsTransfers = '/api/reports/transfers';
   static const reportsSales = '/api/reports/sales';
   static const reportsUploads = '/api/reports/uploads';
+  static const reportsUploadBatches = '/api/reports/uploads/batches'; // PROD-045 one row per upload
 
   // Object storage
   static const storageUpload = '/api/storage/upload';

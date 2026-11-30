@@ -161,9 +161,12 @@ class SalesRow {
       );
 }
 
-/// One row of the uploaded-cards report (#6) from `GET /api/reports/uploads`, per
-/// (main agent × company × category × governorate). Mirrors backend `UploadsReportRow`.
+/// One row of the uploaded-cards report (#6). PROD-045: from `GET /api/reports/uploads/batches` it is ONE
+/// upload (one uploaded file) with its [at] date and time; from the older `GET /api/reports/uploads` (a server
+/// from before) it is a sum per (main agent × company × category × governorate) and [at] is null.
 class UploadsRow {
+  final String batchId;
+  final DateTime? at;
   final String agentId;
   final String agentName;
   final String governorate;
@@ -173,6 +176,8 @@ class UploadsRow {
   final int count;
 
   const UploadsRow({
+    this.batchId = '',
+    this.at,
     this.agentId = '',
     this.agentName = '',
     this.governorate = '',
@@ -183,6 +188,8 @@ class UploadsRow {
   });
 
   factory UploadsRow.fromJson(Map<String, dynamic> j) => UploadsRow(
+        batchId: j['batchId'] as String? ?? '',
+        at: _uploadTime(j['at']),
         agentId: j['agentId'] as String? ?? '',
         agentName: j['agentName'] as String? ?? '',
         governorate: j['governorate'] as String? ?? '',
@@ -191,4 +198,11 @@ class UploadsRow {
         sku: j['sku'] as String? ?? '',
         count: (j['count'] as num?)?.toInt() ?? 0,
       );
+}
+
+/// The server writes an Instant as ISO text or as epoch seconds (with a fraction); shown in local time.
+DateTime? _uploadTime(dynamic v) {
+  if (v == null) return null;
+  if (v is num) return DateTime.fromMillisecondsSinceEpoch((v * 1000).round()).toLocal();
+  return DateTime.tryParse(v.toString())?.toLocal();
 }

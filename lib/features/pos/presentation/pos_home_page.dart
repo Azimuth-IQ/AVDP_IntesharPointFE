@@ -303,17 +303,8 @@ class _PosHomePageState extends ConsumerState<PosHomePage> with WidgetsBindingOb
               ),
             ),
           ),
-          IconButton(
-            icon: const Icon(Icons.logout_outlined),
-            tooltip: l.signOut,
-            onPressed: () async {
-              // Reset the PIN unlock flag before logging out so re-entry
-              // always requires PIN verification.
-              ref.read(posUnlockedProvider.notifier).state = false;
-              await ref.read(authStateProvider.notifier).logout();
-              if (context.mounted) context.go('/login');
-            },
-          ),
+          // PROD-047: no sign-out here. Operators pressed it thinking it was «back» and signed themselves out
+          // (the client, 30 Nov); sign-out stays in the account tab («الحساب»), the only place it is wanted.
         ],
       ),
       // Only the active tab is built, so the statement/sales fetches and the chat's

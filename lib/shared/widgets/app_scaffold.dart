@@ -1372,14 +1372,20 @@ class _Sidebar extends StatelessWidget {
             // Nav list with interleaved group headers (HQ and agent roles).
             // Headers are non-interactive separators; only _NavRow entries carry
             // selectable indices — so activeIndex / onSelect are unaffected.
+            //
+            // PROD-044: language, About and Sign out are the LAST rows of this list (the client: «خليها من ضمن
+            // السلكتر لا تخليها ثابتة»). Pinned under it they took the room of three sections on a short screen.
             Expanded(
               child: ListView.builder(
                 padding: const EdgeInsets.symmetric(
                   vertical: IntesharSpacing.sm,
                   horizontal: IntesharSpacing.sm2,
                 ),
-                itemCount: sidebarEntries.length,
+                itemCount: sidebarEntries.length + 1,
                 itemBuilder: (ctx, e) {
+                  if (e == sidebarEntries.length) {
+                    return _SidebarFooter(signOutLabel: signOutLabel, onLogout: onLogout);
+                  }
                   final entry = sidebarEntries[e];
                   if (entry.isHeader) {
                     return _GroupHeader(groupKey: entry.groupKey!);
@@ -1396,38 +1402,48 @@ class _Sidebar extends StatelessWidget {
                 },
               ),
             ),
-            // Footer actions
-            Padding(
-              padding: const EdgeInsets.fromLTRB(10, 6, 10, 14),
-              child: Column(
-                children: [
-                  // B-096: language was buried at the bottom of About, below the
-                  // printer list — nobody finds it there. With only two locales a
-                  // one-tap toggle beats a control: the row names the language you'd
-                  // switch TO, in its own script, so it reads as an action.
-                  Consumer(
-                    builder: (ctx, ref, _) => _NavRow.action(
-                      icon: Icons.translate_outlined,
-                      label: otherLanguageLabel(ctx),
-                      onTap: () => ref.read(localeControllerProvider.notifier).toggle(),
-                    ),
-                  ),
-                  _NavRow.action(
-                    icon: Icons.info_outline,
-                    label: AppLocalizations.of(context)!.aboutTitle,
-                    onTap: () => _showAboutSheet(context),
-                  ),
-                  _NavRow.action(
-                    icon: Icons.logout_outlined,
-                    label: signOutLabel,
-                    onTap: onLogout,
-                  ),
-                ],
-              ),
-            ),
           ],
         ),
       ),
+    );
+  }
+}
+
+/// The account rows that end the sidebar's list: language, About, Sign out (PROD-044 — they scroll with the menu).
+class _SidebarFooter extends StatelessWidget {
+  final String signOutLabel;
+  final VoidCallback onLogout;
+
+  const _SidebarFooter({required this.signOutLabel, required this.onLogout});
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      key: const ValueKey('sidebar-footer'),
+      children: [
+        const Divider(height: IntesharSpacing.lg),
+        // B-096: language was buried at the bottom of About, below the
+        // printer list — nobody finds it there. With only two locales a
+        // one-tap toggle beats a control: the row names the language you'd
+        // switch TO, in its own script, so it reads as an action.
+        Consumer(
+          builder: (ctx, ref, _) => _NavRow.action(
+            icon: Icons.translate_outlined,
+            label: otherLanguageLabel(ctx),
+            onTap: () => ref.read(localeControllerProvider.notifier).toggle(),
+          ),
+        ),
+        _NavRow.action(
+          icon: Icons.info_outline,
+          label: AppLocalizations.of(context)!.aboutTitle,
+          onTap: () => _showAboutSheet(context),
+        ),
+        _NavRow.action(
+          icon: Icons.logout_outlined,
+          label: signOutLabel,
+          onTap: onLogout,
+        ),
+      ],
     );
   }
 }

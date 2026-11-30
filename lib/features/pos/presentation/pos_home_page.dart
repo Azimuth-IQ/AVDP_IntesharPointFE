@@ -483,8 +483,7 @@ class _PosHomePageState extends ConsumerState<PosHomePage> with WidgetsBindingOb
   Widget _homeStep(AppLocalizations l) {
     final cs = Theme.of(context).colorScheme;
     final groups = _companyGroups();
-    final keys = groups.keys.toList()
-      ..sort((a, b) => _companyLabel(a).toLowerCase().compareTo(_companyLabel(b).toLowerCase()));
+    final keys = orderCompanies(groups, _companyLabel);
 
     return MaxWidthBox(
       child: RefreshIndicator(
@@ -2819,4 +2818,20 @@ class ReceiptLabels {
     required this.expiry,
     required this.receiptNo,
   });
+}
+
+/// PROD-042: the POS shows its companies in HQ's order («الترتيب» on الشركات, lower first — the same rule as HQ's
+/// companies list), then by name. It used to sort by name only, so HQ's order never reached a shop.
+@visibleForTesting
+List<String> orderCompanies(Map<String, List<SellableSku>> groups, String Function(String key) label) {
+  int order(String k) {
+    final rows = groups[k] ?? const <SellableSku>[];
+    return rows.isEmpty ? 0 : rows.first.companyOrder;
+  }
+
+  return groups.keys.toList()
+    ..sort((a, b) {
+      final byOrder = order(a).compareTo(order(b));
+      return byOrder != 0 ? byOrder : label(a).toLowerCase().compareTo(label(b).toLowerCase());
+    });
 }

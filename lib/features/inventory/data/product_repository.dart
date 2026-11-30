@@ -116,6 +116,8 @@ class SellableSku {
   final String name;
   final String? companyName;
   final String? companyLogoUrl; // telecom company logo (for the Companies step)
+  /// PROD-042: HQ's «الترتيب» for the company (lower first); 0 when unset or from an older server.
+  final int companyOrder;
   final String? imageUrl;       // card-type artwork (ProductDefinition.imageUrl)
   final String? governorate; // null/"" = untagged (region-free)
   final num price;
@@ -126,6 +128,7 @@ class SellableSku {
     required this.name,
     this.companyName,
     this.companyLogoUrl,
+    this.companyOrder = 0,
     this.imageUrl,
     this.governorate,
     this.price = 0,
@@ -138,6 +141,7 @@ class SellableSku {
         name: m['name'] as String? ?? '',
         companyName: m['companyName'] as String?,
         companyLogoUrl: m['companyLogoUrl'] as String?,
+        companyOrder: (m['companyOrder'] as num?)?.toInt() ?? 0,
         imageUrl: m['imageUrl'] as String?,
         governorate: m['governorate'] as String?,
         price: (m['price'] as num?) ?? 0,

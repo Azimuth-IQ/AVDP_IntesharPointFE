@@ -22,8 +22,20 @@ class ReportsRepository {
   /// #7 Card prices + #9 Detailed: per (category × governorate) base/agent/effective
   /// price + available count + line value + the `inventoryWorth` grand total.
   /// `entityId` null/'' = the caller's own entity (backend resolves).
-  Future<PricingCatalog> priceCatalog({String? entityId}) =>
-      PricingRepository(_api).catalog(entityId: entityId);
+  ///
+  /// PROD-053: read from the reports' own endpoint. The pricing page's `/api/pricing/catalog` is locked behind the
+  /// authenticator code for a Main Agent (PROD-026), so a Main Agent's «الأسعار» and «مفصل» reports failed with
+  /// «قُفلت الأسعار». A server from before has no `/api/reports/prices` (404): then the old call, as before.
+  Future<PricingCatalog> priceCatalog({String? entityId}) async {
+    try {
+      final r = await _api.get(Endpoints.reportsPrices,
+          params: {if (entityId != null && entityId.isNotEmpty) 'entityId': entityId});
+      return _api.unwrap(r, (d) => PricingCatalog.fromJson(d as Map<String, dynamic>));
+    } catch (e) {
+      if (ApiException.from(e)?.statusCode != 404) rethrow;
+    }
+    return PricingRepository(_api).catalog(entityId: entityId);
+  }
 
   /// #8 Card stock: per-SKU counts by status, broken down per governorate bucket.
   Future<List<SkuSummary>> stockSummary({required String entityId}) =>

@@ -757,16 +757,27 @@ class _DefinitionFormSheetState extends State<_DefinitionFormSheet> {
             ),
             const SizedBox(height: IntesharSpacing.md),
             TextField(
+              key: const Key('defs-sku'),
               controller: widget.skuCtrl,
               textCapitalization: TextCapitalization.characters,
+              // PROD-056: every card stores this code when it is uploaded, and prices, permissions and reports find
+              // the cards by it. Changing it on an existing category cut its cards off («Asiacell 5000» vanished from
+              // the shops), so it is fixed once the category exists; the name above stays free to change.
+              readOnly: !widget.isNew,
+              enabled: widget.isNew,
               decoration: InputDecoration(
                 labelText: l.defsFieldSku,
                 errorText: _skuError,
-                helperText: widget.isNew && !_skuEdited
+                helperMaxLines: 2,
+                helperText: !widget.isNew
                     ? (Localizations.localeOf(context).languageCode == 'ar'
-                        ? 'مشتق من اسم الفئة — يمكنك تعديله'
-                        : 'Derived from the category name — you can edit it')
-                    : null,
+                        ? 'رمز المنتج ثابت بعد إنشاء الفئة لأن الكروت والأسعار مربوطة بيه — غيّر الاسم فقط'
+                        : 'The code is fixed once the category exists: cards and prices are tied to it. Change the name only')
+                    : !_skuEdited
+                        ? (Localizations.localeOf(context).languageCode == 'ar'
+                            ? 'مشتق من اسم الفئة — يمكنك تعديله'
+                            : 'Derived from the category name — you can edit it')
+                        : null,
               ),
               onChanged: (_) {
                 _skuEdited = true;

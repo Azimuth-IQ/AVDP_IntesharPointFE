@@ -54,6 +54,7 @@ class Endpoints {
   static const definitionRead = '/api/inventory/definition/read';
   static const definitionReadAll = '/api/inventory/definition/readall';
   static const definitionUpdate = '/api/inventory/definition/update';
+  static const definitionAdoptCode = '/api/inventory/definition/adopt-code'; // PROD-056 HQ recovery
   static const definitionDelete = '/api/inventory/definition/delete';
   // PROD-023: a category's own template and/or "follows its company".
   static const definitionTemplate = '/api/inventory/definition/template';

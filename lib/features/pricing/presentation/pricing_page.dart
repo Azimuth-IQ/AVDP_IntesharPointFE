@@ -912,13 +912,25 @@ class _PricingPageState extends ConsumerState<PricingPage> {
       if (agents == null || !mounted) return;
       final filter = _filter;
       final rows = matrixRows(filter.apply(_catalog?.rows ?? const []), agents, keep: filter.matches);
+      // PROD-058 (client, 2 Dec): a Main / Sub Agent's sheet showed HQ's official price where the client expects
+      // the agent's own current price (what HQ priced it at, and what its agents inherit). HQ's sheet keeps official.
+      Map<String, num>? basePrices;
+      var baseLabel = s.colOfficial;
+      if (!_callerIsHq) {
+        final own = _targetId == null ? _catalog : await _repo.catalog();
+        if (!mounted) return;
+        basePrices = {for (final r in own?.rows ?? const <CategoryPriceRow>[]) r.sku: r.effectivePrice};
+        final me = ref.read(authStateProvider).signedIn?.entity.meta.name.trim() ?? '';
+        baseLabel = me.isEmpty ? s.colYour : s.priceOf(me);
+      }
       final bytes = buildAgentPriceMatrixXlsx(
         rows: rows,
         agents: agents,
+        basePrices: basePrices,
         labels: MatrixLabels(
           sku: s.colSku,
           name: s.colName,
-          official: s.colOfficial,
+          official: baseLabel,
           idRow: s.matrixIdRow,
           sheet: s.matrixSheet,
           notesSheet: s.matrixNotesSheet,

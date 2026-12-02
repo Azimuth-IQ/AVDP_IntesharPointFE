@@ -178,6 +178,19 @@ void main() {
     expect(_text(sheet, 4, 2), '5050', reason: 'what it inherits');
   });
 
+  testWidgets('PROD-058: a main agent\'s sheet shows ITS current price, not HQ\'s official, headed with its name',
+      (tester) async {
+    await _open(tester);
+    await tester.tap(find.byKey(const ValueKey('pricing-export-all')));
+    await tester.pumpAndSettle();
+
+    final sheet = Excel.decodeBytes(picker.saved!).tables['Prices']!;
+    expect(_text(sheet, 2, 0), contains('الانتشار'), reason: 'the column is named for the account');
+    final row = {for (var y = 2; y < 4; y++) _text(sheet, 0, y): _text(sheet, 2, y)};
+    expect(row['ASIA-5'], '5050', reason: 'its own price (official is 5000)');
+    expect(row['PS-100'], '100000');
+  });
+
   testWidgets('the sheet comes back: a preview per agent, one save per agent, an error alert for the floor',
       (tester) async {
     final api = await _open(tester);

@@ -95,6 +95,7 @@ const Map<String, (String, String)> _routes = {
   '/definition/update': ('Category updated', 'تعديل فئة'),
   '/definition/template': ('Category print template saved', 'حفظ قالب طباعة فئة'), // PROD-023
   '/definition/delete': ('Category deleted', 'حذف فئة'),
+  '/definition/adopt-code': ('Cards put back under their category', 'إرجاع كروت إلى فئتها'), // PROD-056
   '/definition/restrictions': ('Category restrictions', 'قيود الفئات'),
   '/definition/restrict': ('Category restricted', 'تقييد فئة'),
   '/definition/readall': ('Category list', 'قائمة الفئات'),

@@ -14,6 +14,9 @@ import 'package:inteshar/features/pricing/domain/pricing_models.dart';
 /// | 1 | [matrixIdMarker] | "do not edit" | | each agent's id |
 /// | 2… | sku | name | official | that agent's price |
 ///
+/// PROD-058 (client, 2 Dec): for a Main / Sub Agent's own sheet, col 2 is that account's OWN current price (what HQ
+/// priced it at — what its agents inherit), headed with its name, not HQ's official price. HQ's sheet keeps official.
+///
 /// The id row is what the upload matches columns by, so renaming or moving a column can never send prices to
 /// the wrong agent. A cell is the agent's own price, or — in grey italics — what it inherits (no price of its
 /// own yet); blank when the category is hidden for that agent. On the way back an empty cell, or a price equal
@@ -83,6 +86,7 @@ Uint8List? buildAgentPriceMatrixXlsx({
   required List<CategoryPriceRow> rows,
   required List<MatrixAgent> agents,
   required MatrixLabels labels,
+  Map<String, num>? basePrices,
 }) {
   if (rows.isEmpty || agents.isEmpty) return null;
   final excel = Excel.createExcel();
@@ -113,7 +117,7 @@ Uint8List? buildAgentPriceMatrixXlsx({
     final y = 2 + i;
     put(0, y, TextCellValue(r.sku));
     put(1, y, TextCellValue(r.name));
-    put(2, y, _num(r.officialPrice), number);
+    put(2, y, _num(basePrices?[r.sku] ?? r.officialPrice), number);
     for (var a = 0; a < agents.length; a++) {
       final c = matrixCell(agents[a], r.sku);
       if (c != null) put(3 + a, y, _num(c.price), c.inherited ? inherited : number);

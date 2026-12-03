@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:inteshar/features/pos_admin/presentation/pos_activity_sheet.dart';
 import 'package:inteshar/features/pos_admin/presentation/confirm_operator_reset.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -143,6 +144,7 @@ class _S {
   String get atLeastOne => p('Enter at least 1', 'أدخل 1 على الأقل');
   String get invalidPhone => p('Invalid phone (e.g. 07XXXXXXXXX)', 'رقم غير صحيح (مثال 07XXXXXXXXX)');
   String get edit => p('Edit', 'تعديل');
+  String get activity => p('Activity log', 'سجل الحركة'); // PROD-059
   String get editPos => p('Edit POS', 'تعديل نقطة البيع');
   String get save => p('Save', 'حفظ');
   String get pinResetTitle => p('New POS PIN', 'رمز نقطة البيع الجديد');
@@ -818,6 +820,9 @@ class _PosAdminPageState extends ConsumerState<PosAdminPage> {
         // waits — acting on one shop no longer greys out the whole list.
         Wrap(spacing: IntesharSpacing.sm, runSpacing: IntesharSpacing.sm, children: [
           _rowButton(store.id, 'edit', s.edit, () => _editDialog(s, store)),
+          // PROD-059: the shop's «سجل الحركة» (sign-ins, balance, cards drawn, running balance).
+          _rowButton(store.id, 'activity', s.activity,
+              () => showPosActivitySheet(context, storeId: store.id, storeName: name)),
           _rowButton(store.id, 'pin', s.resetPin,
               phone.isEmpty ? null : () => _resetPin(s, store.id, name, phone)),
           _rowButton(store.id, 'password', s.resetPassword,

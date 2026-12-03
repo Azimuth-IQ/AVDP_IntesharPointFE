@@ -161,6 +161,7 @@ class Endpoints {
   static const posUsersRevoke = '/api/pos-users/revoke';
   static const posUsersArchived = '/api/pos-users/archived';
   static const posUsersExport = '/api/pos-users/export';
+  static const posUsersActivity = '/api/pos-users/activity'; // PROD-059 «سجل الحركة»
   static const posUsersPurge = '/api/pos-users/purge';
   static const posUsersRestore = '/api/pos-users/restore';
   static const posUsersResetPin = '/api/pos-users/reset-pin';

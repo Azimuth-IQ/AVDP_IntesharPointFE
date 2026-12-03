@@ -129,6 +129,7 @@ const Map<String, (String, String)> _routes = {
   '/pos-users/onboard': ('POS point created', 'إنشاء نقطة بيع'),
   '/pos-users/archived': ('Archived POS points', 'قائمة نقاط البيع المؤرشفة'),
   '/pos-users/export': ('POS data exported', 'تصدير بيانات نقطة بيع'),
+  '/pos-users/activity': ('POS activity log', 'سجل حركة نقطة البيع'), // PROD-059
   '/pos-users/purge': ('POS point deleted permanently', 'حذف نهائي لنقطة بيع'),
   '/pos-users/restore': ('POS point restored', 'إعادة تفعيل نقطة بيع'),
   '/pos-users/revoke': ('POS point archived', 'أرشفة نقطة بيع'),

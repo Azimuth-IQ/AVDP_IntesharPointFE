@@ -2,6 +2,7 @@ import 'package:inteshar/core/api/api_client.dart';
 import 'package:inteshar/core/api/paged.dart';
 import 'package:inteshar/core/api/endpoints.dart';
 import 'package:inteshar/features/pos_admin/domain/archived_pos.dart';
+import 'package:inteshar/features/pos_admin/domain/pos_activity.dart';
 import 'package:inteshar/features/entities/domain/entity.dart';
 import 'package:inteshar/features/pos_admin/domain/pos_network.dart';
 import 'package:inteshar/features/pos_admin/domain/pos_slot_balance.dart';
@@ -219,5 +220,28 @@ class PosAdminRepository {
   Future<void> resetPassword(String phone, String password) async {
     await _api.post(Endpoints.posUsersResetPassword,
         params: {'phone': phone}, data: {'password': password});
+  }
+
+  /// PROD-059: a shop's «سجل الحركة» — sign-ins, balance, cards drawn, running balance — newest first.
+  /// [kinds] any of `auth`, `money`, `sales` (empty = all). [from]/[to] are Baghdad days (yyyy-MM-dd).
+  Future<PosActivityPage> activity({
+    required String storeId,
+    String? from,
+    String? to,
+    bool allDates = false,
+    Set<String> kinds = const {},
+    int page = 0,
+    int size = 50,
+  }) async {
+    final r = await _api.get(Endpoints.posUsersActivity, params: {
+      'entityId': storeId,
+      if (from != null && from.isNotEmpty) 'from': from,
+      if (to != null && to.isNotEmpty) 'to': to,
+      if (allDates) 'allDates': true,
+      if (kinds.isNotEmpty) 'kinds': kinds.join(','),
+      'page': page,
+      'size': size,
+    });
+    return _api.unwrap(r, (d) => PosActivityPage.fromJson(d as Map<String, dynamic>));
   }
 }

@@ -3,7 +3,7 @@
 #
 # Every route the backend controllers map: class @RequestMapping +
 # method @Get/@Post/@Put/@Patch/@DeleteMapping, comments stripped.
-# 157 distinct routes across 24 controllers.
+# 158 distinct routes across 24 controllers.
 #
 # The system_activity coverage test asserts each of these resolves to a
 # phrase in lib/features/system_activity/domain/log_phrase.dart, and
@@ -125,6 +125,7 @@
 /api/pos-quota/network
 /api/pos-quota/network/summary
 /api/pos-quota/reclaim
+/api/pos-users/activity
 /api/pos-users/archived
 /api/pos-users/export
 /api/pos-users/list

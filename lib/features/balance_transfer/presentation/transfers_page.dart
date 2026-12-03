@@ -227,11 +227,14 @@ class _TransfersPageState extends ConsumerState<TransfersPage> {
     });
     try {
       final api = ref.read(apiClientProvider);
+      // PROD-062: HQ comes here only to take balance back (it picks the account by search), so it skips the
+      // children roster — for HQ that would be every account in the system.
+      final hq = _isHq;
       final results = await Future.wait([
         PricingRepository(api).balance(),
         PricingRepository(api).grants(),
-        _allChildren(api),
-        _childBalances(api),
+        hq ? Future.value(const <EntitySummaryRow>[]) : _allChildren(api),
+        hq ? Future.value(const <String, num>{}) : _childBalances(api),
       ]);
       final grants = (results[1] as List<GrantRow>).toList()
         ..sort((a, b) => '${b.date} ${b.time}'.compareTo('${a.date} ${a.time}'));
@@ -754,12 +757,16 @@ class _TransfersPageState extends ConsumerState<TransfersPage> {
       child: ListView(
         padding: const EdgeInsetsDirectional.fromSTEB(16, 4, 16, 28),
         children: [
+          // PROD-062: HQ does not send balance from here (a main agent's balance is its stock); it comes to take
+          // balance back from any sub-agent or shop.
+          if (!_isHq) ...[
           TransferBalanceCard(
               label: s.available, amount: _balance?.available ?? 0),
           const SizedBox(height: IntesharSpacing.md),
           SizedBox(
             width: double.infinity,
             child: FilledButton.icon(
+              key: const Key('transfer-new'),
               onPressed: _anyBusy ? null : () => _newTransferDialog(s),
               icon: _busy.contains(_kSend)
                   ? const _BtnSpinner()
@@ -768,6 +775,7 @@ class _TransfersPageState extends ConsumerState<TransfersPage> {
             ),
           ),
           const SizedBox(height: IntesharSpacing.sm),
+          ],
           // B-034: the inverse a grant never had. Deliberately a SEPARATE action
           // rather than a mode inside the send dialog — that dialog has been the
           // subject of three regressions, and money moving the wrong way because

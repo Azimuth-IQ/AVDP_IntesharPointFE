@@ -203,6 +203,7 @@ final routerProvider = Provider<GoRouter>((ref) {
           GoRoute(path: '/hq/reports', builder: (_, _) => const ReportsPage()),
           GoRoute(path: '/hq/chat', builder: (_, _) => const ChatThreadsPage()),
           GoRoute(path: '/hq/pos-users', builder: (_, _) => const PosAdminPage()),
+          GoRoute(path: '/hq/transfers', builder: (_, _) => const TransfersPage()), // PROD-062: HQ takes balance back
           GoRoute(path: '/hq/company-accounts', builder: (_, _) => const CompanyAccountsPage()), // PROD-037
           GoRoute(path: '/hq/price-log', builder: (_, _) => const PriceLogPage()), // PROD-040
 

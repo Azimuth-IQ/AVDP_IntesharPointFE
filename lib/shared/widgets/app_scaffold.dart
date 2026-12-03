@@ -359,6 +359,14 @@ class AppShell extends ConsumerWidget {
             required: Capability.MANAGE_POS,
             group: 'pos',
           ),
+          // PROD-062: taking balance back is HQ's alone, from any sub-agent or shop.
+          _NavItem(
+            Icons.south_west_outlined,
+            Icons.south_west,
+            l.localeName.startsWith('ar') ? 'استرجاع الرصيد' : 'Take back balance',
+            '/hq/transfers',
+            group: 'pos',
+          ),
           _NavItem(
             Icons.upload_file_outlined,
             Icons.upload_file,

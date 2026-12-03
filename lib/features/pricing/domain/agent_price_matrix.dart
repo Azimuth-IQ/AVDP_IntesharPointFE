@@ -95,9 +95,10 @@ Uint8List? buildAgentPriceMatrixXlsx({
   excel.setDefaultSheet(sheetName);
   if (excel.tables.containsKey('Sheet1') && sheetName != 'Sheet1') excel.delete('Sheet1');
 
-  final number = CellStyle(numberFormat: NumFormat.standard_3);
-  final inherited = CellStyle(
-      numberFormat: NumFormat.standard_3, italic: true, fontColorHex: ExcelColor.fromHexString('#8A8A8A'));
+  // PROD-058 follow-up (client, 3 Dec): «#,##0» showed 1375 as «1.375» in an Excel whose thousands separator is a
+  // dot, and it was read as one dinar. Plain numbers read the same in every locale.
+  final number = CellStyle();
+  final inherited = CellStyle(italic: true, fontColorHex: ExcelColor.fromHexString('#8A8A8A'));
   final idStyle = CellStyle(italic: true, fontColorHex: ExcelColor.fromHexString('#8A8A8A'));
   final head = CellStyle(bold: true);
   void put(int col, int row, CellValue v, [CellStyle? style]) =>

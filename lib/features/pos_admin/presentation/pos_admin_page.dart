@@ -35,6 +35,28 @@ import 'package:inteshar/shared/widgets/responsive.dart';
 /// Shows total/used/available slots, onboards POS users (consuming a slot), grants slots to a
 /// recipient agent (HQ → any main/sub agent; other tiers → a direct child), and manages each POS
 /// user (reset PIN / reset TOTP / revoke).
+/// PROD-060 (client, 3 Dec): «إيقاف» on a shop restarted the website instead of stopping it. The dialog closed
+/// itself with the PAGE's context; under the app's ShellRoute that pops the page (on the web: the browser goes back
+/// and the app reloads) and the stop request is never sent. The dialog now closes with its own context.
+@visibleForTesting
+Future<bool> confirmDeactivateShop(BuildContext context,
+    {required String cancel, required String deactivate}) async {
+  final ar = Localizations.localeOf(context).languageCode == 'ar';
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (dialog) => AlertDialog(
+      content: Text(ar
+          ? 'إيقاف هذا المتجر سيمنع مشغّله من تسجيل الدخول. متابعة؟'
+          : 'Deactivating this shop stops its operator from signing in. Continue?'),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(dialog, false), child: Text(cancel)),
+        FilledButton(onPressed: () => Navigator.pop(dialog, true), child: Text(deactivate)),
+      ],
+    ),
+  );
+  return ok == true;
+}
+
 class PosAdminPage extends ConsumerStatefulWidget {
   /// When set (HQ drilling into an agent from the network view), the page manages THAT
   /// agent's POS points instead of the signed-in entity's. Null = the signed-in entity.
@@ -833,20 +855,8 @@ class _PosAdminPageState extends ConsumerState<PosAdminPage> {
   /// Re-activating is harmless and fires immediately.
   Future<void> _toggleActive(_S s, String storeId, bool active) async {
     if (active) {
-      final ar = Localizations.localeOf(context).languageCode == 'ar';
-      final ok = await showDialog<bool>(
-        context: context,
-        builder: (_) => AlertDialog(
-          content: Text(ar
-              ? 'إيقاف هذا المتجر سيمنع مشغّله من تسجيل الدخول. متابعة؟'
-              : 'Deactivating this shop stops its operator from signing in. Continue?'),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(context, false), child: Text(s.cancel)),
-            FilledButton(onPressed: () => Navigator.pop(context, true), child: Text(s.deactivate)),
-          ],
-        ),
-      );
-      if (ok != true) return;
+      final ok = await confirmDeactivateShop(context, cancel: s.cancel, deactivate: s.deactivate);
+      if (!ok) return;
     }
     await _run(() => _repo.setActive(storeId, !active), s.done, key: '$storeId:active');
   }

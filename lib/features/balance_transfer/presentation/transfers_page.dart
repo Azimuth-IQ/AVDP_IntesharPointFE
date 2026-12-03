@@ -15,6 +15,7 @@ import 'package:inteshar/features/pricing/data/pricing_repository.dart';
 import 'package:inteshar/features/pricing/domain/pricing_models.dart';
 import 'package:inteshar/shared/widgets/app_snackbar.dart';
 import 'package:inteshar/shared/widgets/design_system.dart';
+import 'package:inteshar/shared/widgets/entity_search_picker.dart';
 import 'package:inteshar/shared/widgets/error_state.dart';
 import 'package:inteshar/shared/widgets/responsive.dart';
 
@@ -85,6 +86,7 @@ class _TS {
   /// the account it names — the one field on the page whose label pointed the
   /// opposite way to the transaction.
   String get from => p('From', 'من');
+  String get pickAccount => p('Choose a sub-agent or shop', 'اختر وكيلاً فرعياً أو نقطة بيع'); // PROD-062
   String get accountBalance => p('Account balance', 'رصيد الحساب');
   String get afterTakeBack => p('After take-back', 'بعد الاسترجاع');
   String get overChildBalance =>
@@ -141,6 +143,7 @@ class _TransfersPageState extends ConsumerState<TransfersPage> {
   static const _kSend = 'send';
   static const _kTakeBack = 'takeBack';
   bool get _anyBusy => _busy.isNotEmpty;
+  bool get _isHq => ref.read(authStateProvider).signedIn?.entity.type == EntityType.INTESHAR; // PROD-062
   Object? _error;
 
   /// UX-47 — the transfer-history controls. The whole ledger is already in
@@ -299,12 +302,10 @@ class _TransfersPageState extends ConsumerState<TransfersPage> {
   /// reliably — so it does not guess one. The server refuses and says exactly how
   /// much is reclaimable, and that message is shown as-is.
   Future<void> _takeBackDialog(_TS s) async {
-    if (_children.isEmpty) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(s.noChildren)));
-      return;
-    }
+    // PROD-062 (client, 3 Dec): HQ only. HQ's direct children are main agents, whose balance is their stock, so
+    // HQ picks ANY sub-agent or shop by search; the server returns the credit to that account's own parent.
     EntitySummaryRow? from;
+    num? pickedBal;
     var armed = false;
     final amountCtrl = TextEditingController();
     final ar = Localizations.localeOf(context).languageCode == 'ar';
@@ -323,24 +324,39 @@ class _TransfersPageState extends ConsumerState<TransfersPage> {
         // _childBal and never consulted. Shown when known; the server stays the
         // authority (it knows what is actually unspent), so an over-amount is
         // flagged, not blocked.
-        final known = from != null && _childBal.containsKey(from!.id);
-        final childBal = known ? _childBal[from!.id]! : 0;
+        final known = from != null && pickedBal != null;
+        final childBal = known ? pickedBal! : 0;
         final after = childBal - amt;
         return Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-              DropdownButtonFormField<EntitySummaryRow>(
-                initialValue: from,
-                isExpanded: true,
-                decoration: InputDecoration(labelText: s.from),
-                items: _children
-                    .map((e) => DropdownMenuItem(value: e, child: Text(e.label)))
-                    .toList(),
-                onChanged: (v) => setD(() {
-                  from = v;
-                  armed = false;
-                }),
+              OutlinedButton.icon(
+                key: const Key('takeback-pick'),
+                icon: const Icon(Icons.manage_search, size: 18),
+                label: Text(from?.label ?? s.pickAccount, overflow: TextOverflow.ellipsis),
+                onPressed: () async {
+                  final picked = await showEntitySearchPicker(
+                    ctx,
+                    repository: EntityRepository(ref.read(apiClientProvider)),
+                    title: s.pickAccount,
+                    types: const [EntityType.AGENT2, EntityType.STORE],
+                  );
+                  if (picked == null) return;
+                  setD(() {
+                    from = picked;
+                    pickedBal = null;
+                    armed = false;
+                  });
+                  try {
+                    final b = await PricingRepository(ref.read(apiClientProvider)).balance(entityId: picked.id);
+                    if (from?.id == picked.id) {
+                      setD(() => pickedBal = b.available);
+                    }
+                  } catch (_) {
+                    // The server stays the authority on the ceiling; the readout is a convenience.
+                  }
+                },
               ),
               const SizedBox(height: IntesharSpacing.md),
               TextField(
@@ -756,9 +772,12 @@ class _TransfersPageState extends ConsumerState<TransfersPage> {
           // rather than a mode inside the send dialog — that dialog has been the
           // subject of three regressions, and money moving the wrong way because
           // a toggle was missed is exactly the failure it keeps producing.
-          SizedBox(
+          // PROD-062: taking balance back is HQ's alone.
+          if (_isHq)
+            SizedBox(
             width: double.infinity,
             child: OutlinedButton.icon(
+              key: const Key('takeback-button'),
               onPressed: _anyBusy ? null : () => _takeBackDialog(s),
               icon: _busy.contains(_kTakeBack)
                   ? const _BtnSpinner()

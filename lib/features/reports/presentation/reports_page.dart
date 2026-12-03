@@ -69,6 +69,7 @@ class _RS {
   String get searchAccounts =>
       p('Search any account below you', 'ابحث في أي حساب تابع لك');
   String get self => p('Me', 'أنا');
+  String get everyone => p('All', 'الكل'); // PROD-054
   String get company => p('Company', 'الشركة');
   String get category => p('Category', 'الفئة');
   String get base => p('Base', 'الأساسي');
@@ -306,6 +307,12 @@ class _ReportsPageState extends ConsumerState<ReportsPage> {
   bool get _isHq => _me?.type == EntityType.INTESHAR;
   String get _effectiveId => _targetId ?? _me?.id ?? '';
 
+  /// PROD-054 (client, 1 Dec): a Main Agent's picker reads «الكل» (the whole network — the default, and what «أنا»
+  /// used to show) then «أنا · name» (its OWN shops only, `direct=true`), then each sub-agent / shop.
+  static const _allKey = '__all__';
+  bool get _splitsMe => _me?.type == EntityType.AGENT1;
+  bool get _direct => _splitsMe && _targetId != null && _targetId == _me?.id;
+
   List<_Tab> _tabsFor(_RS s) => [
         // Money — what each account is worth and what moved between them.
         _Tab('posBalances', s.tabPosBalances, _Family.money),
@@ -348,11 +355,16 @@ class _ReportsPageState extends ConsumerState<ReportsPage> {
     final now = DateTime.now();
     _to = now;
     _from = now.subtract(const Duration(days: 30));
-    _boot();
+    // The labels come from the locale, which initState may not read (a debug assertion; first hit by PROD-054's
+    // page test), so the boot starts right after the first frame.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _boot();
+    });
   }
 
   /// Label of the entity the report is currently scoped to (the picked agent, or self).
   String get _currentAgentLabel {
+    if (_splitsMe && _targetId == null) return _RS.of(context).everyone;
     for (final (id, label) in _pickables) {
       if (id == _effectiveId) return label;
     }
@@ -363,6 +375,7 @@ class _ReportsPageState extends ConsumerState<ReportsPage> {
     // B-091: the spec marks most report sheets "يضاف للكل" with an agent selector —
     // so a Main Agent gets one too, scoped to its OWN subtree (HQ sees everyone).
     final selfLabel = _RS.of(context).self;
+    final allLabel = _RS.of(context).everyone;
     final me = _me;
     if (_isHq) {
       try {
@@ -385,6 +398,7 @@ class _ReportsPageState extends ConsumerState<ReportsPage> {
         final children = await EntityRepository(ref.read(apiClientProvider))
             .children(me.id, size: 200);
         _pickables = [
+          if (me.type == EntityType.AGENT1) (_allKey, allLabel),
           (me.id, '$selfLabel · ${me.meta.name}'),
           ...children.items.map((e) => (e.id, e.label)),
         ];
@@ -491,14 +505,15 @@ class _ReportsPageState extends ConsumerState<ReportsPage> {
     if (win == null) return Future.value(const _PrevTotal.unavailable());
     final src = _sourceKey(key);
     final id = _effectiveId;
+    final direct = _direct;
     final from = _ymd(win.$1), to = _ymd(win.$2);
     // PROD-036: the uploads comparison follows the company/governorate filter too.
     final narrow = src == 'uploaded' ? '|${_upCompany ?? '*'}|${_upGov ?? '*'}' : '';
-    return _prevCache.putIfAbsent('$src|$id|$from|$to$narrow', () async {
+    return _prevCache.putIfAbsent('$src|$id|$direct|$from|$to$narrow', () async {
       switch (src) {
         case 'sales':
           final rows =
-              await _repo.sales(rootId: id, from: from, to: to);
+              await _repo.sales(rootId: id, from: from, to: to, direct: direct);
           return _PrevTotal(rows.fold<int>(0, (a, r) => a + r.count));
         case 'uploaded':
           final rows =
@@ -506,7 +521,7 @@ class _ReportsPageState extends ConsumerState<ReportsPage> {
           return _PrevTotal(rows.where(_upMatch).fold<int>(0, (a, r) => a + r.count));
         case 'transfers':
           final page = await _repo.transfers(
-              rootId: id, from: from, to: to, page: 0, size: _pageSize);
+              rootId: id, from: from, to: to, direct: direct, page: 0, size: _pageSize);
           return _PrevTotal(
               page.items.fold<num>(0, (a, r) => a + r.amount),
               partial: page.hasMore);
@@ -551,15 +566,16 @@ class _ReportsPageState extends ConsumerState<ReportsPage> {
     final id = _effectiveId;
     switch (src) {
       case 'posBalances':
-        return _repo.balancesRoster(rootId: id, type: 'STORE', page: page, size: _pageSize);
+        return _repo.balancesRoster(rootId: id, type: 'STORE', direct: _direct, page: page, size: _pageSize);
       case 'agentBalances':
-        return _repo.balancesRoster(rootId: id, page: page, size: _pageSize);
+        return _repo.balancesRoster(rootId: id, direct: _direct, page: page, size: _pageSize);
       default:
         return _repo.transfers(
             rootId: id,
             from: _ymd(_from),
             to: _ymd(_to),
             allDates: _allDates,
+            direct: _direct,
             page: page,
             size: _pageSize);
     }
@@ -630,7 +646,7 @@ class _ReportsPageState extends ConsumerState<ReportsPage> {
               .then((rows) => _acc[src] = _filterPage(src, rows));
         case 'sales':
           return _repo.sales(
-              rootId: id, from: _ymd(_from), to: _ymd(_to), allDates: _allDates);
+              rootId: id, from: _ymd(_from), to: _ymd(_to), allDates: _allDates, direct: _direct);
         case 'uploaded':
           return _repo.uploads(
               rootId: id, from: _ymd(_from), to: _ymd(_to), allDates: _allDates);
@@ -979,7 +995,7 @@ class _ReportsPageState extends ConsumerState<ReportsPage> {
         const SizedBox(width: IntesharSpacing.sm),
         Expanded(
           child: DropdownButtonFormField<String>(
-            initialValue: _effectiveId,
+            initialValue: _splitsMe && _targetId == null ? _allKey : _effectiveId,
             isExpanded: true,
             decoration: const InputDecoration(isDense: true),
             items: [
@@ -988,7 +1004,7 @@ class _ReportsPageState extends ConsumerState<ReportsPage> {
             ],
             onChanged: (v) {
               if (v == null) return;
-              setState(() => _targetId = v);
+              setState(() => _targetId = v == _allKey ? null : v);
               _invalidate();
             },
           ),

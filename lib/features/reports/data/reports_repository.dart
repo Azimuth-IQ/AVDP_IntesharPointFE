@@ -47,10 +47,11 @@ class ReportsRepository {
   /// B-097: paged. `Paged.from` also accepts a bare array, so this still works
   /// against a backend that predates the page envelope.
   Future<Paged<BalanceRosterRow>> balancesRoster(
-      {String? rootId, String? type, int page = 0, int size = 100}) async {
+      {String? rootId, String? type, bool direct = false, int page = 0, int size = 100}) async {
     final r = await _api.get(Endpoints.reportsBalances, params: {
       if (rootId != null && rootId.isNotEmpty) 'rootId': rootId,
       if (type != null && type.isNotEmpty) 'type': type,
+      if (direct) 'direct': true, // PROD-054: «أنا» = own shops only
       'page': page,
       'size': size,
     });
@@ -67,6 +68,7 @@ class ReportsRepository {
     String? from,
     String? to,
     bool allDates = false,
+    bool direct = false,
     int page = 0,
     int size = 100,
   }) async {
@@ -75,6 +77,7 @@ class ReportsRepository {
       if (from != null && from.isNotEmpty) 'from': from,
       if (to != null && to.isNotEmpty) 'to': to,
       if (allDates) 'allDates': true,
+      if (direct) 'direct': true,
       'page': page,
       'size': size,
     });
@@ -84,12 +87,13 @@ class ReportsRepository {
   /// #4 sold cards (per store×company×category×gov) in the subtree + date window.
   /// The FE rolls these up to #5 (total sold per agent×gov×company×category).
   Future<List<SalesRow>> sales(
-      {String? rootId, String? from, String? to, bool allDates = false}) async {
+      {String? rootId, String? from, String? to, bool allDates = false, bool direct = false}) async {
     final r = await _api.get(Endpoints.reportsSales, params: {
       if (rootId != null && rootId.isNotEmpty) 'rootId': rootId,
       if (from != null && from.isNotEmpty) 'from': from,
       if (to != null && to.isNotEmpty) 'to': to,
       if (allDates) 'allDates': true,
+      if (direct) 'direct': true,
     });
     return _api.unwrap(r, (d) {
       final list = (d as List<dynamic>?) ?? const [];

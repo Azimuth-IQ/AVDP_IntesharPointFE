@@ -114,7 +114,9 @@ class _PosSalesPanelState extends ConsumerState<PosSalesPanel> {
   }
 
   static DateTimeRange _rangeFor(_RangePreset p) {
-    final now = DateTime.now();
+    // PROD-069: "today" is Baghdad's day — the server's day windows are Baghdad days. A phone left on another
+    // zone (or UTC) asked for the wrong day: the shop's transfer and sale after midnight vanished from «اليوم».
+    final now = Formatters.baghdad(DateTime.now());
     final today = DateTime(now.year, now.month, now.day);
     return switch (p) {
       _RangePreset.today => DateTimeRange(start: today, end: today),

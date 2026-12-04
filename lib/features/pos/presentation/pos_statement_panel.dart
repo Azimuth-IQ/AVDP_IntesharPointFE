@@ -275,9 +275,13 @@ class _PosStatementPanelState extends ConsumerState<PosStatementPanel> {
 
   Widget _rowCard(StatementRow r, bool ar, ColorScheme cs) {
     final grant = r.type == 'GRANT';
+    // PROD-073 (F28, shop side): a take-back is a GRANT row with a negative amount. It read «رصيد من …  +-4,800» in
+    // green — money that LEFT the shop, shown as money in.
+    final takenBack = grant && (r.amount ?? 0) < 0;
+    final moneyIn = grant && !takenBack;
     // Semantic tones: money in is a success, money out is the danger tone the
     // rest of the app uses for an outgoing/destructive row.
-    final tint = grant ? context.status.success : context.status.danger;
+    final tint = moneyIn ? context.status.success : context.status.danger;
     final when = r.at.length >= 16 ? Formatters.baghdadIso(r.at) : r.at; // PROD-069: Baghdad time
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
@@ -293,14 +297,16 @@ class _PosStatementPanelState extends ConsumerState<PosStatementPanel> {
               borderRadius: BorderRadius.circular(IntesharRadii.sm),
             ),
             alignment: Alignment.center,
-            child: Icon(grant ? Icons.south_west : Icons.receipt_long,
+            child: Icon(moneyIn ? Icons.south_west : (takenBack ? Icons.north_east : Icons.receipt_long),
                 size: 17, color: tint),
           ),
           const SizedBox(width: 10),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(
-                grant
+                takenBack
+                    ? (ar ? 'استرجاع لصالح ${r.label}' : 'Taken back by ${r.label}')
+                    : grant
                     ? (ar ? 'رصيد من ${r.label}' : 'Balance from ${r.label}')
                     : r.label +
                         (r.receiptNo != null ? '  ·  #${r.receiptNo}' : ''),
@@ -316,7 +322,7 @@ class _PosStatementPanelState extends ConsumerState<PosStatementPanel> {
           ),
           Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
             Text(
-              r.amount == null ? '—' : '${grant ? '+' : ''}${Formatters.iqd(r.amount!.round())}',
+              r.amount == null ? '—' : '${moneyIn ? '+' : ''}${Formatters.iqd(r.amount!.round())}',
               style: IntesharType.mono(14, color: tint),
             ),
             const SizedBox(height: 1),

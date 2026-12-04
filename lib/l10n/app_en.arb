@@ -77,7 +77,7 @@
 
   "posHome": "POS Home",
   "@posHome": {},
-  "posPrintVoucher": "Print voucher",
+  "posPrintVoucher": "Print",
   "@posPrintVoucher": {},
   "posConnectPrinter": "Connect printer",
   "@posConnectPrinter": {},

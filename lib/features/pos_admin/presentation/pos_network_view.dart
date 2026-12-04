@@ -203,7 +203,7 @@ class _PosNetworkViewState extends ConsumerState<PosNetworkView> {
             dense: true,
             contentPadding: EdgeInsets.zero,
             title: Text(picked.label, overflow: TextOverflow.ellipsis),
-            subtitle: Text(picked.type.label,
+            subtitle: Text(picked.type.labelFor(Localizations.localeOf(context).languageCode == 'ar'),
                 style: IntesharType.sans(
                     12, color: Theme.of(ctx).colorScheme.onSurfaceVariant)),
           ),

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:inteshar/core/utils/formatters.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart' hide TextDirection;
 
@@ -363,7 +364,7 @@ class _NotifCard extends StatelessWidget {
               if (n.sentAt != null) ...[
                 const SizedBox(height: IntesharSpacing.xs),
                 Text(
-                  DateFormat('MM-dd HH:mm').format(n.sentAt!),
+                  DateFormat('MM-dd HH:mm').format(Formatters.baghdad(n.sentAt!)), // PROD-069
                   style: IntesharType.mono(
                     11,
                     color: IntesharColors.lichen,
@@ -426,7 +427,7 @@ class _DetailSheet extends StatelessWidget {
             _kvRow(
               context,
               s.sent,
-              DateFormat('yyyy-MM-dd HH:mm').format(n.sentAt!),
+              DateFormat('yyyy-MM-dd HH:mm').format(Formatters.baghdad(n.sentAt!)), // PROD-069
             ),
         ],
       ),

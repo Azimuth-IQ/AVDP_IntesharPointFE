@@ -530,6 +530,7 @@ class _PricingPageState extends ConsumerState<PricingPage> {
       warning: problem ?? s.unlockBody,
       confirmLabel: s.unlockOpen,
       destructive: false,
+      useRootNavigator: false, // PROD-073 (F13): leaving the page takes the code box with it
     );
     if (!mounted) return false;
     if (code == null) {

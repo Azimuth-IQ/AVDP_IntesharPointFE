@@ -221,7 +221,7 @@ class _EntityMultiSearchListState extends State<EntityMultiSearchList> {
               style:
                   IntesharText.body(
                       color: cs.onSurface, w: IntesharWeight.semibold)),
-          subtitle: Text(e.type.label,
+          subtitle: Text(e.type.labelFor(Localizations.localeOf(context).languageCode == 'ar'),
               style: IntesharText.caption(
                   color: cs.onSurfaceVariant, w: IntesharWeight.regular)),
         );
@@ -406,7 +406,7 @@ class _EntitySearchDialogState extends State<_EntitySearchDialog> {
         }
         final r = _rows[i];
         final subtitle = [
-          r.type.label,
+          r.type.labelFor(Localizations.localeOf(context).languageCode == 'ar'),
           if (r.parentName.isNotEmpty) r.parentName,
           if (!r.active) s.inactive,
         ].join(' · ');

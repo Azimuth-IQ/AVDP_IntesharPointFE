@@ -502,7 +502,7 @@ class _WorkingHoursPageState extends ConsumerState<WorkingHoursPage> {
               child: Text(
                 _selectedEntity == null
                     ? s.selectEntityHint
-                    : '${_selectedEntity!.meta.name.isNotEmpty ? _selectedEntity!.meta.name : _selectedEntity!.id}  ·  ${_selectedEntity!.type.label}',
+                    : '${_selectedEntity!.meta.name.isNotEmpty ? _selectedEntity!.meta.name : _selectedEntity!.id}  ·  ${_selectedEntity!.type.labelFor(Localizations.localeOf(context).languageCode == 'ar')}',
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   fontSize: 14,

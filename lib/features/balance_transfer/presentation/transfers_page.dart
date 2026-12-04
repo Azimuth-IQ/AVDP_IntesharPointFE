@@ -66,8 +66,8 @@ class _TS {
       'Sent $amount to $to — $left left',
       'أُرسل $amount إلى $to — تبقّى $left');
   String takenBackDetail(String amount, String from, String left) => p(
-      'Took back $amount from $from — $left left',
-      'استُرجع $amount من $from — تبقّى $left');
+      'Took back $amount from $from — it has $left left',
+      'استُرجع $amount من $from — بقي لديه $left');
 
   /// Same confirmations, minus the remaining balance — used when the refresh
   /// that follows the transfer failed. The transfer itself succeeded, so it
@@ -110,6 +110,8 @@ class _TS {
       'الرصيد غير كافٍ (المتاح $available)');
   String toName(String n) => p('To $n', 'إلى $n');
   String fromName(String n) => p('From $n', 'من $n');
+  String takenBackFromName(String n) => p('Taken back from $n', 'استرجاع من $n');
+  String takenBackByName(String n) => p('Taken back by $n', 'استرجاع لصالح $n');
 
   /// UX-47: the ledger controls. The Reports → Transfers tab has a date filter,
   /// search, paging and a total; this page rendered the SAME ledger as one
@@ -454,15 +456,23 @@ class _TransfersPageState extends ConsumerState<TransfersPage> {
       // UX-88: reload FIRST so "left" is the balance the server actually holds,
       // not a locally-subtracted guess — a take-back the server partially
       // refused would otherwise be confirmed with a figure that never existed.
-      final fresh = await _reloadForConfirmation();
+      await _reloadForConfirmation();
+      // PROD-073 (F27): "left" is what the ACCOUNT taken from still holds. It used to be the caller's own balance,
+      // and HQ's own balance is always 0 — «تبقّى 0 د.ع» after taking 4,800 from a shop that kept 10,000.
+      double? left;
+      try {
+        left = (await PricingRepository(ref.read(apiClientProvider)).balance(entityId: target.id)).available.toDouble();
+      } catch (_) {
+        left = null;
+      }
       if (!mounted) return;
       showOk(
         context,
-        fresh == null
+        left == null
             ? s.takenBackDetailOnly(
                 Formatters.iqd(amount.round()), target.label)
             : s.takenBackDetail(Formatters.iqd(amount.round()), target.label,
-                Formatters.iqd(fresh.round())),
+                Formatters.iqd(left.round())),
       );
     } catch (e) {
       if (mounted) {
@@ -491,7 +501,9 @@ class _TransfersPageState extends ConsumerState<TransfersPage> {
     var kind = posCount > 0 ? _DestKind.pos : _DestKind.subAgents;
     // UX-31: a two-way control is only worth a row when both ways lead somewhere.
     final showKind = posCount > 0 && agentCount > 0;
-    EntitySummaryRow? dest;
+    // PROD-073 (F14): with exactly one possible recipient it is chosen already. It looked chosen, but «إرسال» stayed
+    // disabled until it was tapped, with nothing saying why.
+    EntitySummaryRow? dest = _children.length == 1 ? _children.first : null;
     var query = '';
     var armed = false; // second press commits (B-040 confirmation, inlined)
     final amountCtrl = TextEditingController();
@@ -937,9 +949,14 @@ class _TransfersPageState extends ConsumerState<TransfersPage> {
     final other = sent
         ? (g.destName.isNotEmpty ? g.destName : g.destId)
         : (g.sourceName.isNotEmpty ? g.sourceName : g.sourceId);
+    // PROD-073 (F28): a take-back is stored as a NEGATIVE row from the parent to the child. Shown as an ordinary row it
+    // read «إلى QA نقطة 1  --4,800» — "to" the shop, two minus signs — when the money came BACK from it.
+    final takeBack = g.amount < 0;
+    // Money in for this account: a transfer it received, or a take-back that returned to it.
+    final moneyIn = takeBack ? sent : !sent;
     // UX-128: an outgoing transfer is not a failure. `brand` for what left,
     // `success` for what arrived — red stays available for things that broke.
-    final tint = sent ? context.status.brand : context.status.success;
+    final tint = moneyIn ? context.status.success : context.status.brand;
     return Padding(
       padding: const EdgeInsets.only(bottom: IntesharSpacing.sm),
       child: InkCard(
@@ -953,13 +970,16 @@ class _TransfersPageState extends ConsumerState<TransfersPage> {
               borderRadius: BorderRadius.circular(IntesharRadii.sm),
             ),
             alignment: Alignment.center,
-            child: Icon(sent ? Icons.north_east : Icons.south_west,
+            child: Icon(moneyIn ? Icons.south_west : Icons.north_east,
                 size: 17, color: tint),
           ),
           const SizedBox(width: IntesharSpacing.sm2),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(sent ? s.toName(other) : s.fromName(other),
+              Text(
+                  takeBack
+                      ? (sent ? s.takenBackFromName(other) : s.takenBackByName(other))
+                      : (sent ? s.toName(other) : s.fromName(other)),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: IntesharType.sans(14,
@@ -969,7 +989,7 @@ class _TransfersPageState extends ConsumerState<TransfersPage> {
                   style: IntesharType.mono(11, color: cs.onSurfaceVariant)),
             ]),
           ),
-          Text('${sent ? '−' : '+'}${Formatters.iqd(g.amount.round())}',
+          Text('${moneyIn ? '+' : '−'}${Formatters.iqd(g.amount.abs().round())}',
               style: IntesharType.mono(14, color: tint)),
         ]),
       ),

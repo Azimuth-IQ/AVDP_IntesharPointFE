@@ -1,6 +1,9 @@
 /// Today as an ISO `yyyy-MM-dd` string, the format every voucher expiry is stored in.
+///
+/// PROD-068: Baghdad's date, the same "today" the server checks expiry against (the servers run on UTC, the shops on
+/// Baghdad time; a PC set to another zone must not move the line either).
 String isoToday({DateTime? now}) {
-  final d = now ?? DateTime.now();
+  final d = now ?? DateTime.now().toUtc().add(const Duration(hours: 3));
   return '${d.year.toString().padLeft(4, '0')}-'
       '${d.month.toString().padLeft(2, '0')}-'
       '${d.day.toString().padLeft(2, '0')}';

@@ -1697,7 +1697,9 @@ class _VoucherSheetState extends ConsumerState<_VoucherSheet> {
                             border: Border.all(color: cs.onSurface, width: 1.5),
                             borderRadius: BorderRadius.circular(IntesharRadii.sm),
                           ),
-                          child: _ReceiptRow(label: l.posPin, value: revealed ? p.pin : '•••• •••• ••••', monoSize: 20, monoSpacing: 5),
+                          child: _ReceiptRow(
+                              label: l.posPin, value: revealed ? p.pin : '•••• •••• ••••', monoSize: 20, monoSpacing: 5,
+                              stacked: true),
                         ),
                       if (t.qrEnabled) ...[
                         const SizedBox(height: 16),
@@ -2509,11 +2511,36 @@ class _ReceiptRow extends StatelessWidget {
   final String value;
   final double monoSize;
   final double monoSpacing;
-  const _ReceiptRow({required this.label, required this.value, this.monoSize = 13, this.monoSpacing = 0});
+  /// PROD-073 (F19): the label above and the value below, scaled down to fit. A 14-digit PIN at the framed size is
+  /// wider than a phone's card, and side by side it ran over its label «الرقم السري».
+  final bool stacked;
+  const _ReceiptRow({required this.label, required this.value, this.monoSize = 13, this.monoSpacing = 0,
+      this.stacked = false});
 
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
+    if (stacked) {
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            label,
+            style: IntesharType.codec(color: cs.onSurfaceVariant, size: 12, w: FontWeight.w700, letterSpacing: 0.2),
+          ),
+          const SizedBox(height: 4),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              value,
+              maxLines: 1,
+              textDirection: TextDirection.ltr,
+              style: IntesharType.mono(monoSize, color: cs.onSurface, w: FontWeight.w800, letterSpacing: monoSpacing),
+            ),
+          ),
+        ],
+      );
+    }
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [

@@ -276,7 +276,7 @@ class _PosStatementPanelState extends ConsumerState<PosStatementPanel> {
     // Semantic tones: money in is a success, money out is the danger tone the
     // rest of the app uses for an outgoing/destructive row.
     final tint = grant ? context.status.success : context.status.danger;
-    final when = r.at.length >= 16 ? r.at.substring(0, 16).replaceFirst('T', ' ') : r.at;
+    final when = r.at.length >= 16 ? Formatters.baghdadIso(r.at) : r.at; // PROD-069: Baghdad time
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: InkCard(

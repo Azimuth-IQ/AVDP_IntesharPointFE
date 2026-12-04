@@ -41,7 +41,7 @@
   "loginSeedDemo": "بيانات تجريبية",
 
   "posHome": "نقطة البيع",
-  "posPrintVoucher": "طباعة القسيمة",
+  "posPrintVoucher": "طباعة",
   "posConnectPrinter": "توصيل الطابعة",
   "posPrinterConnected": "الطابعة متصلة",
   "posAvailable": "{count} متاح",

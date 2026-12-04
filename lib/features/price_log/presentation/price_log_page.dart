@@ -212,7 +212,7 @@ class _PriceLogPageState extends ConsumerState<PriceLogPage> {
     return c.byPhone.isEmpty ? name : '$name · ${c.byPhone}';
   }
 
-  String _when(PriceChange c) => c.at == null ? '' : Formatters.dateTime(c.at!);
+  String _when(PriceChange c) => c.at == null ? '' : Formatters.dateTime(Formatters.baghdad(c.at!)); // PROD-069
 
   // ── export ───────────────────────────────────────────────────────────────
 

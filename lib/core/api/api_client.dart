@@ -125,6 +125,8 @@ class _AuthInterceptor extends Interceptor {
         (code == 403 && data is Map && data['data'] == 'OUTSIDE_WORKING_HOURS');
     if (sessionEnded) {
       await sessionStorage.clear();
+      _ref.read(sessionEndReasonProvider.notifier).state =
+          data is Map && data['data'] is String ? data['data'] as String : null;
       _ref.read(sessionInvalidationProvider.notifier).state++;
     }
     // A null response = the request never reached the server (timeout, refused,

@@ -1086,7 +1086,17 @@ class _UploadTabState extends ConsumerState<_UploadTab> {
                     title: _tr(context, 'اختر الوكيل الرئيسي', 'Pick the Main Agent'),
                     types: const [EntityType.AGENT1],
                   );
-                  if (picked != null && mounted) setState(() => _target = picked);
+                  if (picked != null && mounted) {
+                    setState(() {
+                      _target = picked;
+                      // PROD-073 (F17): a governorate the new agent does not cover is asked again.
+                      final cover = picked.governorates.toSet();
+                      if (_regionLockedScope == true && cover.isNotEmpty && !cover.contains(_selectedGovernorate)) {
+                        _regionLockedScope = null;
+                        _selectedGovernorate = null;
+                      }
+                    });
+                  }
                 },
                 child: InputDecorator(
                   decoration: InputDecoration(
@@ -1130,6 +1140,7 @@ class _UploadTabState extends ConsumerState<_UploadTab> {
             SaleScopeDropdown(
               regionLocked: _regionLockedScope,
               governorate: _selectedGovernorate,
+              allowedCodes: _target?.governorates.toSet(), // PROD-073 (F17): the receiving agent's coverage
               onChanged: (locked, gov) => setState(() {
                 _regionLockedScope = locked;
                 _selectedGovernorate = gov;
@@ -1261,6 +1272,22 @@ class _UploadTabState extends ConsumerState<_UploadTab> {
                         '${_rejected.length > 10 ? ' …' : ''})',
                   ),
                   style: IntesharType.sans(12, color: context.status.danger, w: IntesharWeight.semibold),
+                ),
+              ],
+              // PROD-073 (F9): rows already past their expiry are named BEFORE the upload. They go in (and show as
+              // «منتهي الصلاحية», PROD-065) but can never be sold — the 8 Nov file had 2,000 of them and nobody knew.
+              if (_preview!.any((r) => isPastExpiry(r.expiry))) ...[
+                const SizedBox(height: 6),
+                Text(
+                  _tr(
+                    context,
+                    '${_preview!.where((r) => isPastExpiry(r.expiry)).length} صفاً منتهي الصلاحية (تاريخ الانتهاء قبل اليوم) '
+                        '— سيُرفع لكنه لا يُباع. تأكّد من التاريخ في الملف.',
+                    '${_preview!.where((r) => isPastExpiry(r.expiry)).length} rows are already past their expiry '
+                        '— they will be uploaded but can never be sold. Check the dates in the file.',
+                  ),
+                  key: const ValueKey('preview-expired-warning'),
+                  style: IntesharType.sans(12, color: context.status.warn, w: IntesharWeight.semibold),
                 ),
               ],
               // B-090: the primary action sits ABOVE the preview — it used to be the
@@ -2112,7 +2139,7 @@ class _BatchCard extends StatelessWidget {
           if (batch.createdAt.isNotEmpty) ...[  
             const SizedBox(height: IntesharSpacing.sm),
             Text(
-              batch.createdAt.replaceFirst('T', ' ').split('.').first,
+              Formatters.baghdadIso(batch.createdAt, seconds: true), // PROD-069: Baghdad time
               style: IntesharType.sans(11, color: cs.onSurfaceVariant),
             ),
           ],

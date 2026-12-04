@@ -121,7 +121,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get posHome => 'نقطة البيع';
 
   @override
-  String get posPrintVoucher => 'طباعة القسيمة';
+  String get posPrintVoucher => 'طباعة';
 
   @override
   String get posConnectPrinter => 'توصيل الطابعة';

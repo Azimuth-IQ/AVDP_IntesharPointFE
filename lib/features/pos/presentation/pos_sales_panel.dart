@@ -767,7 +767,7 @@ class _PosSalesPanelState extends ConsumerState<PosSalesPanel> {
     // is disabled — the rest of the report stays usable.
     final busy = _busyOpId == op.id;
     final when = op.createdAt.length >= 16
-        ? op.createdAt.substring(0, 16).replaceFirst('T', ' ')
+        ? Formatters.baghdadIso(op.createdAt) // PROD-069: Baghdad time, not the server's UTC
         : op.createdAt;
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),

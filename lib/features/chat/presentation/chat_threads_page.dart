@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:inteshar/core/utils/formatters.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:inteshar/app/theme.dart';
@@ -140,7 +141,7 @@ class _ChatThreadsPageState extends ConsumerState<ChatThreadsPage> {
   }
 
   Widget _threadTile(ChatThread t, bool ar, ColorScheme cs) {
-    final when = t.lastAt.length >= 16 ? t.lastAt.substring(0, 16).replaceFirst('T', ' ') : '';
+    final when = t.lastAt.length >= 16 ? Formatters.baghdadIso(t.lastAt) : ''; // PROD-069: Baghdad time
     return Padding(
       padding: const EdgeInsets.only(bottom: IntesharSpacing.sm),
       child: InkCard(
@@ -165,7 +166,7 @@ class _ChatThreadsPageState extends ConsumerState<ChatThreadsPage> {
                       overflow: TextOverflow.ellipsis,
                       style: IntesharType.sans(14, color: cs.onSurface, w: FontWeight.w700)),
                 ),
-                Text(t.withTier.label,
+                Text(t.withTier.labelFor(ar),
                     style: IntesharType.sans(11, color: cs.onSurfaceVariant)),
               ]),
               const SizedBox(height: 2),

@@ -1673,8 +1673,9 @@ bool _isForbidden(Object? e) {
   return false;
 }
 
-String _fmtCompact(DateTime? d) => d == null ? '—' : DateFormat('MM-dd HH:mm').format(d);
-String _fmtFull(DateTime? d) => d == null ? '—' : DateFormat('yyyy-MM-dd HH:mm:ss').format(d);
+// PROD-069: shown in Baghdad time, whatever zone the PC or the server is in.
+String _fmtCompact(DateTime? d) => d == null ? '—' : DateFormat('MM-dd HH:mm').format(Formatters.baghdad(d));
+String _fmtFull(DateTime? d) => d == null ? '—' : DateFormat('yyyy-MM-dd HH:mm:ss').format(Formatters.baghdad(d));
 
 /// Forces LTR for technical strings (paths, ids, phones, IPs) so they read
 /// correctly inside the RTL Arabic layout.
@@ -2265,7 +2266,7 @@ class _MiniTypeTag extends StatelessWidget {
         color: c.withValues(alpha: 0.12),
         borderRadius: BorderRadius.circular(6),
       ),
-      child: Text(type.label,
+      child: Text(type.labelFor(Localizations.localeOf(context).languageCode == 'ar'),
           style: IntesharType.sans(IntesharScale.caption, color: c, w: FontWeight.w700)),
     );
   }

@@ -26,6 +26,24 @@ extension EntityTypeX on EntityType {
     }
   }
 
+  /// PROD-073: the tier's name in the screen's language. [label] is English and was shown on Arabic screens
+  /// ("Main Agent · Inteshar Point" in pickers, "Sub Agent" on the home page, "HQ" / "Store" in chat).
+  String labelFor(bool ar) {
+    if (!ar) return label;
+    switch (this) {
+      case EntityType.INTESHAR:
+        return 'الإدارة';
+      case EntityType.AGENT1:
+        return 'وكيل رئيسي';
+      case EntityType.AGENT2:
+        return 'وكيل فرعي';
+      case EntityType.STORE:
+        return 'نقطة بيع';
+      case EntityType.COMPANY:
+        return 'شركة';
+    }
+  }
+
   String get homeRoute {
     switch (this) {
       case EntityType.INTESHAR:

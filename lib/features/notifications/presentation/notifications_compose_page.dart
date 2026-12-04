@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:inteshar/core/utils/formatters.dart';
 import 'package:inteshar/core/api/error_mapper.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart' hide TextDirection;
@@ -547,7 +548,7 @@ class _HistoryCard extends StatelessWidget {
                   style: IntesharType.sans(14, color: cs.onSurface, w: FontWeight.w700))),
               if (n.sentAt != null) ...[
                 const SizedBox(width: IntesharSpacing.sm),
-                Text(DateFormat('MM-dd HH:mm').format(n.sentAt!), style: IntesharType.mono(11, color: IntesharColors.lichen)),
+                Text(DateFormat('MM-dd HH:mm').format(Formatters.baghdad(n.sentAt!)), style: IntesharType.mono(11, color: IntesharColors.lichen)),
               ],
             ],
           ),

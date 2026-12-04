@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:inteshar/core/utils/formatters.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:inteshar/app/theme.dart';
 import 'package:inteshar/core/api/api_client.dart';
@@ -183,7 +184,7 @@ class _OpCard extends StatelessWidget {
             kv(_tr(context, 'المشغّل', 'Operator'), op.operatorPhone!, mono: true),
           if (op.createdAt.isNotEmpty)
             kv(_tr(context, 'التاريخ', 'Date'),
-                op.createdAt.replaceFirst('T', ' ').split('.').first),
+                Formatters.baghdadIso(op.createdAt, seconds: true)), // PROD-069: Baghdad time
         ],
       ),
     );

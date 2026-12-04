@@ -171,7 +171,7 @@ class _CompanyAccountsPageState extends ConsumerState<CompanyAccountsPage> {
     final busy = _busy.contains(a.id);
     final seen = a.lastSeenAt == null
         ? _t('لم يدخل بعد', 'Not signed in yet')
-        : '${_t('آخر نشاط', 'Last seen')}: ${Formatters.dateTime(a.lastSeenAt!)}'
+        : '${_t('آخر نشاط', 'Last seen')}: ${Formatters.dateTime(Formatters.baghdad(a.lastSeenAt!))}'
             '${a.lastSeenIp.isEmpty ? '' : ' · ${a.lastSeenIp}'}';
     final setup = a.mustChangePassword || !a.totpEnrolled
         ? _t('بانتظار أول دخول (تغيير كلمة المرور + رمز المصادقة)',
@@ -459,7 +459,7 @@ class _ActivitySheetState extends State<_ActivitySheet> {
                   final a = list[i];
                   final color = a.refused ? cs.error : null;
                   final meta = [
-                    if (a.at != null) Formatters.dateTime(a.at!),
+                    if (a.at != null) Formatters.dateTime(Formatters.baghdad(a.at!)), // PROD-069
                     if (a.ip.isNotEmpty) a.ip,
                     if (a.platform.isNotEmpty) a.platform,
                   ].join(' · ');

@@ -324,7 +324,7 @@ Future<void> _addChild(
   final childTier = agentTierOf(childTypeOf(row.type) ?? row.type);
   if (childTier == null) return;
   final ok = await Navigator.of(context).push<bool>(
-    MaterialPageRoute(builder: (_) => AgentForm(tier: childTier)),
+    MaterialPageRoute(builder: (_) => AgentForm(tier: childTier, initialParentId: row.id)),
   );
   if (ok == true) onChanged();
 }

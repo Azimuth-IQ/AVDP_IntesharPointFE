@@ -65,8 +65,8 @@ PrinterStatusInfo printerStatusInfo(PrinterState s, {required bool ar}) {
         icon: Icons.print_disabled_outlined,
         tone: PrinterChipTone.warn,
         sentence: ar
-            ? 'لم نتمكن من الوصول إلى ${name.isNotEmpty ? name : 'الطابعة'} — تأكد أنها مشغّلة وقريبة. يمكنك البيع ثم نسخ أو مشاركة الرمز.'
-            : 'Could not reach ${name.isNotEmpty ? name : 'the printer'} — check it is switched on and nearby. You can still sell, then copy or share the code.',
+            ? 'لم نتمكن من الوصول إلى ${name.isNotEmpty ? name : 'الطابعة'} — تأكد أنها مشغّلة وقريبة. يمكنك البيع ويظهر الرمز على الشاشة.'
+            : 'Could not reach ${name.isNotEmpty ? name : 'the printer'} — check it is switched on and nearby. You can still sell — the code shows on screen.',
       );
 
     case PrinterStatus.needsChoice:
@@ -92,8 +92,8 @@ PrinterStatusInfo printerStatusInfo(PrinterState s, {required bool ar}) {
         icon: Icons.print_disabled_outlined,
         tone: PrinterChipTone.warn,
         sentence: ar
-            ? 'تعذّر ربط الطابعة — افتح الإعدادات وأعد المحاولة. يمكنك البيع ثم نسخ أو مشاركة الرمز.'
-            : 'The printer could not be connected — open setup and try again. You can still sell, then copy or share the code.',
+            ? 'تعذّر ربط الطابعة — افتح الإعدادات وأعد المحاولة. يمكنك البيع ويظهر الرمز على الشاشة.'
+            : 'The printer could not be connected — open setup and try again. You can still sell — the code shows on screen.',
       );
 
     case PrinterStatus.idle:
@@ -102,8 +102,8 @@ PrinterStatusInfo printerStatusInfo(PrinterState s, {required bool ar}) {
         icon: Icons.print_disabled_outlined,
         tone: PrinterChipTone.neutral,
         sentence: ar
-            ? 'لا توجد طابعة متصلة — يمكنك البيع ثم نسخ أو مشاركة الرمز.'
-            : 'No printer connected — you can still sell, then copy or share the code.',
+            ? 'لا توجد طابعة متصلة — يمكنك البيع ويظهر الرمز على الشاشة.'
+            : 'No printer connected — you can still sell — the code shows on screen.',
       );
   }
 }

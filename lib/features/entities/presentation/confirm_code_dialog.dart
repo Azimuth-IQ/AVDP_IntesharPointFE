@@ -17,12 +17,16 @@ Future<String?> showConfirmCodeDialog(
   String? confirmLabel,
   /// Restores are not destructive, so they do not get the alarm colouring.
   bool destructive = true,
+  // PROD-073 (F13): false keeps the dialog on the page's own navigator, so leaving the page (the side menu, the
+  // browser's back) takes the dialog with it. On the root it stayed over the next pages.
+  bool useRootNavigator = true,
 }) {
   final isAr = Localizations.localeOf(context).languageCode == 'ar';
   final controller = TextEditingController();
   final formKey = GlobalKey<FormState>();
 
   return showDialog<String>(
+    useRootNavigator: useRootNavigator,
     context: context,
     builder: (ctx) {
       final cs = Theme.of(ctx).colorScheme;

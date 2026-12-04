@@ -288,7 +288,7 @@ class _DashContent extends StatelessWidget {
               ? l.dashPlatformOverview
               : entity.meta.slogan.isNotEmpty
                   ? entity.meta.slogan
-                  : entity.type.label,
+                  : entity.type.labelFor(Localizations.localeOf(context).languageCode == 'ar'),
           trailing: RoleBadge(type: entity.type),
         ),
 

@@ -317,7 +317,7 @@ abstract class AppLocalizations {
   /// No description provided for @posPrintVoucher.
   ///
   /// In en, this message translates to:
-  /// **'Print voucher'**
+  /// **'Print'**
   String get posPrintVoucher;
 
   /// No description provided for @posConnectPrinter.

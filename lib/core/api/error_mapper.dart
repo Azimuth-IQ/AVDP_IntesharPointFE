@@ -23,6 +23,16 @@ String friendlyError(Object? e, BuildContext context) =>
 /// Exposed (B-108) because the login screen needs the same judgement: a 403
 /// carrying "Closed now — working hours are 09:00–21:00" must reach the user,
 /// while a DioException string never should.
+/// PROD-073: server messages written for end users often carry both languages, "عربي · English" (sometimes more
+/// than two parts). Show only the parts in the user's language; a message in one language is returned as it is.
+String inUserLanguage(String msg, bool ar) {
+  if (!msg.contains(' · ')) return msg;
+  final arabic = RegExp(r'[\u0600-\u06FF]');
+  final parts = msg.split(' · ').map((p) => p.trim()).where((p) => p.isNotEmpty).toList();
+  final mine = parts.where((p) => arabic.hasMatch(p) == ar).toList();
+  return mine.isEmpty ? msg : mine.join(' · ');
+}
+
 String? backendMessage(String? raw) {
   final msg = raw?.trim() ?? '';
   final lower = msg.toLowerCase();
@@ -72,7 +82,7 @@ String loginErrorText(AppLocalizations l, int? statusCode, [String? backend]) {
     return m == null ? l.errTooManyAttempts : l.errTooManyAttemptsMinutes(int.parse(m.group(1)!));
   }
   final real = backendMessage(backend);
-  if (real != null) return real;
+  if (real != null) return inUserLanguage(real, l.localeName.startsWith('ar'));
   return switch (statusCode) {
     401 => l.errWrongCredentials,
     403 => l.errAccessDenied,
@@ -85,7 +95,7 @@ String loginErrorText(AppLocalizations l, int? statusCode, [String? backend]) {
 String friendlyErrorL(Object? e, AppLocalizations l) {
   final api = ApiException.from(e);
   if (api == null) return l.errNetwork; // not an API error (timeout / connection / unknown)
-  final msg = api.message.trim();
+  final msg = inUserLanguage(api.message.trim(), l.localeName.startsWith('ar'));
   final hasRealBackendMessage = backendMessage(msg) != null;
 
   return switch (api.statusCode) {

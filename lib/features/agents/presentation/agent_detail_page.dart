@@ -672,7 +672,7 @@ class _ChildRow extends ConsumerWidget {
                         overflow: TextOverflow.ellipsis,
                         style: IntesharType.sans(14, color: cs.onSurface, w: FontWeight.w700)),
                     const SizedBox(height: 1),
-                    Text(row.type.label,
+                    Text(row.type.labelFor(Localizations.localeOf(context).languageCode == 'ar'),
                         style: IntesharType.sans(11, color: cs.onSurfaceVariant)),
                   ],
                 ),

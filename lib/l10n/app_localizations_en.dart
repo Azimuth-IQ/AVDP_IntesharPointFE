@@ -122,7 +122,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get posHome => 'POS Home';
 
   @override
-  String get posPrintVoucher => 'Print voucher';
+  String get posPrintVoucher => 'Print';
 
   @override
   String get posConnectPrinter => 'Connect printer';

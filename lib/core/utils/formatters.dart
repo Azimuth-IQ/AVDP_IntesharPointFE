@@ -60,6 +60,18 @@ class Formatters {
   /// report days are Baghdad days, so a time shown beside them is Baghdad time too — whatever zone the PC is set to
   /// (PROD-045).
   static DateTime baghdad(DateTime d) => d.toUtc().add(const Duration(hours: 3));
+
+  /// PROD-069: a server timestamp (ISO-8601) shown as Baghdad wall time, "yyyy-MM-dd HH:mm" (or with seconds).
+  /// Instants carry "Z"; a bare "yyyy-MM-ddTHH:mm[:ss]" from the server is UTC too (the servers run on UTC). Several
+  /// screens printed the raw string, i.e. UTC — three hours behind the clock on the shop's wall.
+  static String baghdadIso(String iso, {bool seconds = false}) {
+    final s = iso.trim();
+    if (s.isEmpty) return s;
+    final zoned = RegExp(r'(Z|[+-]\d\d:?\d\d)$').hasMatch(s);
+    final parsed = DateTime.tryParse(zoned ? s : '${s}Z');
+    if (parsed == null) return s.replaceFirst('T', ' ');
+    return DateFormat(seconds ? 'yyyy-MM-dd HH:mm:ss' : 'yyyy-MM-dd HH:mm').format(baghdad(parsed));
+  }
 }
 
 /// B-093: groups digits with thousand separators AS THE OPERATOR TYPES, so a money

@@ -45,7 +45,10 @@ String _genId(String prefix) {
 class AgentForm extends ConsumerStatefulWidget {
   final AgentTier tier;
   final Entity? existing; // null = create mode
-  const AgentForm({super.key, required this.tier, this.existing});
+  /// PROD-073 (F7): create mode opened from an agent's own «إضافة فرع» — that agent is the parent already, instead of
+  /// the form opening on «لم يُختر بعد» and asking again.
+  final String? initialParentId;
+  const AgentForm({super.key, required this.tier, this.existing, this.initialParentId});
 
   @override
   ConsumerState<AgentForm> createState() => _AgentFormState();
@@ -168,6 +171,9 @@ class _AgentFormState extends ConsumerState<AgentForm> {
   void initState() {
     super.initState();
     final e = widget.existing;
+    if (e == null && (widget.initialParentId ?? '').isNotEmpty) {
+      _parentId = widget.initialParentId; // _loadParentContext reads it (name + coverage)
+    }
     if (e != null) {
       _name.text = e.meta.name;
       _slogan.text = e.meta.slogan;

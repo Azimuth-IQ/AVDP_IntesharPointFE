@@ -56,6 +56,9 @@ class SaleScopeDropdown extends StatelessWidget {
   final String? governorate;
   final void Function(bool regionLocked, String? governorate) onChanged;
   final String? labelText;
+  /// PROD-073 (F17): the governorates the receiving agent covers. When set, only those are offered (plus "all") — a
+  /// Baghdad-only agent was offered Basra, and cards locked to a governorate its shops are not in can never sell.
+  final Set<String>? allowedCodes;
 
   const SaleScopeDropdown({
     super.key,
@@ -63,6 +66,7 @@ class SaleScopeDropdown extends StatelessWidget {
     required this.governorate,
     required this.onChanged,
     this.labelText,
+    this.allowedCodes,
   });
 
   /// The dropdown value for a scope, or null while unanswered.
@@ -73,7 +77,10 @@ class SaleScopeDropdown extends StatelessWidget {
   Widget build(BuildContext context) {
     final loc = _locale(context);
     final ar = loc == 'ar';
-    final value = valueFor(regionLocked, governorate);
+    final allowed = (allowedCodes == null || allowedCodes!.isEmpty) ? null : allowedCodes;
+    final raw = valueFor(regionLocked, governorate);
+    // A governorate the (newly chosen) agent does not cover is shown unanswered again, never kept silently.
+    final value = raw != null && raw != all && allowed != null && !allowed.contains(raw) ? null : raw;
     return DropdownButtonFormField<String>(
       // The field keeps its own selection after the first build; keying it on the value makes a
       // reset from the page (e.g. after an upload) show up here too.
@@ -84,7 +91,7 @@ class SaleScopeDropdown extends StatelessWidget {
       decoration: InputDecoration(labelText: labelText),
       items: [
         DropdownMenuItem<String>(value: all, child: Text(ar ? 'كل المحافظات' : 'All governorates')),
-        ...kGovernorates.map(
+        ...kGovernorates.where((g) => allowed == null || allowed.contains(g.code)).map(
           (g) => DropdownMenuItem<String>(value: g.code, child: Text(g.label(loc))),
         ),
       ],

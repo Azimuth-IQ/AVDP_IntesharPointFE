@@ -8,6 +8,7 @@ import 'package:inteshar/core/utils/formatters.dart';
 import 'package:inteshar/features/auth/application/auth_controller.dart';
 import 'package:inteshar/features/inventory/data/product_repository.dart';
 import 'package:inteshar/core/api/error_mapper.dart';
+import 'package:inteshar/features/inventory/domain/expiry.dart';
 import 'package:inteshar/features/inventory/domain/product.dart';
 import 'package:inteshar/features/inventory/domain/sku_summary.dart';
 import 'package:inteshar/features/agents/data/agent_repository.dart';
@@ -253,6 +254,8 @@ class _InventoryPageState extends ConsumerState<InventoryPage> {
     final filterNote =
         isFiltered ? l.inventoryFilteredNote(filtered.length, all.length) : null;
     final availableTotal = filtered.fold(0, (s, e) => s + e.available);
+    // Unsold but past their date: on the shelf, refused by every shop.
+    final expiredTotal = filtered.fold(0, (s, e) => s + e.expired);
     final printedTotal = filtered.fold(0, (s, e) => s + e.printed);
     final damagedTotal = filtered.fold(0, (s, e) => s + e.damaged);
     final value = filtered.fold<num>(0, (s, e) => s + e.availableValue);
@@ -277,6 +280,7 @@ class _InventoryPageState extends ConsumerState<InventoryPage> {
             subtitle: l.inventorySubtitle,
             trailing: _Tallies(
               available: availableTotal,
+              expired: expiredTotal,
               printed: printedTotal,
               damaged: damagedTotal,
               filterNote: filterNote,
@@ -301,6 +305,7 @@ class _InventoryPageState extends ConsumerState<InventoryPage> {
               child: _InventoryValueCard(
                 value: value,
                 availableUnits: availableTotal,
+                expiredUnits: expiredTotal,
                 filterNote: filterNote,
                 estimatedBasis: estimatedBasis,
               ),
@@ -422,11 +427,16 @@ class _InventoryValueCard extends StatelessWidget {
   /// price. The caption says so — the same words on the pricing screen name the
   /// server's `inventoryWorth`, which is a different calculation.
   final bool estimatedBasis;
+
+  /// Unsold cards past their expiry date. They are not in [value] or
+  /// [availableUnits], and the card says so rather than letting them vanish.
+  final int expiredUnits;
   const _InventoryValueCard({
     required this.value,
     required this.availableUnits,
     this.filterNote,
     this.estimatedBasis = false,
+    this.expiredUnits = 0,
   });
 
   @override
@@ -501,6 +511,18 @@ class _InventoryValueCard extends StatelessWidget {
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                 ),
+                if (expiredUnits > 0) ...[
+                  const SizedBox(height: IntesharSpacing.xs),
+                  Text(
+                    ar
+                        ? 'لا تُحتسب ${Formatters.money(expiredUnits)} كرت منتهي الصلاحية'
+                        : '${Formatters.money(expiredUnits)} expired cards are not counted',
+                    style: IntesharType.sans(11,
+                        color: context.status.warn, w: IntesharWeight.semibold),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ],
               ],
             ),
           ),
@@ -528,6 +550,9 @@ class _InventoryValueCard extends StatelessWidget {
 
 class _Tallies extends StatelessWidget {
   final int available;
+
+  /// Unsold but past their date. Its chip only appears when there are some.
+  final int expired;
   final int printed;
   final int damaged;
 
@@ -535,6 +560,7 @@ class _Tallies extends StatelessWidget {
   final String? filterNote;
   const _Tallies({
     required this.available,
+    this.expired = 0,
     required this.printed,
     required this.damaged,
     this.filterNote,
@@ -556,6 +582,8 @@ class _Tallies extends StatelessWidget {
             fontSize: 10,
           ),
         _TallyChip(label: l.inventoryStatusAvailable, value: available, color: context.status.success),
+        if (expired > 0)
+          _TallyChip(label: l.inventoryStatusExpired, value: expired, color: context.status.warn),
         _TallyChip(label: l.inventoryStatusPrinted, value: printed, color: context.tones.brandInk),
         _TallyChip(label: l.inventoryStatusDamaged, value: damaged, color: context.status.danger),
       ],
@@ -915,7 +943,17 @@ class _SkuGroupCardState extends ConsumerState<SkuGroupCard> {
   /// the meantime.
   Future<void> _withdrawDialog() async {
     final s = widget.summary;
-    final controller = TextEditingController(text: '${s.available}');
+    // Expired cards can still be pulled back to HQ or retired (the server moves
+    // any unsold card for those two), so the ceiling is everything on the shelf.
+    // A transfer sends only the in-date ones, and its result says how many went.
+    final onShelf = s.onShelf;
+    final stockAr = s.expired > 0
+        ? 'المتاح الآن ${s.available}، ومنتهي الصلاحية ${s.expired}.'
+        : 'المتاح الآن ${s.available}.';
+    final stockEn = s.expired > 0
+        ? '${s.available} available now, ${s.expired} expired.'
+        : '${s.available} available now.';
+    final controller = TextEditingController(text: '$onShelf');
     final formKey = GlobalKey<FormState>();
     final offered =
         stockDestinationsFor(isOwnWarehouse: widget.isOwnWarehouse);
@@ -944,15 +982,15 @@ class _SkuGroupCardState extends ConsumerState<SkuGroupCard> {
                   Text(widget.isOwnWarehouse
                       ? _tr(
                           'إخراج كروت "${s.name}" من مخزنك. '
-                              'المتاح الآن ${s.available}. الكروت المباعة لا يمكن سحبها.',
+                              '$stockAr الكروت المباعة لا يمكن سحبها.',
                           'Move "${s.name}" cards out of your warehouse. '
-                              '${s.available} available now. Sold cards cannot be taken back.',
+                              '$stockEn Sold cards cannot be taken back.',
                         )
                       : _tr(
                           'سحب كروت "${s.name}" من مخزن هذا الوكيل. '
-                              'المتاح الآن ${s.available}. الكروت المباعة لا يمكن سحبها.',
+                              '$stockAr الكروت المباعة لا يمكن سحبها.',
                           'Pull "${s.name}" cards out of this agent\'s warehouse. '
-                              '${s.available} available now. Sold cards cannot be taken back.',
+                              '$stockEn Sold cards cannot be taken back.',
                         )),
                   const SizedBox(height: IntesharSpacing.md),
                   TextFormField(
@@ -966,9 +1004,11 @@ class _SkuGroupCardState extends ConsumerState<SkuGroupCard> {
                       if (n == null || n <= 0) {
                         return _tr('أدخل عدداً صحيحاً', 'Enter a whole number');
                       }
-                      if (n > s.available) {
-                        return _tr('المتاح ${s.available} فقط',
-                            'Only ${s.available} available');
+                      if (n > onShelf) {
+                        return s.expired > 0
+                            ? _tr('الحد الأقصى $onShelf', 'At most $onShelf')
+                            : _tr('المتاح ${s.available} فقط',
+                                'Only ${s.available} available');
                       }
                       return null;
                     },
@@ -1244,106 +1284,46 @@ class _SkuGroupCardState extends ConsumerState<SkuGroupCard> {
 
     return InkCard(
       density: CardDensity.flush,
-      ruleColor: s.available > 0 ? context.status.success : null,
+      ruleColor: s.available > 0
+          ? context.status.success
+          : (s.expired > 0 ? context.status.warn : null),
       child: Column(
         children: [
           InkWell(
             onTap: _toggle,
             child: Padding(
               padding: const EdgeInsetsDirectional.fromSTEB(16, 14, 12, 14),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          s.name,
-                          style: IntesharType.sans(16, color: cs.onSurface, w: FontWeight.w800),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        const SizedBox(height: IntesharSpacing.xs),
-                        // The SKU used to lead the row inside a 44px gold
-                        // circle. A circle is an avatar treatment and a SKU is
-                        // a part number: "ASIACELL-5000" is thirteen monospace
-                        // characters, about 100px of text, so it wrapped to
-                        // three lines and clipped inside a 44px box — and it
-                        // painted the brand at full saturation on every row,
-                        // which fought the status rule already running down the
-                        // card's start edge for the same "in stock" signal.
-                        //
-                        // It is a code, so it is set as one: monospace, on a
-                        // quiet plate, in the metadata line where the rest of
-                        // the identifying detail lives. Full SKU, no clipping.
-                        Row(
-                          children: [
-                            Flexible(
-                              child: Container(
-                                padding: const EdgeInsetsDirectional.fromSTEB(
-                                    6, 1, 6, 2),
-                                decoration: BoxDecoration(
-                                  color: cs.surfaceContainerHighest,
-                                  borderRadius:
-                                      BorderRadius.circular(IntesharRadii.xs),
-                                ),
-                                child: Text(
-                                  s.sku,
-                                  // UX-147: full-strength ink, not the muted
-                                  // variant. This is now the only place the SKU
-                                  // appears, and it is content an operator
-                                  // reads back — the class of text that item
-                                  // says must not sit at chrome contrast.
-                                  style: IntesharType.mono(11,
-                                      color: cs.onSurface,
-                                      w: FontWeight.w500),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: IntesharSpacing.sm),
-                            Flexible(
-                              child: Text(
-                                '${Formatters.iqd(s.defaultPrice.round())}  ·  ${l.inventoryUnitCount(s.total)}',
-                                style: IntesharType.sans(12,
-                                    color: cs.onSurfaceVariant),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: IntesharSpacing.sm),
-                  // Only the pills the filter is asking about (all three when
-                  // there is no filter).
-                  if (_showsPill(ProductStatus.AVAILABLE) && s.available > 0) ...[
+              // 2026-11-08: "expired" made a fourth status pill, and a pill cannot
+              // shrink below its label, so four do not fit beside the name on a
+              // phone. Below this width they move to a line under the name; wider
+              // screens keep the single line.
+              child: LayoutBuilder(builder: (context, box) {
+                // Only the pills the filter is asking about (all of them when there
+                // is no filter).
+                final pills = <Widget>[
+                  if (_showsPill(ProductStatus.AVAILABLE) && s.available > 0)
                     StampPill(label: l.inventoryAvailableCount(s.available), color: context.status.success),
-                    const SizedBox(width: 6),
-                  ],
-                  if (_showsPill(ProductStatus.PRINTED) && s.printed > 0) ...[
+                  // Unsold but past their date. Every shop is refused them, so they
+                  // must never read as available. They have no status of their own
+                  // to filter on, so the pill rides the "all" view.
+                  if (widget.statusFilter == null && s.expired > 0)
+                    StampPill(label: l.inventoryExpiredCount(s.expired), color: context.status.warn),
+                  if (_showsPill(ProductStatus.PRINTED) && s.printed > 0)
                     StampPill(label: l.inventoryPrintedCount(s.printed), color: context.tones.brandInk),
-                    const SizedBox(width: 6),
-                  ],
-                  if (_showsPill(ProductStatus.DAMAGED) && s.damaged > 0) ...[
+                  if (_showsPill(ProductStatus.DAMAGED) && s.damaged > 0)
                     StampPill(label: l.inventoryDamagedCount(s.damaged), color: context.status.danger),
-                    const SizedBox(width: 6),
-                  ],
                   // C-19: retired cards stay in `total`, so they need a pill of
                   // their own or the header reads as if some stock vanished.
-                  if (_showsPill(ProductStatus.RETIRED) && s.retired > 0) ...[
+                  if (_showsPill(ProductStatus.RETIRED) && s.retired > 0)
                     StampPill(label: l.inventoryRetiredCount(s.retired), color: context.tones.brandInk),
-                    const SizedBox(width: 6),
-                  ],
+                ];
+                final trailing = <Widget>[
                   // C-09: pull stock back from THIS agent's warehouse — the
                   // reallocation removed in B-051 ("سحب الكروت من المخزن … سابقا
                   // جان موجود"). Only where it can actually do something: HQ
-                  // looking at somebody else's stock that is still sellable.
-                  if (widget.canWithdraw && s.available > 0) ...[
+                  // looking at stock that is still unsold. Expired cards count —
+                  // pulling them back or retiring them is how they get cleared.
+                  if (widget.canWithdraw && s.onShelf > 0) ...[
                     IconButton(
                       // "Undo" reads as pulling stock BACK, which is only what
                       // this does on someone else's warehouse. On your own the
@@ -1371,8 +1351,94 @@ class _SkuGroupCardState extends ConsumerState<SkuGroupCard> {
                     turns: _open ? 0.25 : 0,
                     child: Icon(Icons.chevron_right, size: 18, color: cs.onSurfaceVariant),
                   ),
-                ],
-              ),
+                ];
+                final title = Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        s.name,
+                        style: IntesharType.sans(16, color: cs.onSurface, w: FontWeight.w800),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      const SizedBox(height: IntesharSpacing.xs),
+                      // The SKU used to lead the row inside a 44px gold
+                      // circle. A circle is an avatar treatment and a SKU is
+                      // a part number: "ASIACELL-5000" is thirteen monospace
+                      // characters, about 100px of text, so it wrapped to
+                      // three lines and clipped inside a 44px box — and it
+                      // painted the brand at full saturation on every row,
+                      // which fought the status rule already running down the
+                      // card's start edge for the same "in stock" signal.
+                      //
+                      // It is a code, so it is set as one: monospace, on a
+                      // quiet plate, in the metadata line where the rest of
+                      // the identifying detail lives. Full SKU, no clipping.
+                      Row(
+                        children: [
+                          Flexible(
+                            child: Container(
+                              padding: const EdgeInsetsDirectional.fromSTEB(
+                                  6, 1, 6, 2),
+                              decoration: BoxDecoration(
+                                color: cs.surfaceContainerHighest,
+                                borderRadius:
+                                    BorderRadius.circular(IntesharRadii.xs),
+                              ),
+                              child: Text(
+                                s.sku,
+                                // UX-147: full-strength ink, not the muted
+                                // variant. This is now the only place the SKU
+                                // appears, and it is content an operator
+                                // reads back — the class of text that item
+                                // says must not sit at chrome contrast.
+                                style: IntesharType.mono(11,
+                                    color: cs.onSurface,
+                                    w: FontWeight.w500),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: IntesharSpacing.sm),
+                          Flexible(
+                            child: Text(
+                              '${Formatters.iqd(s.defaultPrice.round())}  ·  ${l.inventoryUnitCount(s.total)}',
+                              style: IntesharType.sans(12,
+                                  color: cs.onSurfaceVariant),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                );
+                if (box.maxWidth < 560 && pills.isNotEmpty) {
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.center,
+                        children: [title, const SizedBox(width: IntesharSpacing.sm), ...trailing],
+                      ),
+                      const SizedBox(height: IntesharSpacing.sm),
+                      Wrap(spacing: 6, runSpacing: IntesharSpacing.xs, children: pills),
+                    ],
+                  );
+                }
+                return Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    title,
+                    const SizedBox(width: IntesharSpacing.sm),
+                    for (final pill in pills) ...[pill, const SizedBox(width: 6)],
+                    ...trailing,
+                  ],
+                );
+              }),
             ),
           ),
           _GovBreakdown(summary: s, lowStock: widget.lowStock),
@@ -1495,7 +1561,9 @@ class _GovBreakdown extends StatelessWidget {
                     width: 6,
                     height: 6,
                     decoration: BoxDecoration(
-                      color: b.available > 0 ? context.status.success : cs.outline,
+                      color: b.available > 0
+                          ? context.status.success
+                          : (b.expired > 0 ? context.status.warn : cs.outline),
                       shape: BoxShape.circle,
                     ),
                   ),
@@ -1508,14 +1576,32 @@ class _GovBreakdown extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                     ),
                   ),
-                  if (low) ...[
-                    // UX-128: low stock is `warn` — attention, not a failure.
-                    StampPill(label: l.inventoryLow, color: context.status.warn, fontSize: 10),
-                    const SizedBox(width: IntesharSpacing.sm),
-                  ],
-                  Text(
-                    '${b.available} / ${b.total}',
-                    style: IntesharType.mono(12, color: low ? context.status.warn : cs.onSurfaceVariant, w: FontWeight.w600),
+                  const SizedBox(width: IntesharSpacing.sm),
+                  // The badges wrap rather than overflow: "expired" + "low" + the
+                  // count no longer fit one line on a 360dp phone. Expanded, not
+                  // Flexible, so the counts stay flush with the far edge and still
+                  // line up down the column.
+                  Expanded(
+                    flex: 2,
+                    child: Wrap(
+                      alignment: WrapAlignment.end,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: IntesharSpacing.sm,
+                      runSpacing: IntesharSpacing.xs,
+                      children: [
+                        // The bucket the 2026-11-08 report was about: cards that
+                        // sit here but that no shop in this governorate can sell.
+                        if (b.expired > 0)
+                          StampPill(label: l.inventoryExpiredCount(b.expired), color: context.status.warn, fontSize: 10),
+                        // UX-128: low stock is `warn` — attention, not a failure.
+                        if (low)
+                          StampPill(label: l.inventoryLow, color: context.status.warn, fontSize: 10),
+                        Text(
+                          '${b.available} / ${b.total}',
+                          style: IntesharType.mono(12, color: low ? context.status.warn : cs.onSurfaceVariant, w: FontWeight.w600),
+                        ),
+                      ],
+                    ),
                   ),
                 ],
               ),
@@ -1615,7 +1701,13 @@ class _ProductRow extends StatelessWidget {
     required this.onEditPin,
   });
 
+  /// Unsold but past its expiry date. The server still stores it as AVAILABLE,
+  /// yet no shop can sell it, so it must not wear the green "available" pill.
+  bool get _expired =>
+      product.status == ProductStatus.AVAILABLE && isPastExpiry(product.expiryDate);
+
   Color _statusColor(BuildContext context) {
+    if (_expired) return context.status.warn;
     return switch (product.status) {
       ProductStatus.AVAILABLE => context.status.success,
       ProductStatus.SENT_FOR_PRINTING => context.tones.brand,
@@ -1674,6 +1766,27 @@ class _ProductRow extends StatelessWidget {
                     ),
                   ],
                 ),
+                // The date the card stops being sellable — tinted once it has
+                // passed, so the reason behind an "Expired" pill sits beside it.
+                if ((product.expiryDate ?? '').trim().isNotEmpty) ...[
+                  const SizedBox(height: IntesharSpacing.xs),
+                  Row(
+                    children: [
+                      Text(
+                        Localizations.localeOf(context).languageCode == 'ar'
+                            ? 'الانتهاء'
+                            : 'EXP',
+                        style: IntesharType.overline(color: cs.onSurfaceVariant, size: 9),
+                      ),
+                      const SizedBox(width: IntesharSpacing.sm),
+                      monoText(
+                        product.expiryDate!.trim(),
+                        size: 12,
+                        color: _expired ? context.status.warn : cs.onSurfaceVariant,
+                      ),
+                    ],
+                  ),
+                ],
                 // PIN is encrypted at rest and stripped from list reads — only
                 // shown if a value is actually present (e.g. legacy plaintext).
                 if (product.pin.isNotEmpty) ...[
@@ -1693,7 +1806,10 @@ class _ProductRow extends StatelessWidget {
             width: 96,
             child: Align(
               alignment: AlignmentDirectional.centerStart,
-              child: StampPill(label: _statusLabel(context, product.status), color: color, fontSize: 10),
+              child: StampPill(
+                  label: _expired ? l.inventoryStatusExpired : _statusLabel(context, product.status),
+                  color: color,
+                  fontSize: 10),
             ),
           ),
           if (readOnly)

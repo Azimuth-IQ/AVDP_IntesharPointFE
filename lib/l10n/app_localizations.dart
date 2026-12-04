@@ -1496,6 +1496,12 @@ abstract class AppLocalizations {
   /// **'Retired'**
   String get inventoryStatusRetired;
 
+  /// An unsold card past its expiry date. Not a stored status: the card is still AVAILABLE, but no shop can sell it.
+  ///
+  /// In en, this message translates to:
+  /// **'Expired'**
+  String get inventoryStatusExpired;
+
   /// No description provided for @inventorySearchHint.
   ///
   /// In en, this message translates to:
@@ -1555,6 +1561,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{count} retired'**
   String inventoryRetiredCount(int count);
+
+  /// No description provided for @inventoryExpiredCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} expired'**
+  String inventoryExpiredCount(int count);
 
   /// No description provided for @inventorySnLabel.
   ///

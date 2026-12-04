@@ -330,6 +330,7 @@
   "inventoryStatusSentForPrinting": "قيد الطباعة",
   "inventoryStatusFailedPrinting": "فشلت الطباعة",
   "inventoryStatusRetired": "مسحوب نهائياً",
+  "inventoryStatusExpired": "منتهي الصلاحية",
   "inventorySearchHint": "بحث بالاسم أو رمز المنتج أو الرقم التسلسلي…",
   "inventoryFilterAll": "الكل",
   "inventoryEmptyFirst": "لا توجد منتجات مملوكة لهذه الجهة بعد.",
@@ -353,6 +354,10 @@
   },
   "inventoryRetiredCount": "{count} مسحوب نهائياً",
   "@inventoryRetiredCount": {
+    "placeholders": { "count": { "type": "int" } }
+  },
+  "inventoryExpiredCount": "{count} منتهي الصلاحية",
+  "@inventoryExpiredCount": {
     "placeholders": { "count": { "type": "int" } }
   },
   "inventorySnLabel": "ر.ت",

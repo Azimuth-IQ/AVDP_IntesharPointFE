@@ -120,6 +120,61 @@ void main() {
         kMonoFamily);
   });
 
+  // 2026-11-08, the live case: 2,000 Baghdad cards whose file carried a 2022 expiry.
+  // They used to read as "2000 available" while every shop was refused them.
+  SkuSummary allExpired() => const SkuSummary(
+        sku: 'ASIACELL-5000',
+        name: 'ASIACELL_5000',
+        defaultPrice: 5155,
+        total: 2000,
+        available: 0,
+        expired: 2000,
+        governorates: [
+          GovBucket(governorate: 'BAGHDAD', total: 2000, available: 0, expired: 2000),
+          GovBucket(governorate: '', total: 0),
+        ],
+      );
+
+  testWidgets('expired stock is labelled expired, never available', (t) async {
+    await pump(t, allExpired());
+    // Once on the header, once on the Baghdad line.
+    expect(find.text('2000 منتهي الصلاحية'), findsNWidgets(2));
+    expect(find.text('2000 متاح'), findsNothing);
+    expect(find.text('0 / 2000'), findsOneWidget);
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets('expired stock fits a phone-width row', (t) async {
+    await pump(t, allExpired(), width: 360);
+    expect(t.takeException(), isNull,
+        reason: 'a render overflow throws in a widget test');
+  });
+
+  testWidgets('every badge at once still fits a phone-width row', (t) async {
+    // In date, expired, sold and damaged on the header; expired + low on a line.
+    await pump(
+        t,
+        const SkuSummary(
+          sku: 'ASIACELL-5000',
+          name: 'ASIACELL_5000',
+          defaultPrice: 5155,
+          total: 2052,
+          available: 49,
+          expired: 2000,
+          printed: 1,
+          damaged: 2,
+          governorates: [
+            GovBucket(governorate: 'BAGHDAD', total: 2003, available: 0, expired: 2000, printed: 1, damaged: 2),
+            GovBucket(governorate: 'SALAHADDIN', total: 49, available: 49),
+          ],
+        ),
+        width: 360);
+    expect(t.takeException(), isNull,
+        reason: 'a render overflow throws in a widget test');
+    expect(find.text('49 متاح'), findsOneWidget);
+    expect(find.text('2000 منتهي الصلاحية'), findsNWidgets(2));
+  });
+
   testWidgets('renders a picture of the row for review', (t) async {
     await pump(t, summary('ASIACELL-5000', 'ASIACELL_5000'));
     await expectLater(find.byType(SkuGroupCard),

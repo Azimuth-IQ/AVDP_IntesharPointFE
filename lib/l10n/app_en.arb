@@ -542,6 +542,10 @@
   "@inventoryStatusFailedPrinting": {},
   "inventoryStatusRetired": "Retired",
   "@inventoryStatusRetired": {},
+  "inventoryStatusExpired": "Expired",
+  "@inventoryStatusExpired": {
+    "description": "An unsold card past its expiry date. Not a stored status: the card is still AVAILABLE, but no shop can sell it."
+  },
   "inventorySearchHint": "Search by name, SKU, or serial…",
   "@inventorySearchHint": {},
   "inventoryFilterAll": "All",
@@ -570,6 +574,10 @@
   },
   "inventoryRetiredCount": "{count} retired",
   "@inventoryRetiredCount": {
+    "placeholders": { "count": { "type": "int" } }
+  },
+  "inventoryExpiredCount": "{count} expired",
+  "@inventoryExpiredCount": {
     "placeholders": { "count": { "type": "int" } }
   },
   "inventorySnLabel": "SN",

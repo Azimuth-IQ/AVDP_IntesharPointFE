@@ -21,6 +21,7 @@ import 'package:inteshar/features/entities/domain/entity_type.dart';
 import 'package:inteshar/shared/widgets/entity_search_picker.dart';
 import 'package:inteshar/features/inventory/data/definition_repository.dart';
 import 'package:inteshar/features/inventory/data/product_repository.dart';
+import 'package:inteshar/features/inventory/domain/expiry.dart';
 import 'package:inteshar/features/inventory/domain/product_definition.dart';
 import 'package:inteshar/features/inventory/domain/voucher_batch.dart';
 import 'package:inteshar/features/inventory/domain/voucher_import.dart';
@@ -2062,11 +2063,18 @@ class _BatchCard extends StatelessWidget {
             monoText(batch.sku, size: 12, color: IntesharColors.lichen),
             const SizedBox(width: IntesharSpacing.sm),
             _BatchTag(batch.type),
-            if ((batch.governorate ?? '').isNotEmpty) ...[  
+            if ((batch.governorate ?? '').isNotEmpty) ...[
               const SizedBox(width: 6),
               _BatchTag(batch.governorate!),
             ],
           ]),
+          // The expiry the file carried. 2026-11-08: a batch whose every card
+          // expired in 2022 looked like any other here, and the shops were
+          // refused all of it with nothing on this screen to say why.
+          if ((batch.maxExpiryDate ?? '').isNotEmpty) ...[
+            const SizedBox(height: 6),
+            _BatchExpiry(batch: batch),
+          ],
           const SizedBox(height: IntesharSpacing.md),
           // Count stats: total / available / used
           Row(children: [
@@ -2082,6 +2090,14 @@ class _BatchCard extends StatelessWidget {
               color: cs.onSurface,
             ),
             const SizedBox(width: IntesharSpacing.xl),
+            if (batch.expiredCount > 0) ...[
+              _CountStat(
+                label: _tr(context, 'منتهي الصلاحية', 'Expired'),
+                value: batch.expiredCount,
+                color: context.status.warn,
+              ),
+              const SizedBox(width: IntesharSpacing.xl),
+            ],
             _CountStat(
               label: _tr(context, 'مُستخدَم', 'Used'),
               value: batch.printedCount,
@@ -2159,6 +2175,45 @@ class _BatchCard extends StatelessWidget {
             ),
         ],
       ),
+    );
+  }
+}
+
+/// "Expiry 2022-03-02" (or the earliest – latest span) under a batch, tinted once
+/// the date has passed, with an "Expired" stamp while unsold cards are past it.
+class _BatchExpiry extends StatelessWidget {
+  final VoucherBatch batch;
+  const _BatchExpiry({required this.batch});
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final min = (batch.minExpiryDate ?? '').trim();
+    final max = (batch.maxExpiryDate ?? '').trim();
+    final span = (min.isEmpty || min == max) ? max : '$min – $max';
+    // Every card's date is behind us once the LATEST one is.
+    final allPast = isPastExpiry(max);
+    final tint = allPast || batch.expiredCount > 0 ? context.status.warn : cs.onSurfaceVariant;
+    return Wrap(
+      spacing: IntesharSpacing.sm,
+      runSpacing: IntesharSpacing.xs,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        Row(mainAxisSize: MainAxisSize.min, children: [
+          Icon(Icons.event_outlined, size: 14, color: tint),
+          const SizedBox(width: IntesharSpacing.xs),
+          Text(
+            '${_tr(context, 'الانتهاء', 'Expiry')} $span',
+            style: IntesharType.sans(12, color: tint, w: IntesharWeight.semibold),
+          ),
+        ]),
+        if (batch.expiredCount > 0)
+          StampPill(
+            label: _tr(context, 'منتهي الصلاحية', 'Expired'),
+            color: context.status.warn,
+            fontSize: 10,
+          ),
+      ],
     );
   }
 }

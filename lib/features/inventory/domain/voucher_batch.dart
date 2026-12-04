@@ -20,7 +20,13 @@ class VoucherBatch {
   final String? governorate;
 
   final int totalCount;
+
+  /// Unsold and in date — what can still be sold.
   final int availableCount;
+
+  /// Unsold but past their expiry date: no shop can sell them. Zero from a
+  /// server that does not send the field yet.
+  final int expiredCount;
 
   /// Vouchers that have been revealed/sold (PRINTED status).
   final int printedCount;
@@ -55,6 +61,7 @@ class VoucherBatch {
     this.governorate,
     required this.totalCount,
     required this.availableCount,
+    this.expiredCount = 0,
     required this.printedCount,
     this.status = BatchStatus.ACTIVE,
     this.createdAt = '',
@@ -79,6 +86,7 @@ class VoucherBatch {
         governorate: j['governorate'] as String?,
         totalCount: (j['totalCount'] as num?)?.toInt() ?? 0,
         availableCount: (j['availableCount'] as num?)?.toInt() ?? 0,
+        expiredCount: (j['expiredCount'] as num?)?.toInt() ?? 0,
         printedCount: (j['printedCount'] as num?)?.toInt() ?? 0,
         status: BatchStatus.values.firstWhere(
           (e) => e.name == (j['status'] as String? ?? 'ACTIVE'),

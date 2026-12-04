@@ -783,6 +783,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get inventoryStatusRetired => 'Retired';
 
   @override
+  String get inventoryStatusExpired => 'Expired';
+
+  @override
   String get inventorySearchHint => 'Search by name, SKU, or serial…';
 
   @override
@@ -826,6 +829,11 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String inventoryRetiredCount(int count) {
     return '$count retired';
+  }
+
+  @override
+  String inventoryExpiredCount(int count) {
+    return '$count expired';
   }
 
   @override

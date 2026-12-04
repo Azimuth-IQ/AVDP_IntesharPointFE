@@ -68,5 +68,24 @@ jobs:
       - name: Pull + restart web on the VM (IAP SSH)
         run: |
           gcloud compute ssh "${{ secrets.GCE_INSTANCE }}" \
-            --zone "${{ secrets.GCP_ZONE }}" --tunnel-through-iap --quiet \
+            --zone "${{ secrets.GCP_ZONE }}" --tunnel-through-iap --quiet --ssh-key-expire-after=30m \
             --command "cd /opt/inteshar && sudo docker compose pull web && sudo docker compose up -d && sudo docker image prune -f"
+
+      # Each runner makes a fresh SSH key and gcloud adds it to the VM's metadata, where it
+      # stayed for good (257 by 2026-10-24, over half the 256 KB metadata limit). Keys now
+      # expire after 30 minutes, and this run takes its own key back out when it is done.
+      - name: Remove this run's SSH key from the VM metadata
+        if: always()
+        continue-on-error: true
+        run: |
+          PUB="$HOME/.ssh/google_compute_engine.pub"
+          [ -f "$PUB" ] || exit 0
+          KEY=$(awk '{print $2}' "$PUB")
+          gcloud compute instances describe "${{ secrets.GCE_INSTANCE }}" --zone "${{ secrets.GCP_ZONE }}" --format=json \
+            | jq -r '.metadata.items[]? | select(.key=="ssh-keys") | .value' > keys.txt
+          grep -v -F "$KEY" keys.txt > keys.new || true
+          # Write only when our key was there and other keys remain: never an empty list.
+          if [ -s keys.new ] && ! cmp -s keys.txt keys.new; then
+            gcloud compute instances add-metadata "${{ secrets.GCE_INSTANCE }}" --zone "${{ secrets.GCP_ZONE }}" \
+              --metadata-from-file ssh-keys=keys.new
+          fi

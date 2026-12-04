@@ -109,10 +109,12 @@ class _PosPinLockPageState extends ConsumerState<PosPinLockPage> {
       return;
     }
 
+    // PROD-067: the error stays until the answer replaces it. Clearing it here (or on the first digit) took the
+    // banner away and pulled the pad up by one row, so the next digits landed on the keys below the ones the
+    // cashier aimed at — a wrong PIN after a wrong PIN, and the lockout after that.
     setState(() {
       _loading = true;
       _touched = true;
-      _error = null;
     });
 
     try {
@@ -155,7 +157,6 @@ class _PosPinLockPageState extends ConsumerState<PosPinLockPage> {
     if (_pinCtrl.text.length >= kPosPinLength) return;
     setState(() {
       _touched = true;
-      _error = null;
       _pinCtrl.text = _pinCtrl.text + d;
     });
     if (_pinCtrl.text.length >= kPosPinLength) _submit();

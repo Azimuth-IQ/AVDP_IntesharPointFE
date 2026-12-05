@@ -32,7 +32,7 @@ void main() {
   // A Sunmi V2 counter is ~360dp wide; that's the budget everything must fit in.
   Future<void> pumpHeader(
     WidgetTester tester, {
-    required String title,
+    String? title,
     num? available,
     bool withBack = false,
     Locale locale = const Locale('ar'),
@@ -134,6 +134,18 @@ void main() {
       expect(find.text('—'), findsOneWidget);
       expect(titleParagraph(tester, 'اختر الفئة').didExceedMaxLines, isFalse);
     });
+  });
+
+  // PROD-075: the POS home shows no «اختر الفئة» title — just the balance, at the
+  // far end of the row as before.
+  testWidgets('with no title the row shows only the balance, at its usual end', (tester) async {
+    await pumpHeader(tester, available: bigBalance);
+
+    expect(tester.takeException(), isNull);
+    expect(find.text('اختر الفئة'), findsNothing);
+    expect(find.text('25,876,000 د.ع'), findsOneWidget);
+    // Arabic is right-to-left: the balance sits on the left half of the 360dp row.
+    expect(tester.getCenter(find.text('25,876,000 د.ع')).dx, lessThan(180));
   });
 
   testWidgets('the title steps down a size on a narrow counter', (tester) async {

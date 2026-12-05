@@ -493,7 +493,9 @@ class _PosHomePageState extends ConsumerState<PosHomePage> with WidgetsBindingOb
         child: CustomScrollView(
           slivers: [
             // PROD-021: no «اطبع عند المنفذ من المخزون المتاح.» line — the client asked what it was for.
-            SliverToBoxAdapter(child: _header(l, title: l.posHomePickDenomination)),
+            // PROD-075: no «اختر الفئة» title above «اختر الشركة» — the client found it confusing.
+            // The row stays for the balance tally.
+            SliverToBoxAdapter(child: _header(l)),
             // PROD-012: no search bar (the client: «الغي شريط البحث ما احتاجة»).
               if (_sliderUrls.isNotEmpty)
                 SliverToBoxAdapter(child: _HomeSlider(urls: _sliderUrls)),
@@ -608,7 +610,7 @@ class _PosHomePageState extends ConsumerState<PosHomePage> with WidgetsBindingOb
   }
 
   // Shared step header: optional back arrow, title/subtitle, and the balance tally.
-  Widget _header(AppLocalizations l, {required String title, String? subtitle, VoidCallback? onBack}) => PosStepHeader(
+  Widget _header(AppLocalizations l, {String? title, String? subtitle, VoidCallback? onBack}) => PosStepHeader(
         title: title,
         subtitle: subtitle,
         onBack: onBack,
@@ -666,7 +668,8 @@ class _PosHomePageState extends ConsumerState<PosHomePage> with WidgetsBindingOb
 /// A `ConstrainedBox` sizes to content, so the title keeps every pixel the
 /// balance doesn't actually need.
 class PosStepHeader extends StatelessWidget {
-  final String title;
+  /// Null on the POS home (PROD-075): the row then carries only the balance.
+  final String? title;
   final String? subtitle;
   final VoidCallback? onBack;
   final String? backTooltip;
@@ -674,7 +677,7 @@ class PosStepHeader extends StatelessWidget {
 
   const PosStepHeader({
     super.key,
-    required this.title,
+    this.title,
     this.subtitle,
     this.onBack,
     this.backTooltip,
@@ -701,12 +704,13 @@ class PosStepHeader extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    title,
-                    style: IntesharType.display(narrow ? 19 : 24, color: cs.onSurface, w: FontWeight.w900),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
+                  if (title != null && title!.isNotEmpty)
+                    Text(
+                      title!,
+                      style: IntesharType.display(narrow ? 19 : 24, color: cs.onSurface, w: FontWeight.w900),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   if (subtitle != null) ...[
                     const SizedBox(height: 2),
                     Text(

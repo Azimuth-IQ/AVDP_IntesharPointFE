@@ -787,7 +787,10 @@ class _PosSalesPanelState extends ConsumerState<PosSalesPanel> {
             if (!op.printed)
               StampPill(
                   label: ar ? 'لم تتم الطباعة' : 'Not printed',
-                  color: context.status.danger),
+                  color: context.status.danger)
+            else if (op.copied)
+              // PROD-074: sold by «بيع ونسخ» — the PIN left as text, not on paper.
+              StampPill(label: ar ? 'نُسخ' : 'Copied', color: context.tones.brandInk),
           ]),
           const SizedBox(height: 3),
           // UX-147: the serial is the string an operator reads ALOUD to their

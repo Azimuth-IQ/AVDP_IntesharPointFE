@@ -21,6 +21,13 @@ class PrintOperation {
   final double? soldPrice;
   final bool printed;
 
+  /// PROD-074: how the sold code left the shop once confirmed — 'PRINT' or 'COPY'
+  /// («بيع ونسخ»). Null on sales recorded before it.
+  final String? deliveredVia;
+
+  /// The PINs were copied/shared as text rather than printed.
+  bool get copied => printed && deliveredVia == 'COPY';
+
   const PrintOperation({
     required this.id,
     required this.receiptNo,
@@ -38,6 +45,7 @@ class PrintOperation {
     this.createdAt = '',
     this.soldPrice,
     this.printed = false,
+    this.deliveredVia,
   });
 
   factory PrintOperation.fromJson(Map<String, dynamic> j) => PrintOperation(
@@ -57,5 +65,6 @@ class PrintOperation {
         createdAt: j['createdAt']?.toString() ?? '',
         soldPrice: (j['soldPrice'] as num?)?.toDouble(),
         printed: j['printed'] as bool? ?? false,
+        deliveredVia: j['deliveredVia'] as String?,
       );
 }

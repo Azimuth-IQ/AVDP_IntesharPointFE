@@ -33,7 +33,9 @@ void main() {
     });
 
     test('the sell button is off and says why; a red line explains it', () {
-      expect(src, contains('onPressed: (_revealing || _noBalance) ? null : _reveal,'));
+      expect(src, contains('onPressed: (_revealing || _noBalance)\n                      ? null\n                      : () => _startSale(copy: _saleError != null && _copyMode),'));
+      // PROD-074: «بيع ونسخ» is off too.
+      expect(src, contains('onPressed: (_revealing || _noBalance) ? null : () => _startSale(copy: true),'));
       expect(src, contains("label: _noBalance\n                      ? (ar ? 'الرصيد لا يكفي' : 'Balance too low')"));
       expect(src, contains("key: const ValueKey('pos-no-balance')"));
       expect(src, contains('bool get _noBalance => widget.sku.affordable <= 0;'));

@@ -42,12 +42,12 @@ void main() {
 
     test('one card: the draw is followed by _print()', () {
       expect(body('Future<void> _reveal() async {'),
-          contains('if (autoPrintAfterSale(ref.read(printerServiceProvider))) unawaited(_print());'));
+          contains('} else if (autoPrintAfterSale(ref.read(printerServiceProvider))) {\n          unawaited(_print());'));
     });
 
     test('several cards: the draw is followed by _printAll()', () {
       expect(body('Future<void> _sellBulk() async {'),
-          contains('if (autoPrintAfterSale(ref.read(printerServiceProvider))) unawaited(_printAll(res));'));
+          contains('} else if (autoPrintAfterSale(ref.read(printerServiceProvider))) {\n        unawaited(_printAll(res));'));
     });
 
     test('no locked box before the sale', () {

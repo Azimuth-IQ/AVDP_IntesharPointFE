@@ -451,9 +451,11 @@ class ProductRepository {
 
   /// Resolves an in-flight print: PRINTED when [printed] is true, else
   /// FAILED_PRINTING. Never returns a PIN.
-  Future<void> confirmPrint(String id, {required bool printed}) async {
+  /// [via] = 'COPY' (PROD-074) when the sold PINs were copied/shared as text instead of
+  /// printed; omitted means paper, as every release before it.
+  Future<void> confirmPrint(String id, {required bool printed, String? via}) async {
     await _api.post(Endpoints.productConfirmPrint,
-        params: {'id': id, 'printed': printed});
+        params: {'id': id, 'printed': printed, 'via': ?via});
   }
 
   /// Corrects a single voucher's status (HQ only).

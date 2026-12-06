@@ -221,7 +221,12 @@ class _EntityMultiSearchListState extends State<EntityMultiSearchList> {
               style:
                   IntesharText.body(
                       color: cs.onSurface, w: IntesharWeight.semibold)),
-          subtitle: Text(e.type.labelFor(Localizations.localeOf(context).languageCode == 'ar'),
+          // PROD-077: a shop also shows its owner's name and phone.
+          subtitle: Text(
+              [e.type.labelFor(Localizations.localeOf(context).languageCode == 'ar'), if (e.ownerLine.isNotEmpty) e.ownerLine]
+                  .join(' · '),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
               style: IntesharText.caption(
                   color: cs.onSurfaceVariant, w: IntesharWeight.regular)),
         );
@@ -407,6 +412,7 @@ class _EntitySearchDialogState extends State<_EntitySearchDialog> {
         final r = _rows[i];
         final subtitle = [
           r.type.labelFor(Localizations.localeOf(context).languageCode == 'ar'),
+          if (r.ownerLine.isNotEmpty) r.ownerLine, // PROD-077
           if (r.parentName.isNotEmpty) r.parentName,
           if (!r.active) s.inactive,
         ].join(' · ');
@@ -417,6 +423,7 @@ class _EntitySearchDialogState extends State<_EntitySearchDialog> {
           subtitle: Text(subtitle,
               style: IntesharText.caption(
                   color: cs.onSurfaceVariant, w: IntesharWeight.regular),
+              maxLines: 2,
               overflow: TextOverflow.ellipsis),
         );
       },

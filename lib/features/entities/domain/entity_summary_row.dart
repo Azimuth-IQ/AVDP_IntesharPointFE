@@ -16,6 +16,9 @@ class EntitySummaryRow {
   final String slogan;
   final List<String> governorates; // governorate codes the entity operates in
   final bool active; // resolved server-side (legacy null → active)
+  /// PROD-077: a shop's owner — name and phone (its POS sign-in phone). Shops only; empty otherwise.
+  final String ownerName;
+  final String ownerPhone;
 
   const EntitySummaryRow({
     this.id = '',
@@ -29,9 +32,14 @@ class EntitySummaryRow {
     this.slogan = '',
     this.governorates = const [],
     this.active = true,
+    this.ownerName = '',
+    this.ownerPhone = '',
   });
 
   String get label => name.isNotEmpty ? name : id;
+
+  /// PROD-077: «owner · phone», shown under a shop's name in every list; '' when neither is known.
+  String get ownerLine => shopOwnerText(ownerName, ownerPhone);
 
   factory EntitySummaryRow.fromJson(Map<String, dynamic> j) => EntitySummaryRow(
         id: j['id'] as String? ?? '',
@@ -48,5 +56,11 @@ class EntitySummaryRow {
         slogan: j['slogan'] as String? ?? '',
         governorates: (j['governorates'] as List<dynamic>?)?.cast<String>() ?? const [],
         active: j['active'] as bool? ?? true,
+        ownerName: j['ownerName'] as String? ?? '',
+        ownerPhone: j['ownerPhone'] as String? ?? '',
       );
 }
+
+/// PROD-077: the line under a shop's name — the owner's name and phone, whichever are known.
+String shopOwnerText(String ownerName, String phone) =>
+    [ownerName.trim(), phone.trim()].where((p) => p.isNotEmpty).join(' · ');

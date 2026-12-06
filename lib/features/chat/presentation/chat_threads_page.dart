@@ -169,6 +169,12 @@ class _ChatThreadsPageState extends ConsumerState<ChatThreadsPage> {
                 Text(t.withTier.labelFor(ar),
                     style: IntesharType.sans(11, color: cs.onSurfaceVariant)),
               ]),
+              // PROD-077: a shop shows its owner's name and phone.
+              if (t.ownerLine.isNotEmpty)
+                Text(t.ownerLine,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: IntesharType.sans(12, color: cs.onSurfaceVariant)),
               const SizedBox(height: 2),
               Text(
                 t.lastMessage.isEmpty ? (ar ? 'ابدأ المحادثة' : 'Start the conversation') : t.lastMessage,

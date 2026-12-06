@@ -62,7 +62,8 @@ class _ChildCredit {
   final String id;
   final String name;
   final num available;
-  const _ChildCredit({required this.id, required this.name, required this.available});
+  final String ownerLine; // PROD-077: a shop's owner name and phone
+  const _ChildCredit({required this.id, required this.name, required this.available, this.ownerLine = ''});
 }
 
 // ─── Page ────────────────────────────────────────────────────────────────────
@@ -157,7 +158,7 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
           : (children
               .where((c) => roster.containsKey(c.id))
               .map((c) => _ChildCredit(
-                  id: c.id, name: c.label, available: roster[c.id] ?? 0))
+                  id: c.id, name: c.label, available: roster[c.id] ?? 0, ownerLine: c.ownerLine))
               .toList()
             ..sort((a, b) => a.available.compareTo(b.available)));
       final now = DateTime.now();
@@ -806,12 +807,21 @@ class _ChildCreditCard extends StatelessWidget {
               child: Row(
                 children: [
                   Expanded(
-                    child: Text(
-                      shown[i].name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: IntesharType.sans(14, color: cs.onSurface, w: IntesharWeight.semibold),
-                    ),
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text(
+                        shown[i].name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: IntesharType.sans(14, color: cs.onSurface, w: IntesharWeight.semibold),
+                      ),
+                      if (shown[i].ownerLine.isNotEmpty)
+                        Text(
+                          shown[i].ownerLine,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: IntesharType.sans(12, color: cs.onSurfaceVariant),
+                        ),
+                    ]),
                   ),
                   const SizedBox(width: IntesharSpacing.sm),
                   Text(

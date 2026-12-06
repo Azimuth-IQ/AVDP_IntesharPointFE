@@ -107,8 +107,12 @@ class RecipientTile extends StatelessWidget {
       // Name the tier outright — with both lists behind one segment it must be
       // unambiguous which kind of account you just picked. Localized: the raw
       // enum label is English, which read as "Store" on an Arabic screen.
+      // PROD-077: a shop also shows its owner's name and phone.
       subtitle: Text(
-        tierLabel(AppLocalizations.of(context)!, row.type),
+        [tierLabel(AppLocalizations.of(context)!, row.type), if (row.ownerLine.isNotEmpty) row.ownerLine]
+            .join(' · '),
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
         style: IntesharType.sans(11,
             color: selected ? ink : cs.onSurfaceVariant,
             w: selected ? FontWeight.w700 : IntesharWeight.regular),

@@ -1343,6 +1343,16 @@ class _EntityRowTile extends ConsumerWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),
+                      // PROD-077: a shop shows its owner's name and phone under its name.
+                      if (entity.ownerLine.isNotEmpty) ...[
+                        const SizedBox(height: 1),
+                        Text(
+                          entity.ownerLine,
+                          style: IntesharType.sans(12, color: cs.onSurfaceVariant),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ],
                       // UX-114: on a narrow screen the figure columns move here,
                       // each carrying its own label — an unlabelled number under
                       // a header the phone never renders would be unreadable.

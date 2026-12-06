@@ -148,6 +148,9 @@ class GrantRow {
   final String destName;
   final num amount;
   final String direction; // OUT | IN relative to the viewer
+  /// PROD-077: when the receiver is a shop — its owner's name and phone.
+  final String destOwnerName;
+  final String destOwnerPhone;
 
   const GrantRow({
     this.id = '',
@@ -159,6 +162,8 @@ class GrantRow {
     this.destName = '',
     this.amount = 0,
     this.direction = 'OUT',
+    this.destOwnerName = '',
+    this.destOwnerPhone = '',
   });
 
   factory GrantRow.fromJson(Map<String, dynamic> j) => GrantRow(
@@ -171,6 +176,8 @@ class GrantRow {
         destName: j['destName'] as String? ?? '',
         amount: (j['amount'] as num?) ?? 0,
         direction: j['direction'] as String? ?? 'OUT',
+        destOwnerName: j['destOwnerName'] as String? ?? '',
+        destOwnerPhone: j['destOwnerPhone'] as String? ?? '',
       );
 }
 

@@ -1,6 +1,7 @@
 import 'package:inteshar/core/api/api_client.dart';
 import 'package:inteshar/core/api/endpoints.dart';
 import 'package:inteshar/core/api/paged.dart';
+import 'package:inteshar/features/entities/domain/entity_summary_row.dart' show shopOwnerText;
 import 'package:inteshar/features/entities/domain/entity_type.dart';
 
 /// One conversation in the caller's chat list (B-057).
@@ -11,6 +12,9 @@ class ChatThread {
   final String lastMessage;
   final String lastAt;
   final int unread;
+  /// PROD-077: a shop's owner name and phone; empty for agents and HQ.
+  final String withOwnerName;
+  final String withOwnerPhone;
 
   const ChatThread({
     this.withId = '',
@@ -19,9 +23,14 @@ class ChatThread {
     this.lastMessage = '',
     this.lastAt = '',
     this.unread = 0,
+    this.withOwnerName = '',
+    this.withOwnerPhone = '',
   });
 
   String get label => withName.isNotEmpty ? withName : withId;
+
+  /// PROD-077: «owner · phone» under a shop's name.
+  String get ownerLine => shopOwnerText(withOwnerName, withOwnerPhone);
 
   factory ChatThread.fromJson(Map<String, dynamic> j) => ChatThread(
         withId: j['withId'] as String? ?? '',
@@ -33,6 +42,8 @@ class ChatThread {
         lastMessage: j['lastMessage'] as String? ?? '',
         lastAt: j['lastAt'] as String? ?? '',
         unread: (j['unread'] as num?)?.toInt() ?? 0,
+        withOwnerName: j['withOwnerName'] as String? ?? '',
+        withOwnerPhone: j['withOwnerPhone'] as String? ?? '',
       );
 }
 

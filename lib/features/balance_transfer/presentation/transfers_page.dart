@@ -984,6 +984,12 @@ class _TransfersPageState extends ConsumerState<TransfersPage> {
                   overflow: TextOverflow.ellipsis,
                   style: IntesharType.sans(14,
                       color: cs.onSurface, w: IntesharWeight.semibold)),
+              // PROD-077: money sent to a shop names its owner and phone.
+              if (sent && shopOwnerText(g.destOwnerName, g.destOwnerPhone).isNotEmpty)
+                Text(shopOwnerText(g.destOwnerName, g.destOwnerPhone),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: IntesharType.sans(12, color: cs.onSurfaceVariant)),
               const SizedBox(height: 1),
               Text('${g.date} ${g.time}',
                   style: IntesharType.mono(11, color: cs.onSurfaceVariant)),

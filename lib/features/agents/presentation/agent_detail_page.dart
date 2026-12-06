@@ -672,7 +672,12 @@ class _ChildRow extends ConsumerWidget {
                         overflow: TextOverflow.ellipsis,
                         style: IntesharType.sans(14, color: cs.onSurface, w: FontWeight.w700)),
                     const SizedBox(height: 1),
-                    Text(row.type.labelFor(Localizations.localeOf(context).languageCode == 'ar'),
+                    // PROD-077: a shop also shows its owner's name and phone.
+                    Text(
+                        [row.type.labelFor(Localizations.localeOf(context).languageCode == 'ar'), if (row.ownerLine.isNotEmpty) row.ownerLine]
+                            .join(' · '),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
                         style: IntesharType.sans(11, color: cs.onSurfaceVariant)),
                   ],
                 ),

@@ -2083,6 +2083,14 @@ class _EntityRow extends ConsumerWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: IntesharType.sans(12, color: context.status.neutral)),
+                // PROD-077: a shop shows its owner's name and phone.
+                if (row.ownerLine.isNotEmpty) ...[
+                  const SizedBox(height: 2),
+                  Text(row.ownerLine,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: IntesharType.sans(12, color: cs.onSurfaceVariant)),
+                ],
                 if (row.parentName.isNotEmpty) ...[
                   const SizedBox(height: 2),
                   Text('${l.entityTreeParentLabel}: ${row.parentName}',

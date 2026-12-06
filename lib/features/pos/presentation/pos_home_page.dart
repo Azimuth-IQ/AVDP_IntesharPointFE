@@ -25,6 +25,7 @@ import 'package:inteshar/features/pricing/domain/pricing_models.dart';
 import 'package:inteshar/features/pos/application/pos_pin_controller.dart';
 import 'package:inteshar/features/pos/domain/pin_verify_result.dart';
 import 'package:inteshar/features/pos/domain/sale_error.dart';
+import 'package:inteshar/features/pos/domain/pin_relock.dart';
 import 'package:inteshar/features/pos/domain/sold_codes_text.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:inteshar/core/api/error_mapper.dart' show friendlyError;
@@ -101,10 +102,10 @@ class _PosHomePageState extends ConsumerState<PosHomePage> with WidgetsBindingOb
   // governorate step). Null [_company] == the home step.
   String? _company;      // selected company key ('' = the "Other" bucket)
 
-  // PROD-033 (was B-065's 90-second grace): the PIN comes back EVERY time the app returns from
-  // the background — screen off and on, the app left or reopened — because a grace made it
-  // appear only sometimes (the client, 25 Nov). The one exception is a trip the app started
-  // itself (the vendor print app, Android settings, the installer): see [HandOff].
+  // PROD-076 (the client, 6 Dec): the PIN comes back when the app returns from the background
+  // after [posPinGrace] (5 minutes) or more — screen off, or another app in front. A shorter trip,
+  // or one the app started itself (the vendor print app, Android settings, the installer: see
+  // [HandOff]), goes straight back to the sale screen. Was PROD-033: the PIN on every return.
   DateTime? _backgroundedAt;
 
   @override
@@ -136,8 +137,9 @@ class _PosHomePageState extends ConsumerState<PosHomePage> with WidgetsBindingOb
       // on the first sale back. Fire-and-forget: it writes no bytes, it cannot
       // fail loudly, and nothing on screen waits for it.
       unawaited(ref.read(printerServiceProvider.notifier).verifyConnection());
-      if (since != null && !HandOff.consume(since)) {
-        // Back from the background — drop the unlock flag and send the operator to the PIN.
+      if (since != null &&
+          posNeedsPinOnResume(pausedAt: since, resumedAt: DateTime.now(), handOff: HandOff.consume(since))) {
+        // Away long enough — drop the unlock flag and send the operator to the PIN.
         ref.read(posUnlockedProvider.notifier).state = false;
         if (mounted) context.go('/pos/pin-lock');
         return;

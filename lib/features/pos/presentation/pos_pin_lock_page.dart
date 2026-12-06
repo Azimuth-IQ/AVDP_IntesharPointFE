@@ -15,8 +15,8 @@ import 'package:inteshar/shared/widgets/brand_cta.dart';
 ///
 /// **The PIN entry is on screen from the first frame (UX-54).** A cold start
 /// used to cost the operator three sequential round trips before the first sale
-/// — a spinner, a "does a PIN exist" probe, then the verify — and the 90-second
-/// relock re-runs all of it after any phone call. The probe still runs, but in
+/// — a spinner, a "does a PIN exist" probe, then the verify — and every relock
+/// re-runs all of it after any phone call. The probe still runs, but in
 /// the background: it can only *redirect* to setup, never gate the keypad.
 ///
 /// **Startup probe**: `verifyPin('')` distinguishes the states:

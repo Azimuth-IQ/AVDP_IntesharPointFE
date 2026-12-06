@@ -29,9 +29,9 @@ void main() {
       expect(HandOff.consume(t0.add(HandOff.window + const Duration(seconds: 1))), isFalse);
     });
 
-    test('the POS home uses it, and the 90-second grace is gone', () {
+    test('the POS home uses it (PROD-076: through the 5-minute rule)', () {
       final home = src('lib/features/pos/presentation/pos_home_page.dart');
-      expect(home, contains('!HandOff.consume(since)'));
+      expect(home, contains('handOff: HandOff.consume(since)'));
       expect(home, isNot(contains('_relockAfter')));
       expect(src('lib/core/printing/printer_service.dart'),
           matches(RegExp(r'HandOff\.mark\(\);\s*await RovoPrinter\.printText')));

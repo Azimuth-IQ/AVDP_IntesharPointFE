@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_blue_plus/flutter_blue_plus.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -6,6 +7,7 @@ import 'package:inteshar/core/printing/auto_connect.dart';
 import 'package:inteshar/core/printing/centerm_printer.dart';
 import 'package:inteshar/core/printing/print_job.dart';
 import 'package:inteshar/core/printing/printer_target.dart';
+import 'package:inteshar/core/logging/client_log_reporter.dart';
 import 'package:inteshar/core/printing/rovo_printer.dart';
 import 'package:inteshar/core/printing/sunmi_printer.dart';
 import 'package:inteshar/core/printing/transports/network_printer.dart';
@@ -525,7 +527,7 @@ class PrinterService extends Notifier<PrinterState> {
         case PrinterTransport.sunmi:
           await SunmiPrinter.printRaw(job.bytes);
         case PrinterTransport.centerm:
-          await CentermPrinter.printRaw(job.bytes);
+          await _sendBuiltIn(job);
         case PrinterTransport.spp:
           await SppPrinter.write(t.id, job.bytes);
         case PrinterTransport.usb:
@@ -552,8 +554,45 @@ class PrinterService extends Notifier<PrinterState> {
           target: t,
         );
       }
+    } catch (e) {
+      // PROD-079: a print failure used to stay on the device, so a shop's "the printer doesn't work" could not be
+      // answered from the logs. Every failure now reaches the server log with its transport and exact reason.
+      unawaited(ClientLogReporter.report(
+        message: 'Print failed on ${t.transport.name}: $e',
+        errorType: 'PrintFailed',
+        action: 'print:${t.transport.name}',
+      ));
+      rethrow;
     } finally {
       _sending = false;
+    }
+  }
+
+  /// Routes that printed this session, reported once each (PROD-079).
+  final Set<String> _reportedRoutes = {};
+
+  /// The built-in head (ROVOO). The native side tries every built-in route; if all refuse and the maker's print
+  /// app is installed, the receipt goes there instead (its plain-text twin — approximate, but on paper).
+  Future<void> _sendBuiltIn(PrintJob job) async {
+    try {
+      final route = await CentermPrinter.printRaw(job.bytes);
+      if (route != null && route != 'centerm' && _reportedRoutes.add(route)) {
+        unawaited(ClientLogReporter.report(
+          level: 'WARN',
+          message: 'Built-in printer prints through route "$route" on this terminal',
+          errorType: 'PrintRoute',
+          action: 'print:centerm',
+        ));
+      }
+    } catch (e) {
+      if (!job.hasText || !await _safeBool(RovoPrinter.isAvailable)) rethrow;
+      unawaited(ClientLogReporter.report(
+        message: 'Built-in routes failed, printing through the vendor print app: $e',
+        errorType: 'PrintFallback',
+        action: 'print:centerm',
+      ));
+      HandOff.mark();
+      await RovoPrinter.printText(job.text);
     }
   }
 

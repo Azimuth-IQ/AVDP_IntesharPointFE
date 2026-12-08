@@ -68,5 +68,15 @@
         <!-- Rovo/BLD built-in print service: needed on Android 11+ so we can both detect
              (getPackageInfo) and send ACTION_SEND intents to it under package visibility. -->
         <package android:name="com.bld.settings.print"/>
+        <!-- PROD-079: the ROVOO built-in head — the Centerm print service, and the maker's iPosPrinter service
+             that some firmwares carry instead. Declared so both are visible under package visibility. -->
+        <package android:name="com.centerm.printerservice"/>
+        <package android:name="com.iposprinter.iposprinterservice"/>
+        <intent>
+            <action android:name="aidl.com.centerm.IPrinterService"/>
+        </intent>
+        <intent>
+            <action android:name="com.iposprinter.iposprinterservice.IPosPrintService"/>
+        </intent>
     </queries>
 </manifest>

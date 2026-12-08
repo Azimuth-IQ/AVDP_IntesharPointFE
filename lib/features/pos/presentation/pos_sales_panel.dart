@@ -8,6 +8,7 @@ import 'package:inteshar/core/api/api_client.dart';
 import 'package:inteshar/core/api/error_mapper.dart';
 import 'package:inteshar/l10n/app_localizations.dart';
 import 'package:inteshar/core/printing/print_queue.dart';
+import 'package:inteshar/core/printing/printer_errors.dart';
 import 'package:inteshar/core/printing/escpos_builder.dart';
 import 'package:inteshar/core/printing/logo_loader.dart';
 import 'package:inteshar/core/utils/formatters.dart';
@@ -737,7 +738,8 @@ class _PosSalesPanelState extends ConsumerState<PosSalesPanel> {
         messenger.showSnackBar(SnackBar(content: Text(ar ? 'تمت الطباعة' : 'Printed')));
       }
     } catch (e) {
-      if (mounted) messenger.showSnackBar(SnackBar(content: Text(friendlyError(e, context))));
+      // PROD-079: a printer failure, not a network one (UX-49).
+      if (mounted) messenger.showSnackBar(SnackBar(content: Text(printerErrorMessage(e, ar: ar))));
     } finally {
       if (mounted) setState(() => _printingReport = false);
     }
@@ -912,8 +914,9 @@ class _ReprintSheetState extends ConsumerState<_ReprintSheet> {
             SnackBar(content: Text(ar ? 'تمت الطباعة' : 'Printed')));
       }
     } catch (e) {
+      // PROD-079: this said «مشكلة في الاتصال — تحقق من الشبكة» for a printer that refused the receipt.
       if (mounted) {
-        messenger.showSnackBar(SnackBar(content: Text(friendlyError(e, context))));
+        messenger.showSnackBar(SnackBar(content: Text(printerErrorMessage(e, ar: ar))));
       }
     } finally {
       if (mounted) setState(() => _printing = false);

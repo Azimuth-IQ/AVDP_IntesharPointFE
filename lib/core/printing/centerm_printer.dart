@@ -22,9 +22,16 @@ class CentermPrinter {
 
   /// Sends raw ESC/POS to the built-in head. Throws if the vendor service
   /// refuses — a silent success here would mean a sold voucher and no paper.
-  static Future<void> printRaw(List<int> bytes) async {
-    await _channel.invokeMethod('printRaw', {
+  ///
+  /// PROD-079: the native side tries every route it knows (Centerm with this
+  /// firmware's own numbers, then the maker's iPosPrinter service) and returns
+  /// the one that printed: `centerm` or `ipos`. On failure the error message
+  /// names each route and its reason.
+  static Future<String?> printRaw(List<int> bytes) async {
+    // Older native builds answered `true`; only a route name is a route.
+    final r = await _channel.invokeMethod<Object?>('printRaw', {
       'bytes': Uint8List.fromList(bytes),
     });
+    return r is String ? r : null;
   }
 }

@@ -176,7 +176,9 @@ class _TransfersPageState extends ConsumerState<TransfersPage> {
       return g.destName.toLowerCase().contains(q) ||
           g.sourceName.toLowerCase().contains(q) ||
           g.destId.toLowerCase().contains(q) ||
-          g.sourceId.toLowerCase().contains(q);
+          g.sourceId.toLowerCase().contains(q) ||
+          // PROD-089: the shop's owner and phone find its transfers too.
+          ownerMatches(g.destOwnerName, g.destOwnerPhone, q);
     }).toList();
   }
 
@@ -528,11 +530,7 @@ class _TransfersPageState extends ConsumerState<TransfersPage> {
         // searching. The tier is on every row, so a mixed result stays readable.
         final rows = q.isEmpty
             ? byKind
-            : _children
-                .where((e) =>
-                    e.label.toLowerCase().contains(q) ||
-                    e.id.toLowerCase().contains(q))
-                .toList();
+            : _children.where((e) => recipientMatches(e, q)).toList(); // PROD-089
         final avail = _balance?.available ?? 0;
         final amt = parseAmount(amountCtrl.text) ?? 0;
         final after = avail - amt;
@@ -1107,4 +1105,19 @@ class TransferBalanceCard extends StatelessWidget {
       ]),
     );
   }
+}
+
+/// PROD-089 (client, 9 Dec): office names repeat («مكتبة المصطفى» twice), so a transfer recipient is found by the
+/// office name, the owner's name, or the phone (with or without the leading 0). [q] is already lower-cased.
+@visibleForTesting
+bool recipientMatches(EntitySummaryRow e, String q) =>
+    e.label.toLowerCase().contains(q) || e.id.toLowerCase().contains(q) || ownerMatches(e.ownerName, e.ownerPhone, q);
+
+/// PROD-089: [q] in the owner's name, or (4+ digits) in the phone — «0780…» and «780…» both match.
+@visibleForTesting
+bool ownerMatches(String ownerName, String ownerPhone, String q) {
+  if (q.isEmpty) return false;
+  if (ownerName.toLowerCase().contains(q)) return true;
+  final digits = q.replaceAll(RegExp(r'\D'), '').replaceFirst(RegExp(r'^0+'), '');
+  return digits.length >= 4 && ownerPhone.replaceAll(RegExp(r'\D'), '').contains(digits);
 }

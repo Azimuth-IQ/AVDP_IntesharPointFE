@@ -571,9 +571,25 @@ class PrinterService extends Notifier<PrinterState> {
   /// Routes that printed this session, reported once each (PROD-079).
   final Set<String> _reportedRoutes = {};
 
-  /// The built-in head (ROVOO). The native side tries every built-in route; if all refuse and the maker's print
-  /// app is installed, the receipt goes there instead (its plain-text twin — approximate, but on paper).
+  /// PROD-079: the virtual Bluetooth printer that printed this session (its address), so the next receipt goes
+  /// straight to it instead of being refused by the built-in service first.
+  String? _virtualBt;
+
+  /// The built-in head (ROVOO). The native side tries every built-in route; if all refuse, the maker's VIRTUAL
+  /// Bluetooth printer gets the same ESC/POS bytes (PROD-079, Printer Doctor reports 828053 / 830179: on the Android 12
+  /// units the print service v1.1.0 refuses the ESC/POS call, while «Bluetooth Printer» 00:00:00:00:00:01 — the
+  /// internal printer simulated as an always-paired SPP printer, per the maker's SDK §2.1 — takes ESC/POS). Last, if
+  /// the maker's print app is installed, the receipt goes there (its plain-text twin — approximate, but on paper).
   Future<void> _sendBuiltIn(PrintJob job) async {
+    final known = _virtualBt;
+    if (known != null) {
+      try {
+        await SppPrinter.write(known, job.bytes);
+        return;
+      } catch (_) {
+        _virtualBt = null; // try the whole chain again
+      }
+    }
     try {
       final route = await CentermPrinter.printRaw(job.bytes);
       if (route != null && route != 'centerm' && _reportedRoutes.add(route)) {
@@ -585,6 +601,29 @@ class PrinterService extends Notifier<PrinterState> {
         ));
       }
     } catch (e) {
+      final vbt = await _findVirtualBt();
+      if (vbt != null) {
+        try {
+          await SppPrinter.write(vbt.address, job.bytes);
+          _virtualBt = vbt.address;
+          if (_reportedRoutes.add('virtual-bt')) {
+            unawaited(ClientLogReporter.report(
+              level: 'WARN',
+              message: 'Built-in printer prints through the virtual Bluetooth printer "${vbt.name}" (${vbt.address}); '
+                  'the print service refused: $e',
+              errorType: 'PrintRoute',
+              action: 'print:centerm',
+            ));
+          }
+          return;
+        } catch (e2) {
+          unawaited(ClientLogReporter.report(
+            message: 'Virtual Bluetooth printer ${vbt.address} failed too: $e2',
+            errorType: 'PrintFailed',
+            action: 'print:centerm',
+          ));
+        }
+      }
       if (!job.hasText || !await _safeBool(RovoPrinter.isAvailable)) rethrow;
       unawaited(ClientLogReporter.report(
         message: 'Built-in routes failed, printing through the vendor print app: $e',
@@ -593,6 +632,18 @@ class PrinterService extends Notifier<PrinterState> {
       ));
       HandOff.mark();
       await RovoPrinter.printText(job.text);
+    }
+  }
+
+  /// PROD-079: the terminal's virtual Bluetooth printer, asking for the Bluetooth permission once if needed.
+  Future<SppDevice?> _findVirtualBt() async {
+    try {
+      var access = await SppPrinter.access();
+      if (access == BluetoothAccess.askable && await SppPrinter.requestAccess()) access = BluetoothAccess.ready;
+      if (access != BluetoothAccess.ready) return null;
+      return pickVirtualBtPrinter(await SppPrinter.bondedDevices());
+    } catch (_) {
+      return null;
     }
   }
 
@@ -807,3 +858,22 @@ class PrinterState {
 
 final printerServiceProvider =
     NotifierProvider<PrinterService, PrinterState>(PrinterService.new);
+
+/// PROD-079: the built-in printer as the maker simulates it over Bluetooth — always paired, takes ESC/POS. The ROVOO
+/// Android 12 units show it as «Bluetooth Printer» at 00:00:00:00:00:01; the maker's SDK names it «IposPrinter»
+/// (Sunmi's twin is «InnerPrinter»). An exact address wins; a name match only for a printer-class device or those
+/// vendor names. Null when the terminal has none.
+@visibleForTesting
+SppDevice? pickVirtualBtPrinter(List<SppDevice> bonded) {
+  for (final d in bonded) {
+    if (d.address.toUpperCase() == '00:00:00:00:00:01') return d;
+  }
+  final vendor = RegExp(r'iposprinter|innerprinter', caseSensitive: false);
+  for (final d in bonded) {
+    if (vendor.hasMatch(d.name)) return d;
+  }
+  for (final d in bonded) {
+    if (d.isPrinterClass && d.name.toLowerCase() == 'bluetooth printer') return d;
+  }
+  return null;
+}

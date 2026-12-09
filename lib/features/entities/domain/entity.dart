@@ -329,13 +329,17 @@ class Entity {
   /// B-055: the caller USER's resolved capability set from `GET /entity/me`
   /// (own caps ∩ chain ceiling, wildcards expanded). Null on other reads.
   final Set<Capability>? effectiveCapabilities;
+  /// PROD-090: the options HQ hid on this agent's pages (keys in `kHideableOptions`); null = not sent / unchanged.
+  final List<String>? hiddenFeatures;
+  /// PROD-090: from `/entity/me` — the hidden options resolved over the chain (this account and every agent above it).
+  final List<String> effectiveHiddenFeatures;
 
   /// B-061: the caller's own ntfy push topic + base URL, returned only by
   /// `/entity/me` (empty when push is disabled server-side).
   final String pushToken;
   final String pushBaseUrl;
 
-  const Entity({required this.id, required this.meta, this.profile, this.parent = '', required this.type, this.childrenIds = const [], this.productsIds = const [], this.users = const [], this.active = true, this.allowedCapabilities, this.effectiveCapabilities, this.pushToken = '', this.pushBaseUrl = ''});
+  const Entity({required this.id, required this.meta, this.profile, this.parent = '', required this.type, this.childrenIds = const [], this.productsIds = const [], this.users = const [], this.active = true, this.allowedCapabilities, this.effectiveCapabilities, this.hiddenFeatures, this.effectiveHiddenFeatures = const [], this.pushToken = '', this.pushBaseUrl = ''});
 
   /// The users still in service — [users] minus the archived ones (UX-156).
   ///
@@ -370,6 +374,8 @@ class Entity {
     active: j['active'] as bool? ?? true,
     allowedCapabilities: j['allowedCapabilities'] == null ? null : capabilitiesFromJson(j['allowedCapabilities']),
     effectiveCapabilities: j['effectiveCapabilities'] == null ? null : capabilitiesFromJson(j['effectiveCapabilities']),
+    hiddenFeatures: (j['hiddenFeatures'] as List<dynamic>?)?.map((e) => e.toString()).toList(),
+    effectiveHiddenFeatures: (j['effectiveHiddenFeatures'] as List<dynamic>?)?.map((e) => e.toString()).toList() ?? const [],
     pushToken: j['pushToken'] as String? ?? '',
     pushBaseUrl: j['pushBaseUrl'] as String? ?? '',
   );
@@ -386,6 +392,7 @@ class Entity {
     };
     if (profile != null) m['profile'] = profile!.toJson();
     // Omitted (null) = "no change" server-side; to clear a ceiling send {AGENT_ADMIN}.
+    if (hiddenFeatures != null) m['hiddenFeatures'] = hiddenFeatures; // PROD-090 (HQ only — the server checks)
     if (allowedCapabilities != null) {
       m['allowedCapabilities'] = capabilitiesToJson(allowedCapabilities!);
     }
@@ -395,7 +402,7 @@ class Entity {
     return m;
   }
 
-  Entity copyWith({String? id, EntityMeta? meta, EntityProfile? profile, String? parent, EntityType? type, List<String>? childrenIds, List<String>? productsIds, List<EntityUser>? users, bool? active, Set<Capability>? allowedCapabilities}) => Entity(
+  Entity copyWith({String? id, EntityMeta? meta, EntityProfile? profile, String? parent, EntityType? type, List<String>? childrenIds, List<String>? productsIds, List<EntityUser>? users, bool? active, Set<Capability>? allowedCapabilities, List<String>? hiddenFeatures}) => Entity(
     id: id ?? this.id,
     meta: meta ?? this.meta,
     profile: profile ?? this.profile,
@@ -407,5 +414,7 @@ class Entity {
     active: active ?? this.active,
     allowedCapabilities: allowedCapabilities ?? this.allowedCapabilities,
     effectiveCapabilities: effectiveCapabilities,
+    hiddenFeatures: hiddenFeatures ?? this.hiddenFeatures,
+    effectiveHiddenFeatures: effectiveHiddenFeatures,
   );
 }

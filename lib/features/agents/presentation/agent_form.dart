@@ -1,4 +1,5 @@
 import 'dart:math';
+import 'package:inteshar/core/auth/hideable_options.dart';
 import 'package:inteshar/core/api/error_mapper.dart';
 
 import 'package:flutter/material.dart';
@@ -121,6 +122,36 @@ class _AgentFormState extends ConsumerState<AgentForm> {
   /// is in flight, so a slow fetch never claims "not enforced" before it knows.
   bool? _hoursGloballyOn;
 
+  /// PROD-090: one group of on/off chips (selected = shown).
+  List<Widget> _optionGroup(BuildContext context, {required bool menu}) {
+    final lang = Localizations.localeOf(context).languageCode;
+    final ar = lang == 'ar';
+    final cs = Theme.of(context).colorScheme;
+    return [
+      const SizedBox(height: IntesharSpacing.md),
+      Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: Text(
+          menu ? (ar ? 'أقسام القائمة' : 'Menu sections') : (ar ? 'أزرار كل نقطة بيع' : 'Buttons on each shop'),
+          style: IntesharType.sans(12, color: cs.onSurfaceVariant, w: FontWeight.w700),
+        ),
+      ),
+      const SizedBox(height: IntesharSpacing.xs),
+      Wrap(
+        spacing: IntesharSpacing.sm,
+        runSpacing: IntesharSpacing.sm,
+        children: [
+          for (final o in kHideableOptions.where((o) => o.menu == menu))
+            FilterChip(
+              label: Text(o.label(lang)),
+              selected: !_hiddenOptions.contains(o.key),
+              onSelected: (v) => setState(() => v ? _hiddenOptions.remove(o.key) : _hiddenOptions.add(o.key)),
+            ),
+        ],
+      ),
+    ];
+  }
+
   /// B-055 section ceiling. The 4 agent-facing sections; all-on = unrestricted
   /// (persisted as {AGENT_ADMIN} so "no restriction" round-trips explicitly).
   static const List<Capability> _sectionChoices = [
@@ -130,6 +161,9 @@ class _AgentFormState extends ConsumerState<AgentForm> {
     Capability.CREATE_TRANSACTIONS,
   ];
   Set<Capability> _allowedSections = _sectionChoices.toSet();
+
+  /// PROD-090: the options HQ hides on this agent's pages (menu sections + each shop's buttons).
+  Set<String> _hiddenOptions = {};
 
   // ── Sub-agent parent (Main Agent) selection ────────────────────────────────
   //
@@ -194,6 +228,7 @@ class _AgentFormState extends ConsumerState<AgentForm> {
       _background.text = e.meta.backgroundUrl;
       _governorates = e.meta.governorates.toSet();
       _workingHours = e.meta.workingHours;
+      _hiddenOptions = {...?e.hiddenFeatures}; // PROD-090
       final ceiling = e.allowedCapabilities;
       if (ceiling != null && !ceiling.contains(Capability.AGENT_ADMIN)) {
         _allowedSections =
@@ -603,6 +638,7 @@ class _AgentFormState extends ConsumerState<AgentForm> {
             parent: parentId,
             users: users,
             allowedCapabilities: ceiling,
+            hiddenFeatures: _hiddenOptions.toList(), // PROD-090
           ),
         );
       } else {
@@ -615,6 +651,7 @@ class _AgentFormState extends ConsumerState<AgentForm> {
             type: tier.entityType,
             users: users,
             allowedCapabilities: ceiling,
+            hiddenFeatures: _hiddenOptions.toList(), // PROD-090
           ),
         );
       }
@@ -813,7 +850,7 @@ class _AgentFormState extends ConsumerState<AgentForm> {
           data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
           child: ExpansionTile(
             key: const ValueKey('sections-card'),
-            initiallyExpanded: _allowedSections.length != _sectionChoices.length,
+            initiallyExpanded: _allowedSections.length != _sectionChoices.length || _hiddenOptions.isNotEmpty,
             leading: const Icon(Icons.admin_panel_settings_outlined),
             tilePadding: EdgeInsets.zero,
             childrenPadding: const EdgeInsets.only(bottom: IntesharSpacing.sm),
@@ -850,6 +887,9 @@ class _AgentFormState extends ConsumerState<AgentForm> {
                       ),
                 ],
               ),
+              // PROD-090 (client, 9 Dec): each menu section and each button on a shop, shown or hidden by HQ.
+              ..._optionGroup(context, menu: true),
+              ..._optionGroup(context, menu: false),
             ],
           ),
           ),

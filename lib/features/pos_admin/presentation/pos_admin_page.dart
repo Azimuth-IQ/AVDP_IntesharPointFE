@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:inteshar/core/auth/hideable_options.dart';
 import 'package:flutter/material.dart';
 import 'package:inteshar/features/pos_admin/presentation/pos_activity_sheet.dart';
 import 'package:inteshar/features/pos_admin/presentation/confirm_operator_reset.dart';
@@ -672,7 +673,11 @@ class _PosAdminPageState extends ConsumerState<PosAdminPage> {
   /// different reason — each one produces a secret that has to be handed to one
   /// named operator, so doing forty at once produces forty secrets nobody
   /// collected.
+  /// PROD-090: whether HQ left this shop option visible for the signed-in agent.
+  bool _shown(String key) => optionVisible(ref.read(authStateProvider).signedIn?.entity, key);
+
   List<BulkAction> _bulkActions(_S s) => [
+        if (_shown('pos.stop'))
         BulkAction(
           label: s.activate,
           icon: Icons.check_circle_outline,
@@ -680,6 +685,7 @@ class _PosAdminPageState extends ConsumerState<PosAdminPage> {
           body: (_) => s.activateBody,
           run: (id) => _repo.setActive(id, true),
         ),
+        if (_shown('pos.stop'))
         BulkAction(
           label: s.deactivate,
           icon: Icons.block,
@@ -819,21 +825,28 @@ class _PosAdminPageState extends ConsumerState<PosAdminPage> {
         // UX-83: each control carries its OWN progress and only this shop's row
         // waits — acting on one shop no longer greys out the whole list.
         Wrap(spacing: IntesharSpacing.sm, runSpacing: IntesharSpacing.sm, children: [
-          _rowButton(store.id, 'edit', s.edit, () => _editDialog(s, store)),
+          // PROD-090: HQ can hide each of these for an agent (and its subtree); the server refuses them too.
+          if (_shown('pos.edit')) _rowButton(store.id, 'edit', s.edit, () => _editDialog(s, store)),
           // PROD-059: the shop's «سجل الحركة» (sign-ins, balance, cards drawn, running balance).
-          _rowButton(store.id, 'activity', s.activity,
-              () => showPosActivitySheet(context, storeId: store.id, storeName: name)),
-          _rowButton(store.id, 'pin', s.resetPin,
-              phone.isEmpty ? null : () => _resetPin(s, store.id, name, phone)),
-          _rowButton(store.id, 'password', s.resetPassword,
-              phone.isEmpty ? null : () => _resetPassword(s, store.id, name, phone)),
-          _rowButton(store.id, 'totp', s.resetTotp,
-              phone.isEmpty ? null : () => _resetTotp(s, store.id, name, phone)),
-          _rowButton(store.id, 'active', active ? s.deactivate : s.activate,
-              () => _toggleActive(s, store.id, active)),
-          _rowButton(store.id, 'archive', s.revoke,
-              phone.isEmpty ? null : () => _confirmArchive(s, store, phone),
-              style: OutlinedButton.styleFrom(foregroundColor: cs.error)),
+          if (_shown('pos.activity'))
+            _rowButton(store.id, 'activity', s.activity,
+                () => showPosActivitySheet(context, storeId: store.id, storeName: name)),
+          if (_shown('pos.resetPin'))
+            _rowButton(store.id, 'pin', s.resetPin,
+                phone.isEmpty ? null : () => _resetPin(s, store.id, name, phone)),
+          if (_shown('pos.password'))
+            _rowButton(store.id, 'password', s.resetPassword,
+                phone.isEmpty ? null : () => _resetPassword(s, store.id, name, phone)),
+          if (_shown('pos.resetTotp'))
+            _rowButton(store.id, 'totp', s.resetTotp,
+                phone.isEmpty ? null : () => _resetTotp(s, store.id, name, phone)),
+          if (_shown('pos.stop'))
+            _rowButton(store.id, 'active', active ? s.deactivate : s.activate,
+                () => _toggleActive(s, store.id, active)),
+          if (_shown('pos.archive'))
+            _rowButton(store.id, 'archive', s.revoke,
+                phone.isEmpty ? null : () => _confirmArchive(s, store, phone),
+                style: OutlinedButton.styleFrom(foregroundColor: cs.error)),
         ]),
       ]),
     );

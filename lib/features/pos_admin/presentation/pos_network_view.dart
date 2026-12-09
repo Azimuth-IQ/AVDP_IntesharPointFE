@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:inteshar/shared/widgets/app_snackbar.dart';
+import 'package:inteshar/features/pos_admin/domain/pos_export.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -336,6 +338,20 @@ class _PosNetworkViewState extends ConsumerState<PosNetworkView> {
               label: Text(s.grantAny),
             ),
           ),
+          const SizedBox(height: IntesharSpacing.sm),
+          // PROD-091: every shop with all its details, to Excel (one agent's from its row).
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              onPressed: _exporting ? null : () => _export(null, ''),
+              icon: _exporting
+                  ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                  : const Icon(Icons.table_view_outlined, size: 18),
+              label: Text(Localizations.localeOf(context).languageCode == 'ar'
+                  ? 'تصدير Excel — كل نقاط البيع'
+                  : 'Export Excel — every shop'),
+            ),
+          ),
           const SizedBox(height: 14),
           Row(children: [
             Expanded(
@@ -399,6 +415,31 @@ class _PosNetworkViewState extends ConsumerState<PosNetworkView> {
     );
   }
 
+  /// PROD-091: true while an export runs.
+  bool _exporting = false;
+
+  /// PROD-091: every shop ([agentId] null) or one agent's shops to Excel.
+  Future<void> _export(String? agentId, String scope) async {
+    final ar = Localizations.localeOf(context).languageCode == 'ar';
+    final done = ar ? 'تم تصدير نقاط البيع' : 'Shops exported';
+    final none = ar ? 'لا توجد نقاط بيع' : 'No shops';
+    setState(() => _exporting = true);
+    try {
+      final rows = await _repo.exportShops(agentId: agentId);
+      if (!mounted) return;
+      if (rows.isEmpty) {
+        showOk(context, none);
+        return;
+      }
+      final saved = await exportShopsXlsx(rows, ar: ar, scope: scope);
+      if (saved != null && mounted) showOk(context, done);
+    } catch (e) {
+      if (mounted) showError(context, e);
+    } finally {
+      if (mounted) setState(() => _exporting = false);
+    }
+  }
+
   Widget _kpiStrip(_NS s, PosNetworkSummary q) => BrandKpiStrip(stats: [
         (s.points, '${q.totalUsed}'),
         (s.unused, '${q.unused}'),
@@ -458,6 +499,15 @@ class _PosNetworkViewState extends ConsumerState<PosNetworkView> {
                     color: cs.onSurface, w: IntesharWeight.black)),
             Text(s.points, style: IntesharType.overline(color: cs.onSurfaceVariant)),
           ]),
+          // PROD-091: this agent's shops (with its sub-agents') to Excel.
+          if (!selecting)
+            IconButton(
+              tooltip: Localizations.localeOf(context).languageCode == 'ar'
+                  ? 'تصدير Excel لنقاط هذا الوكيل'
+                  : 'Export this agent\'s shops to Excel',
+              onPressed: _exporting || r.used == 0 ? null : () => _export(r.entityId, r.name),
+              icon: const Icon(Icons.table_view_outlined, size: 20),
+            ),
           const SizedBox(width: 6),
           // In selection mode the card ticks rather than drills in, so the
           // chevron would be promising a hop that no longer happens.

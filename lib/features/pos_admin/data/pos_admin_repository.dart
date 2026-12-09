@@ -1,4 +1,5 @@
 import 'package:inteshar/core/api/api_client.dart';
+import 'package:inteshar/features/pos_admin/domain/pos_export.dart';
 import 'package:inteshar/core/api/paged.dart';
 import 'package:inteshar/core/api/endpoints.dart';
 import 'package:inteshar/features/pos_admin/domain/archived_pos.dart';
@@ -30,6 +31,14 @@ class PosAdminRepository {
   /// shop is standing on, and says how many are actually free.
   Future<void> reclaimSlots({required String destId, required int count}) async {
     await _api.post(Endpoints.posQuotaReclaim, data: {'destId': destId, 'count': count});
+  }
+
+  /// PROD-091: every shop (or one agent's, with its subtree) with all its details, for HQ's Excel.
+  Future<List<PosExportRow>> exportShops({String? agentId}) async {
+    final r = await _api.get(Endpoints.posQuotaNetworkExport, params: {'agentId': ?agentId});
+    return _api.unwrap(r, (d) => [
+          for (final e in d as List<dynamic>) PosExportRow.fromJson((e as Map).cast<String, dynamic>()),
+        ]);
   }
 
   /// HQ network oversight (B-029): network-wide POS-slot totals.

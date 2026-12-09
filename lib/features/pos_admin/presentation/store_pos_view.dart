@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:inteshar/core/auth/hideable_options.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:inteshar/features/pos_admin/presentation/confirm_operator_reset.dart';
 import 'package:inteshar/app/theme.dart';
@@ -235,10 +236,11 @@ class _StorePosViewState extends ConsumerState<StorePosView> {
           Text(s.legacyCounter, style: IntesharType.sans(12, color: cs.onSurfaceVariant))
         else
           Wrap(spacing: IntesharSpacing.sm, runSpacing: IntesharSpacing.sm, children: [
-            _actionButton('pin', s.resetPin, () => _resetPin(s, counter.phone)),
-            _actionButton(
-                'password', s.resetPassword, () => _resetPassword(s, counter.phone)),
-            _actionButton('totp', s.resetTotp, () => _resetTotp(s, counter.phone)),
+            // PROD-090: HQ can hide each of these for an agent; the server refuses them too.
+            if (_shown('pos.resetPin')) _actionButton('pin', s.resetPin, () => _resetPin(s, counter.phone)),
+            if (_shown('pos.password'))
+              _actionButton('password', s.resetPassword, () => _resetPassword(s, counter.phone)),
+            if (_shown('pos.resetTotp')) _actionButton('totp', s.resetTotp, () => _resetTotp(s, counter.phone)),
           ]),
       ]),
     );
@@ -310,6 +312,9 @@ class _StorePosViewState extends ConsumerState<StorePosView> {
   }
 
   /// Confirmed: it forces the counter to re-enrol mid-shift.
+  /// PROD-090: whether HQ left this shop option visible for the signed-in agent.
+  bool _shown(String key) => optionVisible(ref.read(authStateProvider).signedIn?.entity, key);
+
   Future<void> _resetTotp(_S s, String phone) async {
     if (!await confirmResetTotp(context)) return;
     await _run(() => _repo.resetTotp(phone), s.done, key: 'totp');

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:inteshar/core/auth/hideable_options.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -739,6 +740,11 @@ class AppShell extends ConsumerWidget {
     // so a section HQ hid for an agent disappears for its whole subtree. Never
     // produce an empty nav.
     final filtered = base.where((it) {
+      // PROD-090: HQ hid this section for this agent (or one above it).
+      final hide = _hiddenKeyFor(it.route);
+      if (hide != null && (type == EntityType.AGENT1 || type == EntityType.AGENT2) && !optionVisible(entity, hide)) {
+        return false;
+      }
       if (it.required == null) return true;
       if (auth is! AuthAuthenticated) return false;
       return auth.can(it.unlockedBy);
@@ -1814,4 +1820,13 @@ class _AboutDrawer extends StatelessWidget {
       ),
     );
   }
+}
+
+/// PROD-090: the hideable option behind a menu route, or null (the dashboard and the other sections have their own
+/// switches or always stay).
+String? _hiddenKeyFor(String route) {
+  if (route.endsWith('/entities')) return 'nav.hierarchy';
+  if (route.endsWith('/chat')) return 'nav.chat';
+  if (route.endsWith('/notifications')) return 'nav.notifications';
+  return null;
 }

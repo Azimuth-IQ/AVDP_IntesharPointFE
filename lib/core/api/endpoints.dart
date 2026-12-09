@@ -155,6 +155,7 @@ class Endpoints {
   // HQ network oversight (B-029): all agents' POS-slot rollup
   static const posQuotaNetwork = '/api/pos-quota/network';
   static const posQuotaNetworkSummary = '/api/pos-quota/network/summary';
+  static const posQuotaNetworkExport = '/api/pos-quota/network/export'; // PROD-091 (HQ)
   static const posUsersList = '/api/pos-users/list'; // STORE children of a host agent (B-052)
   static const posUsersListPaged = '/api/pos-users/list/page'; // paged variant (B-023 P2)
   static const posUsersOnboard = '/api/pos-users/onboard';

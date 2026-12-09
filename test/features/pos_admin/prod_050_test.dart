@@ -27,7 +27,7 @@ void main() {
       expect(form, contains("ValueKey('sub-pos-switch')"));
       expect(form, contains('subPosManagementLocked: _subPosLocked,'));
       expect(form, contains("ValueKey('sections-card')"));
-      expect(form, contains('initiallyExpanded: _allowedSections.length != _sectionChoices.length,'));
+      expect(form, contains('initiallyExpanded: _allowedSections.length != _sectionChoices.length || _hiddenOptions.isNotEmpty,'));
     });
   });
 

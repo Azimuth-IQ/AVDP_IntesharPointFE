@@ -121,6 +121,7 @@ const Map<String, (String, String)> _routes = {
 
   // ── POS quota / network ─────────────────────────────────────────────────
   '/pos-quota/network/summary': ('POS network summary', 'ملخص شبكة نقاط البيع'),
+  '/pos-quota/network/export': ('POS Excel export', 'تصدير نقاط البيع'), // PROD-091
   '/pos-quota/network': ('POS network', 'شبكة نقاط البيع'),
   '/pos-quota/reclaim': ('POS points taken back', 'استرجاع نقاط بيع'),
   '/pos-quota/grants': ('POS slot history', 'سجل حصص نقاط البيع'),

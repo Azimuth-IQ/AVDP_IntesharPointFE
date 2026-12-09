@@ -65,14 +65,24 @@ class _SessionExpiryGateState extends ConsumerState<SessionExpiryGate> with Widg
     final ar = Localizations.localeOf(ctx).languageCode == 'ar';
     // PROD-073: a stopped account is told so — it used to read "expired, or signed in on another device".
     final stopped = ref.read(sessionEndReasonProvider) == 'ACCOUNT_STOPPED';
+    // PROD-082: closed because the account was signed in on another device («ادخل هنا وأغلقه هناك» there).
+    final elsewhere = ref.read(sessionEndReasonProvider) == 'SIGNED_IN_ELSEWHERE';
     await showDialog<void>(
       context: ctx,
       barrierDismissible: false,
       builder: (dialogCtx) => AlertDialog(
         icon: const Icon(Icons.lock_clock_outlined, size: 30),
-        title: Text(stopped ? (ar ? 'الحساب موقوف' : 'Account stopped') : (ar ? 'انتهت الجلسة' : 'Session ended')),
+        title: Text(stopped
+            ? (ar ? 'الحساب موقوف' : 'Account stopped')
+            : elsewhere
+                ? (ar ? 'تم تسجيل الدخول من جهاز آخر' : 'Signed in on another device')
+                : (ar ? 'انتهت الجلسة' : 'Session ended')),
         content: Text(
-          stopped
+          elsewhere
+              ? (ar
+                  ? 'سُجّل الدخول إلى هذا الحساب من جهاز آخر، فأُغلق هنا. إذا لم تكن أنت، غيّر كلمة السر.'
+                  : 'This account was signed in on another device, so it was closed here. If it was not you, change the password.')
+              : stopped
               ? (ar
                   ? 'أُوقف هذا الحساب. راجع الجهة التابع لها لإعادة تفعيله.'
                   : 'This account was stopped. Ask the account above you to turn it back on.')

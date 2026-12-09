@@ -540,6 +540,15 @@ class AppShell extends ConsumerWidget {
             required: Capability.MANAGE_PRICING,
             group: 'operations',
           ),
+          // PROD-083: the card batches HQ uploaded for this main agent, with their details (read-only). In the More
+          // overflow, after Pricing: the four phone-bar primaries stay as they are.
+          _NavItem(
+            Icons.inventory_2_outlined,
+            Icons.inventory_2,
+            l.localeName.startsWith('ar') ? 'الدفعات' : 'Batches',
+            '/agent1/batches',
+            group: 'operations',
+          ),
           // After the 4 primaries (Dashboard/Transfers/Inventory/Hierarchy) so it
           // lands in the More overflow, not on the phone bar.
           //

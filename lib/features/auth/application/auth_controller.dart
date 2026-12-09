@@ -88,6 +88,13 @@ class LoginNeedsPasswordChange extends LoginOutcome {
   const LoginNeedsPasswordChange();
 }
 
+/// PROD-082: the account is open on [device] (last seen [since]); signing in here would close it.
+class LoginElsewhere extends LoginOutcome {
+  final String? device;
+  final DateTime? since;
+  const LoginElsewhere(this.device, this.since);
+}
+
 /// The password was changed, but no session was created (B-011: change-password
 /// issues no token). The client must send the user back to sign in.
 class LoginPasswordChanged extends LoginOutcome {
@@ -189,7 +196,7 @@ class AuthController extends AsyncNotifier<AuthState> {
     }
   }
 
-  Future<LoginOutcome> login(String phone, String password, {String? totp}) async {
+  Future<LoginOutcome> login(String phone, String password, {String? totp, bool takeOver = false}) async {
     // Do NOT flip global auth state to loading/unauthenticated here. The router
     // redirects to /splash while auth isLoading (and to /login on unauthenticated),
     // which REMOUNTS the login page and discards its in-progress TOTP step — so the
@@ -198,7 +205,7 @@ class AuthController extends AsyncNotifier<AuthState> {
     // Only _completeWithToken transitions to authenticated, on real success.
     try {
       final api = ref.read(apiClientProvider);
-      final result = await AuthRepository(api).login(phone, password, totp: totp);
+      final result = await AuthRepository(api).login(phone, password, totp: totp, takeOver: takeOver);
       switch (result) {
         case LoginSuccess(:final token):
           return await _completeWithToken(api, phone, token);
@@ -208,6 +215,8 @@ class AuthController extends AsyncNotifier<AuthState> {
           return LoginNeedsCode(message);
         case LoginMustChange():
           return const LoginNeedsPasswordChange();
+        case LoginActiveElsewhere(:final device, :final since):
+          return LoginElsewhere(device, since);
       }
     } on ApiException catch (e) {
       return LoginFailed(e.message, e.statusCode);

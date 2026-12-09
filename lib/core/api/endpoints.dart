@@ -197,6 +197,7 @@ class Endpoints {
 
   // Voucher import batches (HQ-only). pause handles resume too via ?paused=.
   static const productBatches = '/api/inventory/batches';
+  static const productBatchesMine = '/api/inventory/batches/mine'; // PROD-083: a main agent's own batches
   static const productBatchPause = '/api/inventory/batch/pause';
   static const productBatchDelete = '/api/inventory/batch';
   static const productBatchWithdraw = '/api/inventory/batch/withdraw';

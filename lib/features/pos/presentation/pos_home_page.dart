@@ -18,6 +18,7 @@ import 'package:inteshar/core/utils/formatters.dart';
 import 'package:inteshar/core/utils/image_decode.dart';
 import 'package:inteshar/features/auth/application/auth_controller.dart';
 import 'package:inteshar/features/chat/application/chat_provider.dart';
+import 'package:inteshar/features/inventory/domain/product_definition.dart' show categoryOrderKey;
 import 'package:inteshar/features/inventory/data/product_repository.dart';
 import 'package:inteshar/features/inventory/domain/product.dart';
 import 'package:inteshar/features/pricing/data/pricing_repository.dart';
@@ -440,7 +441,7 @@ class _PosHomePageState extends ConsumerState<PosHomePage> with WidgetsBindingOb
   /// PROD-012: the card types of the chosen company — one tile per card type, never a governorate
   /// name or a governorate step (see [posMergeRegions]).
   List<SellableSku> _currentCards() =>
-      posMergeRegions(_companyGroups()[_company] ?? const <SellableSku>[]);
+      orderCards(posMergeRegions(_companyGroups()[_company] ?? const <SellableSku>[]));
 
   void _openCompany(String companyKey) => setState(() => _company = companyKey);
 
@@ -1088,6 +1089,15 @@ List<SellableSku> posMergeRegions(List<SellableSku> rows) {
     for (final group in bySku.values) (List.of(group)..sort((a, b) => rank(a).compareTo(rank(b)))).first,
   ];
 }
+
+/// PROD-084: a company's cards in HQ's «الترتيب» for the categories (set ones first, lowest first; unset after),
+/// then by name. They came in the server's order, which HQ could not change.
+@visibleForTesting
+List<SellableSku> orderCards(List<SellableSku> cards) => List.of(cards)
+  ..sort((a, b) {
+    final byOrder = categoryOrderKey(a.categoryOrder).compareTo(categoryOrderKey(b.categoryOrder));
+    return byOrder != 0 ? byOrder : a.name.toLowerCase().compareTo(b.name.toLowerCase());
+  });
 
 /// PROD-014: whether a sale prints by itself. A selected printer — reachable or not, the same
 /// rule as the Print button (UX-55: a probe can be wrong) — prints straight after the draw.
@@ -1750,6 +1760,9 @@ class _VoucherSheetState extends ConsumerState<_VoucherSheet> {
                             ? t.headerText.trim().toUpperCase()
                             : (posShopName(ref).isNotEmpty ? posShopName(ref).toUpperCase() : 'POS'),
                         textAlign: TextAlign.center,
+                        // PROD-086: like the paper, a long name takes at most two lines.
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
                         style: IntesharType.codec(size: 12, color: cs.onSurface, letterSpacing: 2.2, w: FontWeight.w900),
                       ),
                       // Telecom company name (resolved on reveal) then the category

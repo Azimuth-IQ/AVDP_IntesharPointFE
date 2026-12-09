@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:inteshar/app/theme.dart';
@@ -61,7 +62,7 @@ class _DefinitionsPageState extends ConsumerState<DefinitionsPage> {
       final defs = await repo.readAll();
       if (mounted) {
         setState(() {
-          _defs = defs;
+          _defs = orderDefinitions(defs); // PROD-084: HQ's «الترتيب», then by name
           _selection = _selection.retain(defs.map((d) => d.id));
         });
       }
@@ -136,6 +137,9 @@ class _DefinitionsPageState extends ConsumerState<DefinitionsPage> {
           : Formatters.money(existingPrice),
     );
     final descCtrl = TextEditingController(text: existing?.description ?? '');
+    // PROD-084: «الترتيب» — empty = unset (after the ordered categories).
+    final orderCtrl = TextEditingController(
+        text: (existing?.displayOrder ?? 0) > 0 ? '${existing!.displayOrder}' : '');
 
     await showModalBottomSheet<void>(
       context: context,
@@ -146,6 +150,7 @@ class _DefinitionsPageState extends ConsumerState<DefinitionsPage> {
         skuCtrl: skuCtrl,
         priceCtrl: priceCtrl,
         descCtrl: descCtrl,
+        orderCtrl: orderCtrl,
         isNew: existing == null,
         companies: companies,
         initialCompanyId: selectedCompanyId,
@@ -166,6 +171,7 @@ class _DefinitionsPageState extends ConsumerState<DefinitionsPage> {
             companyId: selectedCompanyId ?? '',
             imageUrl: imageUrl,
             template: existing?.template ?? const VoucherTemplate(),
+            displayOrder: int.tryParse(orderCtrl.text.trim()) ?? 0, // PROD-084
           );
           if (existing == null) {
             await repo.create(def);
@@ -652,6 +658,7 @@ class _DefinitionFormSheet extends StatefulWidget {
   final TextEditingController skuCtrl;
   final TextEditingController priceCtrl;
   final TextEditingController descCtrl;
+  final TextEditingController orderCtrl;
   final bool isNew;
   final List<Company> companies;
   final String? initialCompanyId;
@@ -666,6 +673,7 @@ class _DefinitionFormSheet extends StatefulWidget {
     required this.skuCtrl,
     required this.priceCtrl,
     required this.descCtrl,
+    required this.orderCtrl,
     required this.isNew,
     required this.companies,
     required this.initialCompanyId,
@@ -808,6 +816,19 @@ class _DefinitionFormSheetState extends State<_DefinitionFormSheet> {
               controller: widget.descCtrl,
               maxLines: 2,
               decoration: InputDecoration(labelText: l.defsFieldDescription),
+            ),
+            const SizedBox(height: IntesharSpacing.md),
+            // PROD-084: the order this category shows in on the POS (like «الترتيب» on the companies).
+            TextField(
+              controller: widget.orderCtrl,
+              keyboardType: TextInputType.number,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              decoration: InputDecoration(
+                labelText: ar ? 'الترتيب' : 'Display order',
+                helperText: ar
+                    ? 'الأقل يظهر أولاً في نقطة البيع. فارغ = بعد المرتّبة'
+                    : 'Lower shows first on the POS. Empty = after the ordered ones',
+              ),
             ),
             const SizedBox(height: IntesharSpacing.md),
             ImageUploadField(

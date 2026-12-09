@@ -177,6 +177,10 @@ class TextBlock extends ReceiptBlock {
   /// zero, seriffed one) and is bundled, so it needs no network.
   final bool mono;
 
+  /// PROD-086: wrap to at most this many lines and end with «…» (null = no limit). For a name of any length —
+  /// a long shop name must never push the product name down the paper.
+  final int? maxLines;
+
   TextPainter? _painter;
 
   TextBlock(
@@ -190,6 +194,7 @@ class TextBlock extends ReceiptBlock {
     this.singleLine = false,
     this.minFontSize = 14,
     this.mono = false,
+    this.maxLines,
   });
 
   /// The size [text] was actually painted at — equals [fontSize] unless
@@ -224,7 +229,7 @@ class TextBlock extends ReceiptBlock {
     // PROD-027: laid out at the FULL width (min = max). With only a maxWidth a one-line text
     // shrinks to its own width, so "centre" has nothing to centre in and every line printed at
     // the left edge (the client's receipt, 25 Nov), while the on-screen preview centred it.
-    final tp = _paint(text, size, spacing, maxLines: singleLine ? 1 : null)
+    final tp = _paint(text, size, spacing, maxLines: singleLine ? 1 : maxLines)
       ..layout(minWidth: avail, maxWidth: avail);
     _painter = tp;
     _rendered = size;
@@ -251,6 +256,7 @@ class TextBlock extends ReceiptBlock {
         textDirection:
             containsArabic(s) ? TextDirection.rtl : TextDirection.ltr,
         maxLines: maxLines,
+        ellipsis: (!singleLine && this.maxLines != null) ? '…' : null,
       );
 
   @override

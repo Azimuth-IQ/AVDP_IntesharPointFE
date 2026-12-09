@@ -77,11 +77,14 @@ Future<List<int>> buildVoucherReceipt({
   final header = template.headerText.trim().isNotEmpty
       ? template.headerText.trim()
       : headerFallback;
-  blocks.add(TextBlock(header, fontSize: 36, weight: FontWeight.w800, padBottom: 5));
+  // PROD-086 (8 Dec, the client's photo): the header is the shop's (or agent's) name, and it printed at 36 — larger
+  // than the product name (34) — so a long name took two or three big lines and the customer lost the card's name.
+  // Now the name is smaller and capped at two lines; the product name below is the largest line after the PIN.
+  blocks.add(TextBlock(header, fontSize: 26, weight: FontWeight.w800, padBottom: 4, maxLines: 2));
   // The callers pass the entity name as BOTH the header fallback and the shop
   // name, so it printed twice. Only add it when it says something new.
   if (shopName.trim().isNotEmpty && shopName.trim() != header.trim()) {
-    blocks.add(TextBlock(shopName, fontSize: 26));
+    blocks.add(TextBlock(shopName, fontSize: 22, maxLines: 2));
   }
   blocks.add(RuleBlock());
 
@@ -103,7 +106,7 @@ Future<List<int>> buildVoucherReceipt({
     );
   }
   if (template.showProductName) {
-    blocks.add(TextBlock(productName, fontSize: 34, weight: FontWeight.w700, padBottom: 4));
+    blocks.add(TextBlock(productName, fontSize: 40, weight: FontWeight.w900, padBottom: 4)); // PROD-086: was 34
   }
   if (template.showPrice) {
     blocks.add(TextBlock(price, fontSize: 30, weight: FontWeight.w700));

@@ -32,6 +32,7 @@ import 'package:inteshar/features/pos/presentation/pos_pin_setup_page.dart';
 import 'package:inteshar/features/pricing/presentation/pricing_page.dart';
 import 'package:inteshar/features/pos_admin/presentation/pos_admin_page.dart';
 import 'package:inteshar/features/reports/presentation/reports_page.dart';
+import 'package:inteshar/features/inventory/presentation/agent_batches_page.dart';
 import 'package:inteshar/features/system_activity/presentation/system_activity_page.dart';
 import 'package:inteshar/shared/widgets/app_scaffold.dart';
 
@@ -214,6 +215,7 @@ final routerProvider = Provider<GoRouter>((ref) {
             builder: (_, s) => EntityDirectoryPage(initialType: _typeParam(s)),
           ),
           GoRoute(path: '/agent1/inventory', builder: (_, _) => const InventoryPage(readOnly: true)),
+          GoRoute(path: '/agent1/batches', builder: (_, _) => const AgentBatchesPage()), // PROD-083
           GoRoute(path: '/agent1/pricing', builder: (_, _) => const PricingPage()),
           GoRoute(path: '/agent1/transfers', builder: (_, _) => const TransfersPage()),
           GoRoute(path: '/agent1/reports', builder: (_, _) => const ReportsPage()),

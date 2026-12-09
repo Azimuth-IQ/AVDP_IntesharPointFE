@@ -89,6 +89,7 @@ const Map<String, (String, String)> _routes = {
   '/inventory/retire': ('Stock retired permanently', 'إخراج كروت من السستم نهائياً'),
   '/inventory/batch/withdraw': ('Batch withdrawn', 'سحب دفعة'),
   '/inventory/batches': ('Batch list', 'قائمة الدفعات'),
+  '/inventory/batches/mine': ('My batches', 'دفعاتي'), // PROD-083
   '/inventory/batch': ('Batch deleted', 'حذف دفعة'),
 
   // ── categories (product definitions) ─────────────────────────────────────

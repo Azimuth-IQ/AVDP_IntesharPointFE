@@ -118,6 +118,8 @@ class SellableSku {
   final String? companyLogoUrl; // telecom company logo (for the Companies step)
   /// PROD-042: HQ's «الترتيب» for the company (lower first); 0 when unset or from an older server.
   final int companyOrder;
+  /// PROD-084: HQ's «الترتيب» for the category (0 = unset — after the ordered ones).
+  final int categoryOrder;
   final String? imageUrl;       // card-type artwork (ProductDefinition.imageUrl)
   final String? governorate; // null/"" = untagged (region-free)
   final num price;
@@ -129,6 +131,7 @@ class SellableSku {
     this.companyName,
     this.companyLogoUrl,
     this.companyOrder = 0,
+    this.categoryOrder = 0,
     this.imageUrl,
     this.governorate,
     this.price = 0,
@@ -142,6 +145,7 @@ class SellableSku {
         companyName: m['companyName'] as String?,
         companyLogoUrl: m['companyLogoUrl'] as String?,
         companyOrder: (m['companyOrder'] as num?)?.toInt() ?? 0,
+        categoryOrder: (m['categoryOrder'] as num?)?.toInt() ?? 0,
         imageUrl: m['imageUrl'] as String?,
         governorate: m['governorate'] as String?,
         price: (m['price'] as num?) ?? 0,
@@ -489,6 +493,14 @@ class ProductRepository {
   /// Lists all voucher batches (newest first). The endpoint is HQ-only and
   /// returns every batch the platform admin manages, so no owner filter is sent.
   /// Calls `GET /api/inventory/batches`.
+  /// PROD-083: the batches uploaded for the signed-in main agent (HQ gets every batch), read-only.
+  Future<List<VoucherBatch>> listMyBatches() async {
+    final response = await _api.get(Endpoints.productBatchesMine);
+    return _api.unwrap(response, (d) => [
+          for (final e in d as List<dynamic>) VoucherBatch.fromJson(e as Map<String, dynamic>),
+        ]);
+  }
+
   Future<List<VoucherBatch>> listBatches() async {
     final response = await _api.get(Endpoints.productBatches);
     return _api.unwrap(response, (d) {

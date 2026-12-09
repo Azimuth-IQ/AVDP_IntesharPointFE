@@ -1555,7 +1555,9 @@ class _ReceiptPreview extends StatelessWidget {
               Text(
                 template.headerText,
                 textAlign: TextAlign.center,
-                style: IntesharType.mono(14, color: Colors.black, w: FontWeight.w700, letterSpacing: 0.4),
+                maxLines: 2, // PROD-086: the paper caps the name at two lines
+                overflow: TextOverflow.ellipsis,
+                style: IntesharType.mono(12, color: Colors.black, w: FontWeight.w700, letterSpacing: 0.4),
               ),
               const SizedBox(height: IntesharSpacing.sm),
             ] else ...[
@@ -1592,7 +1594,8 @@ class _ReceiptPreview extends StatelessWidget {
               Text(
                 def.name,
                 textAlign: TextAlign.center,
-                style: IntesharType.mono(12, color: Colors.black87),
+                // PROD-086: the product name is the largest line on the paper after the PIN.
+                style: IntesharType.mono(16, color: Colors.black, w: FontWeight.w800),
               ),
               const SizedBox(height: IntesharSpacing.xs),
             ],

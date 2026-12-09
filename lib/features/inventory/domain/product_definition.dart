@@ -18,6 +18,10 @@ class ProductDefinition {
   /// (an old backend, or a new category) — never sent, so the backend keeps or decides.
   final bool? followsCompanyTemplate;
 
+  /// PROD-084: HQ's «الترتيب» for this category on the POS and in the catalogue (lowest first; null or 0 = after
+  /// the ordered ones, by name). null = not known (an old server) — never sent, so the server keeps its value.
+  final int? displayOrder;
+
   const ProductDefinition({
     required this.id,
     required this.name,
@@ -28,6 +32,7 @@ class ProductDefinition {
     this.companyId = '',
     this.template = const VoucherTemplate(),
     this.followsCompanyTemplate,
+    this.displayOrder,
   });
 
   factory ProductDefinition.fromJson(Map<String, dynamic> j) =>
@@ -43,6 +48,7 @@ class ProductDefinition {
         companyId: j['companyId'] as String? ?? '',
         template: VoucherTemplate.fromJson(j['voucherTemplate'] as Map<String, dynamic>?),
         followsCompanyTemplate: j['followsCompanyTemplate'] as bool?,
+        displayOrder: (j['displayOrder'] as num?)?.toInt(),
       );
 
   Map<String, dynamic> toJson() => {
@@ -55,6 +61,7 @@ class ProductDefinition {
         if (companyId.isNotEmpty) 'companyId': companyId,
         'voucherTemplate': template.toJson(),
         if (followsCompanyTemplate != null) 'followsCompanyTemplate': followsCompanyTemplate,
+        if (displayOrder != null) 'displayOrder': displayOrder,
       };
 
   ProductDefinition copyWith({
@@ -67,6 +74,7 @@ class ProductDefinition {
     String? companyId,
     VoucherTemplate? template,
     bool? followsCompanyTemplate,
+    int? displayOrder,
   }) =>
       ProductDefinition(
         id: id ?? this.id,
@@ -78,5 +86,16 @@ class ProductDefinition {
         companyId: companyId ?? this.companyId,
         template: template ?? this.template,
         followsCompanyTemplate: followsCompanyTemplate ?? this.followsCompanyTemplate,
+        displayOrder: displayOrder ?? this.displayOrder,
       );
 }
+
+/// PROD-084: «الترتيب» as a sort key — a set order (1, 2, 3…) first, lowest first; unset (null/0) after them.
+int categoryOrderKey(int? order) => (order == null || order <= 0) ? 1 << 30 : order;
+
+/// PROD-084: the catalogue in HQ's order, then by name.
+List<ProductDefinition> orderDefinitions(Iterable<ProductDefinition> defs) => defs.toList()
+  ..sort((a, b) {
+    final byOrder = categoryOrderKey(a.displayOrder).compareTo(categoryOrderKey(b.displayOrder));
+    return byOrder != 0 ? byOrder : a.name.toLowerCase().compareTo(b.name.toLowerCase());
+  });

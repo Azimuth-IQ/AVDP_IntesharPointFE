@@ -8,6 +8,7 @@ import 'package:inteshar/core/api/api_client.dart';
 import 'package:inteshar/core/api/endpoints.dart';
 import 'package:inteshar/core/locale/locale_controller.dart';
 import 'package:inteshar/core/storage/password_vault.dart';
+import 'package:inteshar/core/utils/formatters.dart';
 import 'package:inteshar/core/storage/session_storage.dart';
 import 'package:inteshar/features/auth/application/auth_controller.dart';
 import 'package:inteshar/features/auth/presentation/login_brand_header.dart';
@@ -35,6 +36,8 @@ class _LoginPageState extends ConsumerState<LoginPage> {
   final _passCtrl = TextEditingController();
   bool _obscure = true;
   bool _remember = false; // G17: pre-fill the phone next time
+  /// PROD-082: the operator chose «ادخل هنا وأغلقه هناك» — kept through the 2-step code that may follow.
+  bool _takeOver = false;
   bool _loading = false;
   String? _error;
   _TotpStep _totpStep = _TotpStep.credentials;
@@ -102,7 +105,44 @@ class _LoginPageState extends ConsumerState<LoginPage> {
       _otpauthUri = '';
       _secret = '';
       _error = null;
+      _takeOver = false;
     });
+  }
+
+  /// PROD-082: the account is open on another device. Signing in here closes it there — asked, never silent.
+  Future<bool> _askTakeOver(LoginElsewhere e) async {
+    final ar = Localizations.localeOf(context).languageCode == 'ar';
+    final device = (e.device ?? '').trim();
+    final since = e.since == null ? '' : Formatters.dateTime(Formatters.baghdad(e.since!));
+    final where = [
+      if (device.isNotEmpty) device,
+      if (since.isNotEmpty) (ar ? 'آخر استخدام $since' : 'last used $since'),
+    ].join(' · ');
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        icon: const Icon(Icons.devices_outlined, size: 30),
+        title: Text(ar ? 'الحساب مفتوح على جهاز آخر' : 'This account is open on another device'),
+        content: Text(
+          [
+            if (where.isNotEmpty) where,
+            ar
+                ? 'إذا دخلت هنا يُغلق الحساب على الجهاز الآخر.'
+                : 'Signing in here closes it on the other device.',
+          ].join('\n\n'),
+          textAlign: TextAlign.center,
+        ),
+        actionsAlignment: MainAxisAlignment.center,
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(ar ? 'إلغاء' : 'Cancel')),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(ar ? 'ادخل هنا وأغلقه هناك' : 'Sign in here and close it there'),
+          ),
+        ],
+      ),
+    );
+    return ok == true;
   }
 
   Future<void> _changePassword() async {
@@ -185,7 +225,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     final phone = _phoneCtrl.text.trim();
     final outcome = await ref
         .read(authStateProvider.notifier)
-        .login(phone, _passCtrl.text, totp: code);
+        .login(phone, _passCtrl.text, totp: code, takeOver: _takeOver);
     // G17: persist (or forget) the phone once the password step is accepted —
     // i.e. any outcome other than a hard failure means the credentials were valid.
     if (outcome is! LoginFailed) {
@@ -205,6 +245,15 @@ class _LoginPageState extends ConsumerState<LoginPage> {
       await PasswordVault.forget();
     }
     if (!mounted) return;
+    // PROD-082: open elsewhere → ask; «ادخل هنا وأغلقه هناك» signs in again with takeOver.
+    if (outcome is LoginElsewhere) {
+      setState(() => _loading = false);
+      if (await _askTakeOver(outcome) && mounted) {
+        _takeOver = true;
+        await _signIn();
+      }
+      return;
+    }
     final ar = Localizations.localeOf(context).languageCode == 'ar';
     setState(() {
       _loading = false;
@@ -222,6 +271,8 @@ class _LoginPageState extends ConsumerState<LoginPage> {
         case LoginNeedsPasswordChange():
           _totpStep = _TotpStep.changePassword;
           _error = null;
+        case LoginElsewhere():
+          break; // handled above (PROD-082)
         case LoginPasswordChanged():
           // Only produced by the change-password flow, never by login(); handled
           // in _changePassword. No-op here to keep the switch exhaustive.

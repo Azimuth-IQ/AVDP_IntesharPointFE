@@ -21,6 +21,7 @@ import 'package:inteshar/features/entities/domain/entity_type.dart';
 import 'package:inteshar/shared/widgets/entity_search_picker.dart';
 import 'package:inteshar/features/inventory/data/definition_repository.dart';
 import 'package:inteshar/features/inventory/data/product_repository.dart';
+import 'package:inteshar/features/inventory/domain/batch_report.dart';
 import 'package:inteshar/features/inventory/domain/expiry.dart';
 import 'package:inteshar/features/inventory/domain/product_definition.dart';
 import 'package:inteshar/features/inventory/domain/voucher_batch.dart';
@@ -1493,6 +1494,9 @@ class _BatchesTabState extends ConsumerState<_BatchesTab> {
   String? _ownerFilter;
   _BatchSort _sort = _BatchSort.newest;
 
+  /// PROD-085: upload days shown (Baghdad), null = every date.
+  DateTimeRange? _range;
+
   /// Batches a just-finished import created — pinned alone until dismissed.
   Set<String> _focusIds = const {};
 
@@ -1569,6 +1573,9 @@ class _BatchesTabState extends ConsumerState<_BatchesTab> {
     if (_ownerFilter != null) {
       out = out.where((b) => b.ownerId == _ownerFilter).toList();
     }
+    if (_range != null) {
+      out = out.where((b) => batchInRange(b, _range)).toList(); // PROD-085
+    }
     out = [...out];
     switch (_sort) {
       case _BatchSort.newest:
@@ -1588,6 +1595,7 @@ class _BatchesTabState extends ConsumerState<_BatchesTab> {
       _query.trim().isNotEmpty ||
       _pausedFilter != null ||
       _ownerFilter != null ||
+      _range != null ||
       _focusIds.isNotEmpty;
 
   void _clearFilters() => setState(() {
@@ -1595,8 +1603,32 @@ class _BatchesTabState extends ConsumerState<_BatchesTab> {
         _query = '';
         _pausedFilter = null;
         _ownerFilter = null;
+        _range = null;
         _focusIds = const {};
       });
+
+  /// PROD-085: the date filter.
+  Future<void> _pickRange() async {
+    final r = await pickBatchRange(context, _range);
+    if (r != null && mounted) setState(() => _range = r);
+  }
+
+  /// PROD-085: exactly the rows shown (filters, date, sort) to Excel — the client's daily reconciliation.
+  Future<void> _exportExcel(List<VoucherBatch> rows) async {
+    final ar = Localizations.localeOf(context).languageCode == 'ar';
+    final done = _tr(context, 'تم تصدير الدفعات', 'Batches exported');
+    final nothing = _tr(context, 'لا توجد دفعات للتصدير', 'No batches to export');
+    if (rows.isEmpty) {
+      showOk(context, nothing);
+      return;
+    }
+    try {
+      final saved = await exportBatchesXlsx(rows, ar: ar, range: _range);
+      if (saved != null && mounted) showOk(context, done);
+    } catch (e) {
+      if (mounted) showError(context, e);
+    }
+  }
 
   Future<void> _togglePause(VoucherBatch batch) async {
     if (_busy.contains(batch.id)) return;
@@ -1965,6 +1997,19 @@ class _BatchesTabState extends ConsumerState<_BatchesTab> {
                         : (owners[_ownerFilter] ?? _ownerFilter!)),
                   ),
                 ),
+              // PROD-085: filter by upload date, and export what is shown.
+              ActionChip(
+                avatar: const Icon(Icons.date_range_outlined, size: 16),
+                label: Text(_range == null
+                    ? _tr(context, 'كل التواريخ', 'All dates')
+                    : batchRangeLabel(_range!)),
+                onPressed: busy ? null : _pickRange,
+              ),
+              ActionChip(
+                avatar: const Icon(Icons.table_view_outlined, size: 16),
+                label: Text(_tr(context, 'تصدير Excel', 'Export Excel')),
+                onPressed: busy ? null : () => _exportExcel(visible),
+              ),
               if (_filtered)
                 TextButton.icon(
                   onPressed: busy ? null : _clearFilters,

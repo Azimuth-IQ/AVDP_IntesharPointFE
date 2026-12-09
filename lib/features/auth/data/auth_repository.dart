@@ -28,6 +28,13 @@ class LoginTotpRequired extends LoginResult {
   const LoginTotpRequired(this.message);
 }
 
+/// PROD-082: the account is open on another device — nothing was signed in; ask before closing it.
+class LoginActiveElsewhere extends LoginResult {
+  final String? device;
+  final DateTime? since;
+  const LoginActiveElsewhere(this.device, this.since);
+}
+
 /// Forced password rotation: the password must be changed before a token is issued.
 class LoginMustChange extends LoginResult {
   const LoginMustChange();
@@ -37,7 +44,7 @@ class AuthRepository {
   final ApiClient _api;
   AuthRepository(this._api);
 
-  Future<LoginResult> login(String phone, String password, {String? totp}) async {
+  Future<LoginResult> login(String phone, String password, {String? totp, bool takeOver = false}) async {
     try {
       final response = await _api.post(
         Endpoints.login,
@@ -45,6 +52,7 @@ class AuthRepository {
           'phone': phone,
           'password': password,
           if (totp != null && totp.isNotEmpty) 'totp': totp,
+          if (takeOver) 'takeOver': true, // PROD-082: «ادخل هنا وأغلقه هناك»
         },
       );
       final body = response.data;
@@ -62,6 +70,12 @@ class AuthRepository {
         }
         if (body['mustChangePassword'] == true) {
           return const LoginMustChange();
+        }
+        if (body['activeElsewhere'] == true) {
+          return LoginActiveElsewhere(
+            body['activeDevice'] as String?,
+            DateTime.tryParse(body['activeSince']?.toString() ?? ''),
+          );
         }
       }
       throw const ApiException('Login failed: unexpected response');

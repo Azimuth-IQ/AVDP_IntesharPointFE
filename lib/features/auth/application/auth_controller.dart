@@ -7,6 +7,7 @@ import 'package:inteshar/core/api/api_exception.dart';
 import 'package:inteshar/core/api/session_invalidation.dart';
 import 'package:inteshar/core/auth/capabilities.dart';
 import 'package:inteshar/core/storage/session_storage.dart';
+import 'package:inteshar/core/storage/password_vault.dart';
 import 'package:inteshar/features/auth/data/auth_repository.dart';
 import 'package:inteshar/features/entities/data/entity_repository.dart';
 import 'package:inteshar/features/entities/domain/branding.dart';
@@ -131,13 +132,36 @@ class AuthController extends AsyncNotifier<AuthState> {
     final baseUrl = await sessionStorage.getBaseUrl();
     debugPrint('[AUTH] baseUrl=$baseUrl');
 
+    final api = ref.read(apiClientProvider);
+    Entity entity;
+    var offline = false;
     try {
       debugPrint('[AUTH] fetching entity...');
-      final api = ref.read(apiClientProvider);
-      final entityRepo = EntityRepository(api);
       // /me also carries the B-055 resolved effectiveCapabilities for this user.
-      final entity = await entityRepo.me();
+      final json = await EntityRepository(api).meJson();
+      entity = Entity.fromJson(json);
+      unawaited(sessionStorage.setLastMe(json).catchError((_) {}));
       debugPrint('[AUTH] entity fetched: ${entity.id}');
+    } catch (e) {
+      debugPrint('[AUTH] error: $e');
+      // PROD-081 (9 Dec): only the SERVER saying no ends the session here. A slow or missing network on start-up
+      // used to wipe the session — the shop was sent to the sign-in page for a network blip (10+ times since
+      // 6 Dec, on POS, iPhones and PCs). Now the app opens from the account as last read and keeps the session;
+      // the next answered request refreshes it, and a real 401 still ends it (the API layer does that).
+      final code = ApiException.from(e)?.statusCode;
+      final cached = (code == null || code >= 500) ? await sessionStorage.getLastMe() : null;
+      if (cached == null) {
+        if (code != null && code < 500) await sessionStorage.clear();
+        return AuthUnauthenticated();
+      }
+      try {
+        entity = Entity.fromJson(cached);
+        offline = true;
+      } catch (_) {
+        return AuthUnauthenticated();
+      }
+    }
+    try {
       final phone = await sessionStorage.getCurrentPhone() ?? '';
       // UX-156: liveUsers — an archived account must never resolve a session.
       final user = entity.liveUsers.where((u) => u.phone == phone).firstOrNull;
@@ -145,12 +169,23 @@ class AuthController extends AsyncNotifier<AuthState> {
       // POS-user quota model: a POS is any USER flagged isPos (on any entity). Backward-compatible
       // with the legacy rule (a USER on a STORE) so existing store logins still route to /pos.
       final isPosUser = (user?.isPos ?? false) || (role == UserRole.USER && entity.type == EntityType.STORE);
-      final brand = await _loadBrand(api);
+      final brand = offline ? await _rememberedBrand() : await _loadBrand(api);
       return AuthAuthenticated(entity: entity, role: role, isPosUser: isPosUser, capabilities: user?.capabilities ?? const {}, effectiveCapabilities: entity.effectiveCapabilities, brand: brand);
     } catch (e) {
       debugPrint('[AUTH] error: $e');
       await sessionStorage.clear();
       return AuthUnauthenticated();
+    }
+  }
+
+  /// PROD-081: the brand this device last showed, for an offline start (no request that would only time out).
+  Future<BrandInfo> _rememberedBrand() async {
+    try {
+      final b = await LoginBrandStore.load();
+      if (b == null) return const BrandInfo();
+      return BrandInfo(agentLogoUrl: b.logoUrl, primaryColor: b.primaryColor, secondaryColor: b.secondaryColor);
+    } catch (_) {
+      return const BrandInfo();
     }
   }
 
@@ -190,7 +225,9 @@ class AuthController extends AsyncNotifier<AuthState> {
     // which downloaded every entity in the system on each login.
     final Entity found;
     try {
-      found = await entityRepo.me();
+      final json = await entityRepo.meJson();
+      found = Entity.fromJson(json);
+      unawaited(sessionStorage.setLastMe(json).catchError((_) {})); // PROD-081
     } catch (_) {
       state = AsyncValue.data(AuthUnauthenticated());
       return const LoginFailed('Could not find entity for this user');
@@ -257,6 +294,8 @@ class AuthController extends AsyncNotifier<AuthState> {
     final api = ref.read(apiClientProvider);
     await AuthRepository(api).logout();
     await sessionStorage.clear();
+    // PROD-080: signing out on purpose also forgets a saved password («تذكّر رقم الهاتف وكلمة السر»).
+    await PasswordVault.forget();
     state = AsyncValue.data(AuthUnauthenticated());
   }
 

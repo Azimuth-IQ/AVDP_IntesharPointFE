@@ -42,9 +42,13 @@ class EntityRepository {
   }
 
   /// The caller's own entity (B-023) — O(1); used at login instead of [readAll].
-  Future<Entity> me() async {
+  Future<Entity> me() async => Entity.fromJson(await meJson());
+
+  /// PROD-081: the caller's own entity as the server sent it, so the app can keep a copy and open from it
+  /// when the network is down at start-up (see `AuthController.build`).
+  Future<Map<String, dynamic>> meJson() async {
     final response = await _api.get(Endpoints.entityMe);
-    return _api.unwrap(response, (d) => Entity.fromJson(d as Map<String, dynamic>));
+    return _api.unwrap(response, (d) => (d as Map).cast<String, dynamic>());
   }
 
   Future<List<Entity>> readAll() async {

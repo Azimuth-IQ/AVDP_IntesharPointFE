@@ -2,6 +2,8 @@ class Endpoints {
   static const login = '/api/auth/login';
   static const logout = '/api/auth/logout';
   static const changePassword = '/api/auth/change-password';
+  // PROD-081: swaps a live session for a fresh one while the app is used.
+  static const authRenew = '/api/auth/renew';
   static const authSetPin = '/api/auth/set-pin';
   static const authVerifyPin = '/api/auth/verify-pin';
   // B-054 (A8): public, rate-limited; notifies the shop's parent agent.

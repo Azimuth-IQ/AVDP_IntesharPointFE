@@ -1,6 +1,7 @@
 import 'package:inteshar/core/api/api_client.dart';
 import 'package:inteshar/core/api/api_exception.dart';
 import 'package:inteshar/core/api/endpoints.dart';
+import 'package:inteshar/core/storage/password_vault.dart';
 
 /// Outcome of the (possibly two-step) login call. The backend returns a bare body
 /// (no envelope): a token on success, or a TOTP challenge (enroll / code-required).
@@ -87,7 +88,10 @@ class AuthRepository {
         data: {'phone': phone, 'oldPassword': oldPassword, 'newPassword': newPassword},
       );
       final body = response.data;
-      if (body is Map && body['passwordChanged'] == true) return;
+      if (body is Map && body['passwordChanged'] == true) {
+        await PasswordVault.forget(); // PROD-080: the saved one is the old password now
+        return;
+      }
       throw ApiException(
           (body is Map ? body['message'] as String? : null) ?? 'Password change failed');
     } on ApiException {

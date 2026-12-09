@@ -5,9 +5,11 @@ import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:inteshar/core/api/api_exception.dart';
 import 'package:inteshar/core/api/connectivity.dart';
+import 'package:inteshar/core/api/endpoints.dart';
 import 'package:inteshar/core/api/keep_alive.dart';
 import 'package:inteshar/core/api/session_invalidation.dart';
 import 'package:inteshar/core/auth/jwt_expiry.dart';
+import 'package:inteshar/core/auth/session_renewal.dart';
 import 'package:inteshar/core/logging/client_log_reporter.dart';
 import 'package:inteshar/core/logging/device_context.dart';
 import 'package:inteshar/core/storage/session_storage.dart';
@@ -57,13 +59,19 @@ final dioProvider = Provider<Dio>((ref) {
   return dio;
 });
 
+/// PROD-081: the public sign-in calls never carry the session. They don't need it (the password is the
+/// credential), and carrying it made a wrong CURRENT password on «تغيير كلمة السر» answer 401 — which the app
+/// read as "session over" and signed the shop out. A stale token can no longer block a sign-in either.
+bool isPublicAuthCall(String path) =>
+    path.endsWith(Endpoints.login) || path.endsWith(Endpoints.changePassword) || path.endsWith(Endpoints.authForgotPassword);
+
 class _AuthInterceptor extends Interceptor {
   final Ref _ref;
   _AuthInterceptor(this._ref);
 
   @override
   void onRequest(RequestOptions options, RequestInterceptorHandler handler) async {
-    final token = await sessionStorage.getToken();
+    final token = isPublicAuthCall(options.path) ? null : await sessionStorage.getToken();
     if (token != null) {
       // B-151: a token past its 24h life is refused by the server anyway — end the session
       // here, without a network round trip, so the user lands on sign-in at once.
@@ -97,7 +105,19 @@ class _AuthInterceptor extends Interceptor {
   @override
   void onResponse(Response<dynamic> response, ResponseInterceptorHandler handler) {
     _ref.read(connectivityProvider.notifier).recordReachedServer();
+    // PROD-081: a session in use renews itself in the background once it is a few hours old.
+    final sent = response.requestOptions.headers['Authorization'];
+    if (sent is String && sent.startsWith('Bearer ') && !response.requestOptions.path.endsWith(Endpoints.authRenew)) {
+      final token = sent.substring(7);
+      if (SessionRenewal.due(token)) unawaited(SessionRenewal.maybeRenew(token, _renew));
+    }
     handler.next(response);
+  }
+
+  Future<String?> _renew() async {
+    final r = await _ref.read(apiClientProvider).post(Endpoints.authRenew);
+    final body = r.data;
+    return body is Map && body['token'] is String ? body['token'] as String : null;
   }
 
   @override

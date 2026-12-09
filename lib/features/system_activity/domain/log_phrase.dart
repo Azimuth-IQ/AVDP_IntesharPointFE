@@ -47,6 +47,7 @@ const Map<String, (String, String)> _routes = {
   // ── auth ────────────────────────────────────────────────────────────────
   '/auth/login': ('Login request', 'طلب تسجيل دخول'),
   '/auth/logout': ('Signed out', 'تسجيل خروج'),
+  '/auth/renew': ('Session renewed', 'تجديد الجلسة'), // PROD-081
   '/auth/change-password': ('Password change', 'تغيير كلمة المرور'),
   '/auth/forgot-password': ('Password help requested', 'طلب مساعدة بكلمة المرور'),
   '/auth/set-pin': ('POS PIN set', 'تعيين الرمز السري'),

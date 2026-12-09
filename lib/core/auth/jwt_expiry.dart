@@ -20,3 +20,18 @@ bool isJwtExpired(String token, {DateTime? now, Duration skew = const Duration(s
     return false;
   }
 }
+
+/// PROD-081: when a JWT was issued (its `iat` claim), or null when the token cannot be read. Used to renew a
+/// session that is in use before it runs out.
+DateTime? jwtIssuedAt(String token) {
+  final parts = token.split('.');
+  if (parts.length != 3) return null;
+  try {
+    final payload = jsonDecode(utf8.decode(base64Url.decode(base64Url.normalize(parts[1]))));
+    final iat = payload is Map ? payload['iat'] : null;
+    if (iat is! num) return null;
+    return DateTime.fromMillisecondsSinceEpoch(iat.toInt() * 1000, isUtc: true);
+  } catch (_) {
+    return null;
+  }
+}

@@ -7,6 +7,7 @@ import 'package:inteshar/app/theme.dart';
 import 'package:inteshar/core/api/api_client.dart';
 import 'package:inteshar/core/api/endpoints.dart';
 import 'package:inteshar/core/locale/locale_controller.dart';
+import 'package:inteshar/core/storage/password_vault.dart';
 import 'package:inteshar/core/storage/session_storage.dart';
 import 'package:inteshar/features/auth/application/auth_controller.dart';
 import 'package:inteshar/features/auth/presentation/login_brand_header.dart';
@@ -53,15 +54,19 @@ class _LoginPageState extends ConsumerState<LoginPage> {
   void initState() {
     super.initState();
     // G17: restore a remembered phone so a daily operator doesn't retype it.
-    sessionStorage.getRememberedPhone().then((phone) {
+    // PROD-080: and, in the installed app, its saved password — signing back in is one tap.
+    sessionStorage.getRememberedPhone().then((phone) async {
+      final password = (phone == null || phone.isEmpty) ? null : await PasswordVault.passwordFor(phone);
       if (!mounted) return;
       final restored = phone != null && phone.isNotEmpty;
       if (restored) {
         setState(() {
           _phoneCtrl.text = phone;
+          if (password != null && _passCtrl.text.isEmpty) _passCtrl.text = password;
           _remember = true;
         });
       }
+      if (password != null) return; // all filled in: nothing to focus, the shop taps «تسجيل الدخول»
       // UX-65: focus the first field that still needs typing. `autofocus` can't
       // decide this — the remembered phone arrives from storage AFTER the first
       // build — so the choice is made here, once the answer is known. Skipped if
@@ -185,6 +190,19 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     // i.e. any outcome other than a hard failure means the credentials were valid.
     if (outcome is! LoginFailed) {
       await sessionStorage.setRememberedPhone(_remember ? phone : '');
+    }
+    // PROD-080: the password is kept only after a COMPLETE sign-in (not before a forced change, whose new
+    // password is not known yet), and forgotten when the tick is cleared or the server refuses it.
+    if (outcome is LoginDone) {
+      if (_remember) {
+        await PasswordVault.save(phone, _passCtrl.text);
+      } else {
+        await PasswordVault.forget();
+      }
+      // The browser's (or phone's) own password manager: offer to save what was typed.
+      TextInput.finishAutofillContext();
+    } else if (outcome is LoginFailed && (outcome.statusCode == 401 || outcome.statusCode == 403)) {
+      await PasswordVault.forget();
     }
     if (!mounted) return;
     final ar = Localizations.localeOf(context).languageCode == 'ar';
@@ -756,7 +774,10 @@ class _LoginForm extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final cs = Theme.of(context).colorScheme;
     final ar = Localizations.localeOf(context).languageCode == 'ar';
-    return Form(
+    // PROD-080: one autofill group, so a browser or the phone's password manager can save and fill the
+    // phone + password pair.
+    return AutofillGroup(
+      child: Form(
       key: formKey,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -871,10 +892,16 @@ class _LoginForm extends ConsumerWidget {
                       ),
                     ),
                     const SizedBox(width: IntesharSpacing.sm),
-                    Text(
-                      ar ? 'تذكّر رقم الهاتف' : 'Remember my phone',
-                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                        color: cs.onSurfaceVariant,
+                    Flexible(
+                      child: Text(
+                        // PROD-080: the installed app keeps the password too (encrypted, this device only);
+                        // on the website the browser's own password manager does that.
+                        PasswordVault.supported
+                            ? (ar ? 'تذكّر رقم الهاتف وكلمة السر' : 'Remember my phone and password')
+                            : (ar ? 'تذكّر رقم الهاتف' : 'Remember my phone'),
+                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                          color: cs.onSurfaceVariant,
+                        ),
                       ),
                     ),
                   ],
@@ -914,6 +941,7 @@ class _LoginForm extends ConsumerWidget {
             ),
           ),
         ],
+      ),
       ),
     );
   }

@@ -12,6 +12,10 @@ class SessionStorage {
   // G17 "remember me": the phone to pre-fill on the login screen. Kept SEPARATE
   // from `_phoneKey` (the active-session phone) so it survives logout/`clear()`.
   static const _rememberedPhoneKey = 'remembered_phone';
+  // PROD-081: the signed-in account as last read from the server (`/api/entity/me`). Lets the app open signed
+  // in when the network is down at start-up instead of signing the shop out. Holds no secret (the server never
+  // returns passwords or PINs); cleared with the session.
+  static const _lastMeKey = 'last_me_v1';
   // B-064: POS quick-sell — recently sold SKUs (most-recent first), as compound
   // "sku+SEP+governorate" keys, so a busy shop re-sells its regulars in one tap.
   static const _recentPosSkusKey = 'recent_pos_skus';
@@ -45,6 +49,25 @@ class SessionStorage {
     await p.remove(_entityIdKey);
     await p.remove(_entityTypeKey);
     await p.remove(_phoneKey);
+    await p.remove(_lastMeKey);
+  }
+
+  /// PROD-081: keep a copy of the signed-in account (see [_lastMeKey]).
+  Future<void> setLastMe(Map<String, dynamic> me) async {
+    final p = await SharedPreferences.getInstance();
+    await p.setString(_lastMeKey, jsonEncode(me));
+  }
+
+  Future<Map<String, dynamic>?> getLastMe() async {
+    final p = await SharedPreferences.getInstance();
+    final raw = p.getString(_lastMeKey);
+    if (raw == null || raw.isEmpty) return null;
+    try {
+      final m = jsonDecode(raw);
+      return m is Map ? m.cast<String, dynamic>() : null;
+    } catch (_) {
+      return null;
+    }
   }
 
   Future<void> setBaseUrl(String url) async {

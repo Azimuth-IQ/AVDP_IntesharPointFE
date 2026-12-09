@@ -91,7 +91,7 @@ Key model conventions:
 
 7. **`POST /api/inventory/product/sendForPrinting` atomically flips `AVAILABLE→PRINTED`** server-side (claim-for-printing; `409` if already used) and is the SOLE channel that decrypts a PIN. The legacy `PUT /api/inventory/product/update` print-update path is disabled in the controller; reveal == consumption (one tap, no resell).
 
-8. **JWT expires after 24 h.** On a 401, clear session and redirect to `/login` — no silent re-login needed for this demo.
+8. **JWT lasts 7 days and renews itself while used** (PROD-081: `SessionRenewal`, `POST /api/auth/renew` once the token is 6 h old). On a 401, clear session and redirect to `/login`. A network failure while opening the app does NOT end the session — it opens from the saved account (`last_me_v1`).
 
 9. **Public (no JWT): `/api/auth/login`, `POST /api/logs/client`, `GET /api/app/latest`, `GET /api/app/check`.** Health endpoints, entity-create, everything else requires a JWT. A clean MongoDB has no users, so the app cannot bootstrap itself — see "Seeding a fresh backend" below.
 

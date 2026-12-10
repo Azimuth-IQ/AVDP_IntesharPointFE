@@ -46,6 +46,10 @@ class SppPrinterChannel(private val context: Context) : MethodChannel.MethodCall
         private const val CHUNK = 256
         private const val CHUNK_PAUSE_MS = 15L
         private const val CONNECT_SETTLE_MS = 150L
+        // PROD-079: how long a one-shot receipt waits before its link closes (longer for a bigger raster).
+        private const val ONCE_SETTLE_MS = 1500L
+        // PROD-079: how long to wait for the printer's paper-sensor answer.
+        private const val PAPER_REPLY_WAIT_MS = 600L
     }
 
     private val main = Handler(Looper.getMainLooper())
@@ -92,8 +96,43 @@ class SppPrinterChannel(private val context: Context) : MethodChannel.MethodCall
                 } else {
                     offMain(result) {
                         synchronized(lock) {
-                            openSocket(address)
-                            writeBytes(bytes)
+                            try {
+                                openSocket(address)
+                                writeBytes(bytes)
+                            } catch (e: IOException) {
+                                // PROD-094 (10 Dec): «Broken pipe» — the printer dropped the link (off, asleep, out of
+                                // range) while the app kept the dead socket and failed the same way on every reprint.
+                                // Close it, open a fresh link, and send once more.
+                                closeSocket()
+                                openSocket(address)
+                                writeBytes(bytes)
+                            }
+                        }
+                    }
+                }
+            }
+
+            // PROD-079 (10 Dec, «اسواق الرافدين»): the maker's VIRTUAL printer (the built-in head simulated over
+            // Bluetooth) can drop a long-open link while Android still reports it connected — writes are then
+            // accepted and go nowhere, and the app said «تمت الطباعة» with no paper. For it, every receipt gets a
+            // FRESH link: connect → write → let the printer take the bytes → close (what the Printer Doctor does).
+            "writeOnce" -> {
+                val address = call.argument<String>("address")
+                val bytes = call.argument<ByteArray>("bytes")
+                if (address.isNullOrBlank() || bytes == null) {
+                    result.error("ARG", "address/bytes missing", null)
+                } else {
+                    offMain(result) {
+                        synchronized(lock) {
+                            closeSocket()
+                            try {
+                                openSocket(address)
+                                writeBytes(bytes)
+                                Thread.sleep(maxOf(ONCE_SETTLE_MS, bytes.size / 20L))
+                                checkPaper()
+                            } finally {
+                                closeSocket()
+                            }
                         }
                     }
                 }
@@ -226,6 +265,33 @@ class SppPrinterChannel(private val context: Context) : MethodChannel.MethodCall
         // Let the head finish before anything else touches the socket; cutting a
         // receipt short is worse than a 120 ms wait per sale.
         Thread.sleep(120)
+    }
+
+    /**
+     * PROD-079: asks the printer for its paper-roll sensor (ESC/POS real-time status DLE EOT 4) and fails when it
+     * answers «paper end», so a sale is not recorded as printed with nothing on paper. A printer that does not answer
+     * within the wait is taken as fine — nothing changes for it.
+     */
+    private fun checkPaper() {
+        val s = socket ?: return
+        try {
+            val input = s.inputStream
+            while (input.available() > 0) input.read() // drop anything already waiting
+            s.outputStream.write(byteArrayOf(0x10, 0x04, 0x04))
+            s.outputStream.flush()
+            var waited = 0L
+            while (input.available() == 0 && waited < PAPER_REPLY_WAIT_MS) {
+                Thread.sleep(50); waited += 50
+            }
+            if (input.available() > 0) {
+                val status = input.read()
+                // Bits 5–6 (0x60) = paper end detected.
+                if (status >= 0 && (status and 0x60) == 0x60) throw IOException("Printer reports no paper")
+            }
+        } catch (e: IOException) {
+            if (e.message == "Printer reports no paper") throw e
+            // Any other trouble asking is not a reason to fail a receipt that was sent.
+        }
     }
 
     private fun closeSocket() {

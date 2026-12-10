@@ -71,6 +71,12 @@
         <!-- PROD-079: the ROVOO built-in head — the Centerm print service, and the maker's iPosPrinter service
              that some firmwares carry instead. Declared so both are visible under package visibility. -->
         <package android:name="com.centerm.printerservice"/>
+        <!-- PROD-094 (10 Dec): Sunmi's built-in print service. Without it Android 11+ silently refuses the bind
+             (V2s / V2_SE on Android 12: «Printer service not bound» on every print); Sunmi's own docs require it. -->
+        <package android:name="woyou.aidlservice.jiuiv5"/>
+        <intent>
+            <action android:name="woyou.aidlservice.jiuiv5.IWoyouService"/>
+        </intent>
         <package android:name="com.iposprinter.iposprinterservice"/>
         <intent>
             <action android:name="aidl.com.centerm.IPrinterService"/>

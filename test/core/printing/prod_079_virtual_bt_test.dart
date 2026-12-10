@@ -48,7 +48,7 @@ void main() {
           return 'on';
         case 'bondedDevices':
           return bonded;
-        case 'write':
+        case 'writeOnce':
           written.add(Map<String, dynamic>.from(c.arguments as Map));
           return true;
         case 'isSupported':
@@ -116,5 +116,12 @@ void main() {
       expect(pickVirtualBtPrinter([d('11:25', 'Bluetooth Printer')]), isNull);
       expect(pickVirtualBtPrinter([d('11:26', 'JBL Headset', p: false)]), isNull);
     });
+  });
+
+  test('the virtual printer gets a fresh link per receipt (a stale open link swallowed receipts — 10 Dec)', () async {
+    final svc = await builtIn();
+    await svc.send(job);
+    await svc.send(job);
+    expect(written, hasLength(2), reason: 'both went through writeOnce (connect → write → close), never a reused link');
   });
 }

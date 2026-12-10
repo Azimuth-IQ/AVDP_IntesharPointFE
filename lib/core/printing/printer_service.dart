@@ -525,7 +525,7 @@ class PrinterService extends Notifier<PrinterState> {
     try {
       switch (t.transport) {
         case PrinterTransport.sunmi:
-          await SunmiPrinter.printRaw(job.bytes);
+          await _sendSunmi(job);
         case PrinterTransport.centerm:
           await _sendBuiltIn(job);
         case PrinterTransport.spp:
@@ -584,7 +584,7 @@ class PrinterService extends Notifier<PrinterState> {
     final known = _virtualBt;
     if (known != null) {
       try {
-        await SppPrinter.write(known, job.bytes);
+        await SppPrinter.writeOnce(known, job.bytes); // fresh link per receipt (PROD-079)
         return;
       } catch (_) {
         _virtualBt = null; // try the whole chain again
@@ -604,7 +604,7 @@ class PrinterService extends Notifier<PrinterState> {
       final vbt = await _findVirtualBt();
       if (vbt != null) {
         try {
-          await SppPrinter.write(vbt.address, job.bytes);
+          await SppPrinter.writeOnce(vbt.address, job.bytes); // fresh link per receipt (PROD-079)
           _virtualBt = vbt.address;
           if (_reportedRoutes.add('virtual-bt')) {
             unawaited(ClientLogReporter.report(
@@ -632,6 +632,27 @@ class PrinterService extends Notifier<PrinterState> {
       ));
       HandOff.mark();
       await RovoPrinter.printText(job.text);
+    }
+  }
+
+  /// PROD-094 (10 Dec): the Sunmi head — its print service, and if that will not bind (V2s / V2_SE on Android 12),
+  /// Sunmi's own virtual Bluetooth printer «InnerPrinter», which takes the same ESC/POS bytes.
+  Future<void> _sendSunmi(PrintJob job) async {
+    try {
+      await SunmiPrinter.printRaw(job.bytes);
+    } catch (e) {
+      final vbt = await _findVirtualBt();
+      if (vbt == null) rethrow;
+      await SppPrinter.writeOnce(vbt.address, job.bytes);
+      if (_reportedRoutes.add('sunmi-virtual-bt')) {
+        unawaited(ClientLogReporter.report(
+          level: 'WARN',
+          message: 'Sunmi head prints through its virtual Bluetooth printer "${vbt.name}" (${vbt.address}); '
+              'the print service failed: $e',
+          errorType: 'PrintRoute',
+          action: 'print:sunmi',
+        ));
+      }
     }
   }
 

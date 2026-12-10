@@ -35,6 +35,7 @@ class MainActivity : FlutterActivity() {
 
         override fun onServiceDisconnected(name: ComponentName?) {
             woyouService = null
+            bindRequested = false // PROD-094: ask again on the next print
         }
     }
 
@@ -57,7 +58,9 @@ class MainActivity : FlutterActivity() {
             action = "woyou.aidlservice.jiuiv5.IWoyouService"
         }
         try {
-            bindService(intent, connection, Context.BIND_AUTO_CREATE)
+            // PROD-094: bindService answers false (no exception) when Android refuses — the request then never
+            // happened, so it must be asked again on the next print instead of waiting forever.
+            if (!bindService(intent, connection, Context.BIND_AUTO_CREATE)) bindRequested = false
         } catch (e: Exception) {
             bindRequested = false
         }
@@ -86,7 +89,8 @@ class MainActivity : FlutterActivity() {
                                 // The bind is async; give onServiceConnected a moment.
                                 var svc = woyouService
                                 var waited = 0
-                                while (svc == null && waited < 3000) {
+                                while (svc == null && waited < 5000) {
+                                    if (waited == 1500 && woyouService == null) runOnUiThread { bindPrinter() } // PROD-094: one re-ask
                                     Thread.sleep(100)
                                     waited += 100
                                     svc = woyouService

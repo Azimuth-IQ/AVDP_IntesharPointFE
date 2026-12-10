@@ -145,6 +145,18 @@ class SppPrinter {
   }
 
   /// Writes raw ESC/POS to [address], reconnecting first if the socket dropped.
+  /// PROD-079: one receipt over a FRESH link that is closed afterwards — for the built-in head's virtual Bluetooth
+  /// printer, which can drop a long-open link while Android still reports it connected (writes then vanish).
+  static Future<void> writeOnce(String address, List<int> bytes) async {
+    if (!_supportedPlatform) {
+      throw UnsupportedError('Bluetooth Classic printing is Android-only');
+    }
+    await _channel.invokeMethod('writeOnce', {
+      'address': address,
+      'bytes': Uint8List.fromList(bytes),
+    });
+  }
+
   static Future<void> write(String address, List<int> bytes) async {
     if (!_supportedPlatform) {
       throw UnsupportedError('Bluetooth Classic printing is Android-only');

@@ -11,8 +11,8 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 /// - Kept with its phone, so another account typed on the same device never gets this password filled in.
 /// - The 4-digit PIN is still asked after every sign-in and after 5 minutes away, so a saved password alone
 ///   never opens the till.
-/// - Forgotten on «تسجيل الخروج», on a password change, when a sign-in with it is refused, and when the tick is
-///   cleared.
+/// - Kept across «تسجيل الخروج» (Ammar, 10 Dec); forgotten on a password change, when a sign-in with it is refused,
+///   and when the tick is cleared.
 class PasswordVault {
   PasswordVault._();
 

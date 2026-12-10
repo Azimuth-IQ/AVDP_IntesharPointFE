@@ -36,7 +36,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
   final _passCtrl = TextEditingController();
   bool _obscure = true;
   bool _remember = false; // G17: pre-fill the phone next time
-  /// PROD-082: the operator chose «ادخل هنا وأغلقه هناك» — kept through the 2-step code that may follow.
+  /// PROD-082: a take-over flag kept through a 2-step code. Never set since 10 Dec (no take-over — the first sign-in stays).
   bool _takeOver = false;
   bool _loading = false;
   String? _error;
@@ -109,7 +109,8 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     });
   }
 
-  /// PROD-082: the account is open on another device. Signing in here closes it there — asked, never silent.
+  /// PROD-082 (Ammar's UAT check, 10 Dec: «المطلوب يبقى على الدخول الاول»): the account is open on another device —
+  /// this device is told so and does NOT sign in; the first sign-in stays. No take-over.
   Future<bool> _askTakeOver(LoginElsewhere e) async {
     final ar = Localizations.localeOf(context).languageCode == 'ar';
     final device = (e.device ?? '').trim();
@@ -127,18 +128,14 @@ class _LoginPageState extends ConsumerState<LoginPage> {
           [
             if (where.isNotEmpty) where,
             ar
-                ? 'إذا دخلت هنا يُغلق الحساب على الجهاز الآخر.'
-                : 'Signing in here closes it on the other device.',
+                ? 'سجّل الخروج من الجهاز الآخر أولاً. إذا الجهاز ضايع أو عاطل، اطلب من الوكيل أو الإدارة تغيير كلمة السر حتى ينغلق.'
+                : 'Sign out on the other device first. If it is lost or broken, ask your agent or HQ to change the password to close it.',
           ].join('\n\n'),
           textAlign: TextAlign.center,
         ),
         actionsAlignment: MainAxisAlignment.center,
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(ar ? 'إلغاء' : 'Cancel')),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: Text(ar ? 'ادخل هنا وأغلقه هناك' : 'Sign in here and close it there'),
-          ),
+          FilledButton(onPressed: () => Navigator.pop(ctx, false), child: Text(ar ? 'تمام' : 'OK')),
         ],
       ),
     );
@@ -245,7 +242,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
       await PasswordVault.forget();
     }
     if (!mounted) return;
-    // PROD-082: open elsewhere → ask; «ادخل هنا وأغلقه هناك» signs in again with takeOver.
+    // PROD-082: open elsewhere → tell the operator; the first sign-in stays (no take-over since 10 Dec).
     if (outcome is LoginElsewhere) {
       setState(() => _loading = false);
       if (await _askTakeOver(outcome) && mounted) {

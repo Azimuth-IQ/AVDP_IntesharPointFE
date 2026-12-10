@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:inteshar/features/pos/presentation/not_printed_action.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:inteshar/core/api/error_mapper.dart';
@@ -1422,7 +1423,12 @@ class _VoucherSheetState extends ConsumerState<_VoucherSheet> {
     try {
       await _printCard(card);
       if (mounted) setState(() => _printError = null);
-      messenger.showSnackBar(SnackBar(content: Text(ar ? 'تمت الطباعة' : 'Printed')));
+      messenger.showSnackBar(printedSnack(
+          ar: ar,
+          message: ar ? 'تمت الطباعة' : 'Printed',
+          repo: ProductRepository(ref.read(apiClientProvider)),
+          operationIds: [?card.operationId],
+          messenger: messenger)); // PROD-094
     } catch (e) {
       // UX-49: the real printer reason, and it stays on screen — these cards are
       // already sold.
@@ -1474,8 +1480,12 @@ class _VoucherSheetState extends ConsumerState<_VoucherSheet> {
   void _closeAfterPrint(String message) {
     if (!mounted) return;
     final messenger = ScaffoldMessenger.maybeOf(context);
+    // PROD-094: captured before the sheet closes — «ما طلع الوصل؟» works after it is gone.
+    final repo = ProductRepository(ref.read(apiClientProvider));
+    final ids = _deliveredIds.toList();
     widget.onPrinted();
-    messenger?.showSnackBar(SnackBar(content: Text(message), duration: const Duration(seconds: 2)));
+    if (messenger == null) return;
+    messenger.showSnackBar(printedSnack(ar: _ar, message: message, repo: repo, operationIds: ids, messenger: messenger));
   }
 
   /// PROD-074: start the sale — «بيع وطباعة» ([copy] false) or «بيع ونسخ» ([copy] true).

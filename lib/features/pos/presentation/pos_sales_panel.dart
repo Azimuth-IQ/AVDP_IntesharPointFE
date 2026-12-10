@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:inteshar/features/pos/presentation/not_printed_action.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -910,8 +911,13 @@ class _ReprintSheetState extends ConsumerState<_ReprintSheet> {
       }
       widget.onPrinted();
       if (mounted) {
-        messenger.showSnackBar(
-            SnackBar(content: Text(ar ? 'تمت الطباعة' : 'Printed')));
+        // PROD-094: «ما طلع الوصل؟» records it as not printed again.
+        messenger.showSnackBar(printedSnack(
+            ar: ar,
+            message: ar ? 'تمت الطباعة' : 'Printed',
+            repo: ProductRepository(ref.read(apiClientProvider)),
+            operationIds: [opId],
+            messenger: messenger));
       }
     } catch (e) {
       // PROD-079: this said «مشكلة في الاتصال — تحقق من الشبكة» for a printer that refused the receipt.

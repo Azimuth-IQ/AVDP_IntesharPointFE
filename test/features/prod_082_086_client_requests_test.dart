@@ -57,8 +57,8 @@ void main() {
     test('the sign-in page asks, and the closed device is told why', () {
       final page = File('lib/features/auth/presentation/login_page.dart').readAsStringSync();
       expect(page, contains('الحساب مفتوح على جهاز آخر'));
-      expect(page, contains('ادخل هنا وأغلقه هناك'));
-      expect(page, contains('takeOver: _takeOver'), reason: 'kept through a 2-step code');
+      expect(page, isNot(contains('ادخل هنا وأغلقه هناك')), reason: 'no take-over — the first sign-in stays (10 Dec)');
+      expect(page, contains('سجّل الخروج من الجهاز الآخر أولاً'));
       final gate = File('lib/core/api/session_expiry_gate.dart').readAsStringSync();
       expect(gate, contains("'SIGNED_IN_ELSEWHERE'"));
       expect(gate, contains('تم تسجيل الدخول من جهاز آخر'));

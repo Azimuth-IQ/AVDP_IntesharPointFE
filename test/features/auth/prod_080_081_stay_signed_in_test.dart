@@ -177,12 +177,12 @@ void main() {
       expect(await PasswordVault.passwordFor('07700000000'), isNull);
     });
 
-    test('never in plain storage; forgotten on sign-out, password change and a refused sign-in', () {
+    test('never in plain storage; kept across sign-out; forgotten on password change and a refused sign-in', () {
       final vault = File('lib/core/storage/password_vault.dart').readAsStringSync();
       expect(vault, contains('encryptedSharedPreferences: true'));
       expect(vault, isNot(contains('SharedPreferences.getInstance')));
       final controller = File('lib/features/auth/application/auth_controller.dart').readAsStringSync();
-      expect(controller, contains('PasswordVault.forget()'), reason: 'sign-out');
+      expect(controller, isNot(contains('PasswordVault.forget()')), reason: 'sign-out keeps it (Ammar, 10 Dec)');
       final repo = File('lib/features/auth/data/auth_repository.dart').readAsStringSync();
       expect(repo, contains('PasswordVault.forget()'), reason: 'password changed');
       final page = File('lib/features/auth/presentation/login_page.dart').readAsStringSync();

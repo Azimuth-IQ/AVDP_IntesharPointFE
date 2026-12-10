@@ -7,7 +7,6 @@ import 'package:inteshar/core/api/api_exception.dart';
 import 'package:inteshar/core/api/session_invalidation.dart';
 import 'package:inteshar/core/auth/capabilities.dart';
 import 'package:inteshar/core/storage/session_storage.dart';
-import 'package:inteshar/core/storage/password_vault.dart';
 import 'package:inteshar/features/auth/data/auth_repository.dart';
 import 'package:inteshar/features/entities/data/entity_repository.dart';
 import 'package:inteshar/features/entities/domain/branding.dart';
@@ -303,8 +302,8 @@ class AuthController extends AsyncNotifier<AuthState> {
     final api = ref.read(apiClientProvider);
     await AuthRepository(api).logout();
     await sessionStorage.clear();
-    // PROD-080: signing out on purpose also forgets a saved password («تذكّر رقم الهاتف وكلمة السر»).
-    await PasswordVault.forget();
+    // PROD-080 (Ammar's UAT check, 10 Dec): a saved password STAYS after «تسجيل الخروج» — the next sign-in is one tap.
+    // It is forgotten only when the tick is cleared, the password changes, or a sign-in with it is refused.
     state = AsyncValue.data(AuthUnauthenticated());
   }
 

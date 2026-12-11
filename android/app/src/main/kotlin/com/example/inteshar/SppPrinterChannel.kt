@@ -122,7 +122,8 @@ class SppPrinterChannel(private val context: Context) : MethodChannel.MethodCall
                 if (address.isNullOrBlank() || bytes == null) {
                     result.error("ARG", "address/bytes missing", null)
                 } else {
-                    offMain(result) {
+                    // PROD-095: answers what the paper sensor said ("ok", "near-end", "no-answer", …) for the print log.
+                    offMainValue(result) {
                         synchronized(lock) {
                             closeSocket()
                             try {
@@ -133,6 +134,38 @@ class SppPrinterChannel(private val context: Context) : MethodChannel.MethodCall
                             } finally {
                                 closeSocket()
                             }
+                        }
+                    }
+                }
+            }
+
+            // PROD-095 («ما طلع الوصل؟» doctor): asks the printer itself — over its current link, or a fresh one
+            // closed afterwards — for its online status (DLE EOT 1) and paper sensor (DLE EOT 4). -1 = no answer.
+            "status" -> {
+                val address = call.argument<String>("address")
+                if (address.isNullOrBlank()) {
+                    result.error("ARG", "address missing", null)
+                } else {
+                    offMainValue(result) {
+                        synchronized(lock) {
+                            val out = HashMap<String, Any?>()
+                            val reuse = socket != null && connectedAddress == address
+                            out["reusedLink"] = reuse
+                            val t0 = System.currentTimeMillis()
+                            try {
+                                if (!reuse) {
+                                    closeSocket()
+                                    openSocket(address)
+                                }
+                                out["linkMs"] = System.currentTimeMillis() - t0
+                                out["printer"] = askStatus(0x01)
+                                out["paper"] = askStatus(0x04)
+                            } catch (e: Exception) {
+                                out["linkError"] = e.message ?: e.toString()
+                            } finally {
+                                if (!reuse) closeSocket()
+                            }
+                            out
                         }
                     }
                 }
@@ -272,26 +305,35 @@ class SppPrinterChannel(private val context: Context) : MethodChannel.MethodCall
      * answers «paper end», so a sale is not recorded as printed with nothing on paper. A printer that does not answer
      * within the wait is taken as fine — nothing changes for it.
      */
-    private fun checkPaper() {
-        val s = socket ?: return
-        try {
-            val input = s.inputStream
-            while (input.available() > 0) input.read() // drop anything already waiting
-            s.outputStream.write(byteArrayOf(0x10, 0x04, 0x04))
-            s.outputStream.flush()
-            var waited = 0L
-            while (input.available() == 0 && waited < PAPER_REPLY_WAIT_MS) {
-                Thread.sleep(50); waited += 50
-            }
-            if (input.available() > 0) {
-                val status = input.read()
-                // Bits 5–6 (0x60) = paper end detected.
-                if (status >= 0 && (status and 0x60) == 0x60) throw IOException("Printer reports no paper")
-            }
+    private fun checkPaper(): String {
+        if (socket == null) return "not-asked"
+        val status = try {
+            askStatus(0x04)
         } catch (e: IOException) {
-            if (e.message == "Printer reports no paper") throw e
-            // Any other trouble asking is not a reason to fail a receipt that was sent.
+            return "ask-failed" // any trouble asking is not a reason to fail a receipt that was sent
         }
+        return when {
+            status < 0 -> "no-answer"
+            // Bits 5–6 (0x60) = paper end detected.
+            (status and 0x60) == 0x60 -> throw IOException("Printer reports no paper")
+            // Bits 2–3 (0x0C) = paper near end.
+            (status and 0x0C) == 0x0C -> "near-end"
+            else -> "ok"
+        }
+    }
+
+    /** One ESC/POS real-time status request (DLE EOT [n]) on the open link; the reply byte, or -1 when none came. */
+    private fun askStatus(n: Int): Int {
+        val s = socket ?: return -2
+        val input = s.inputStream
+        while (input.available() > 0) input.read() // drop anything already waiting
+        s.outputStream.write(byteArrayOf(0x10, 0x04, n.toByte()))
+        s.outputStream.flush()
+        var waited = 0L
+        while (input.available() == 0 && waited < PAPER_REPLY_WAIT_MS) {
+            Thread.sleep(50); waited += 50
+        }
+        return if (input.available() > 0) input.read() else -1
     }
 
     private fun closeSocket() {
@@ -304,6 +346,18 @@ class SppPrinterChannel(private val context: Context) : MethodChannel.MethodCall
     // ---------------------------------------------------------------- threading
 
     /** Runs blocking Bluetooth work off the UI thread and replies exactly once. */
+    /** As [offMain], replying with what [block] returns. */
+    private fun offMainValue(result: MethodChannel.Result, block: () -> Any?) {
+        Thread {
+            try {
+                val v = block()
+                main.post { result.success(v) }
+            } catch (e: Exception) {
+                main.post { result.error("SPP_FAIL", e.message ?: e.toString(), null) }
+            }
+        }.start()
+    }
+
     private fun offMain(result: MethodChannel.Result, block: () -> Unit) {
         Thread {
             try {

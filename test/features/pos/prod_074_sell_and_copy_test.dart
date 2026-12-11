@@ -83,7 +83,7 @@ void main() {
       final all = body('Future<void> _printAll(BulkDrawResult bulk) async {');
       expect(all, contains('if (failed == 0 && bulk.cards.isNotEmpty) {\n      _closeAfterPrint('));
       expect(src, contains('widget.onPrinted();'));
-      expect(src, contains('messenger.showSnackBar(printedSnack('), reason: 'PROD-094: «ما طلع الوصل؟» on the closing note');
+      expect(src, contains('showPrintedSnack('), reason: 'PROD-094: «ما طلع الوصل؟» on the closing note');
     });
 
     test('Copy and Share are on the sold sheet and the batch list', () {

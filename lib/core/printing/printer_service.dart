@@ -522,6 +522,10 @@ class PrinterService extends Notifier<PrinterState> {
     if (t == null) throw Exception('No printer connected');
     // Marks the transport busy so [verifyConnection] stays off it (UX-55).
     _sending = true;
+    _route = t.transport.name;
+    _routeAddress = t.transport == PrinterTransport.spp ? t.id : null;
+    _paper = null;
+    final clock = Stopwatch()..start();
     try {
       switch (t.transport) {
         case PrinterTransport.sunmi:
@@ -530,6 +534,7 @@ class PrinterService extends Notifier<PrinterState> {
           await _sendBuiltIn(job);
         case PrinterTransport.spp:
           await SppPrinter.write(t.id, job.bytes);
+          _route = 'bluetooth';
         case PrinterTransport.usb:
           await UsbPrinter.write(t.id, job.bytes);
         case PrinterTransport.tcp:
@@ -547,6 +552,7 @@ class PrinterService extends Notifier<PrinterState> {
       // A receipt that reached the printer is the strongest possible proof of
       // reachability — stronger than any probe — so a state left amber by an
       // earlier failed probe corrects itself here.
+      _keepTrace(t, job, clock, null);
       if (_target == t && state.status == PrinterStatus.unreachable) {
         state = PrinterState(
           status: PrinterStatus.connected,
@@ -555,6 +561,7 @@ class PrinterService extends Notifier<PrinterState> {
         );
       }
     } catch (e) {
+      _keepTrace(t, job, clock, e);
       // PROD-079: a print failure used to stay on the device, so a shop's "the printer doesn't work" could not be
       // answered from the logs. Every failure now reaches the server log with its transport and exact reason.
       unawaited(ClientLogReporter.report(
@@ -566,6 +573,68 @@ class PrinterService extends Notifier<PrinterState> {
     } finally {
       _sending = false;
     }
+  }
+
+  // PROD-095: what the receipt in flight went through — kept with each print for the «ما طلع الوصل؟» report.
+  String? _route;
+  String? _routeAddress;
+  String? _paper;
+  final List<PrintTrace> _traces = [];
+
+  /// The last few receipts this device sent, newest last (PROD-095).
+  List<PrintTrace> get recentTraces => List.unmodifiable(_traces);
+
+  void _keepTrace(PrinterTarget t, PrintJob job, Stopwatch clock, Object? error) {
+    _traces.add(PrintTrace(
+      at: DateTime.now(),
+      transport: t.transport.name,
+      printer: t.label,
+      route: _route ?? t.transport.name,
+      address: _routeAddress,
+      bytes: job.bytes.length,
+      ms: clock.elapsedMilliseconds,
+      paper: _paper,
+      error: error == null ? null : '$error',
+    ));
+    if (_traces.length > 8) _traces.removeAt(0);
+  }
+
+  /// PROD-095 («ما طلع الوصل؟»): a Printer Doctor check of the printer the receipt went to — Bluetooth on and allowed,
+  /// still paired, and the printer's own answer about being online and having paper; on Sunmi, whether the print
+  /// service is connected and the last state the head announced. Never runs during a print.
+  Future<Map<String, Object?>> diagnose() async {
+    final t = _target;
+    final out = <String, Object?>{
+      'printer': t?.label,
+      'transport': t?.transport.name,
+      'chip': state.status.name,
+      if (t?.isApproximate ?? false) 'approximate': true,
+    };
+    if (_sending || _probing) {
+      out['skipped'] = 'printer busy';
+      return out;
+    }
+    try {
+      out['bluetooth'] = (await SppPrinter.access()).name;
+    } catch (_) {}
+    if (t?.transport == PrinterTransport.sunmi) out['sunmi'] = await SunmiPrinter.status();
+    final address = _traces.isNotEmpty && _traces.last.address != null
+        ? _traces.last.address
+        : (t?.transport == PrinterTransport.spp ? t!.id : _virtualBt);
+    if (address != null) {
+      out['address'] = address;
+      final bonded = await SppPrinter.bondedDevices();
+      out['paired'] = bonded.any((d) => d.address == address);
+      _sending = true; // keeps a probe off the link while the printer is asked
+      try {
+        final ask = await SppPrinter.status(address);
+        out['ask'] = ask;
+        out['answer'] = describeStatusReply(ask['printer'], ask['paper'], ask['linkError']);
+      } finally {
+        _sending = false;
+      }
+    }
+    return out;
   }
 
   /// Routes that printed this session, reported once each (PROD-079).
@@ -584,7 +653,9 @@ class PrinterService extends Notifier<PrinterState> {
     final known = _virtualBt;
     if (known != null) {
       try {
-        await SppPrinter.writeOnce(known, job.bytes); // fresh link per receipt (PROD-079)
+        _paper = await SppPrinter.writeOnce(known, job.bytes); // fresh link per receipt (PROD-079)
+        _route = 'virtual-bt';
+        _routeAddress = known;
         return;
       } catch (_) {
         _virtualBt = null; // try the whole chain again
@@ -592,6 +663,7 @@ class PrinterService extends Notifier<PrinterState> {
     }
     try {
       final route = await CentermPrinter.printRaw(job.bytes);
+      _route = 'built-in:${route ?? 'centerm'}';
       if (route != null && route != 'centerm' && _reportedRoutes.add(route)) {
         unawaited(ClientLogReporter.report(
           level: 'WARN',
@@ -604,8 +676,10 @@ class PrinterService extends Notifier<PrinterState> {
       final vbt = await _findVirtualBt();
       if (vbt != null) {
         try {
-          await SppPrinter.writeOnce(vbt.address, job.bytes); // fresh link per receipt (PROD-079)
+          _paper = await SppPrinter.writeOnce(vbt.address, job.bytes); // fresh link per receipt (PROD-079)
           _virtualBt = vbt.address;
+          _route = 'virtual-bt';
+          _routeAddress = vbt.address;
           if (_reportedRoutes.add('virtual-bt')) {
             unawaited(ClientLogReporter.report(
               level: 'WARN',
@@ -632,6 +706,7 @@ class PrinterService extends Notifier<PrinterState> {
       ));
       HandOff.mark();
       await RovoPrinter.printText(job.text);
+      _route = 'vendor-app';
     }
   }
 
@@ -640,10 +715,13 @@ class PrinterService extends Notifier<PrinterState> {
   Future<void> _sendSunmi(PrintJob job) async {
     try {
       await SunmiPrinter.printRaw(job.bytes);
+      _route = 'sunmi';
     } catch (e) {
       final vbt = await _findVirtualBt();
       if (vbt == null) rethrow;
-      await SppPrinter.writeOnce(vbt.address, job.bytes);
+      _paper = await SppPrinter.writeOnce(vbt.address, job.bytes);
+      _route = 'sunmi-virtual-bt';
+      _routeAddress = vbt.address;
       if (_reportedRoutes.add('sunmi-virtual-bt')) {
         unawaited(ClientLogReporter.report(
           level: 'WARN',
@@ -826,6 +904,63 @@ enum PrinterStatus {
   /// deliberately not [idle]: the choice of printer stands and printing is still
   /// allowed to be attempted, we simply stop promising it will work.
   unreachable,
+}
+
+/// PROD-095: one receipt this device sent — how, how long, and what the paper sensor said.
+class PrintTrace {
+  final DateTime at;
+  final String transport;
+  final String? printer;
+  final String route;
+  final String? address;
+  final int bytes;
+  final int ms;
+  final String? paper;
+  final String? error;
+
+  const PrintTrace({
+    required this.at,
+    required this.transport,
+    required this.printer,
+    required this.route,
+    required this.address,
+    required this.bytes,
+    required this.ms,
+    required this.paper,
+    required this.error,
+  });
+
+  Map<String, Object?> toJson() => {
+        'at': at.toIso8601String(),
+        'route': route,
+        'printer': printer,
+        if (address != null) 'address': address,
+        'bytes': bytes,
+        'ms': ms,
+        if (paper != null) 'paper': paper,
+        if (error != null) 'error': error,
+      };
+}
+
+/// PROD-095: the printer's replies to DLE EOT 1 (online) and DLE EOT 4 (paper), in words. -1 = no answer.
+String describeStatusReply(Object? printer, Object? paper, Object? linkError) {
+  if (linkError != null) return 'could not reach the printer: $linkError';
+  final parts = <String>[];
+  if (printer is int && printer >= 0) {
+    parts.add((printer & 0x08) != 0 ? 'printer OFFLINE' : 'printer online');
+  } else {
+    parts.add('printer did not answer the status ask');
+  }
+  if (paper is int && paper >= 0) {
+    parts.add((paper & 0x60) == 0x60
+        ? 'NO PAPER'
+        : (paper & 0x0C) == 0x0C
+            ? 'paper near the end'
+            : 'paper OK');
+  } else {
+    parts.add('no paper reading');
+  }
+  return parts.join(', ');
 }
 
 class PrinterState {

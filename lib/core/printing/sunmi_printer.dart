@@ -18,6 +18,17 @@ class SunmiPrinter {
     }
   }
 
+  /// PROD-095: is the print service connected, and the last state the head announced (OUT_OF_PAPER_ACTION, …).
+  static Future<Map<String, Object?>> status() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return const {};
+    try {
+      final r = await _channel.invokeMethod<Map<dynamic, dynamic>>('status');
+      return {for (final e in (r ?? const {}).entries) '${e.key}': e.value};
+    } catch (e) {
+      return {'error': '$e'};
+    }
+  }
+
   /// Sends raw ESC/POS bytes to the embedded printer (init → data → 3-line feed).
   static Future<void> printRaw(List<int> bytes) async {
     await _channel.invokeMethod('printRaw', {'bytes': Uint8List.fromList(bytes)});

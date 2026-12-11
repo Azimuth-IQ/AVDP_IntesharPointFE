@@ -1,8 +1,10 @@
 package com.example.inteshar
 
+import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.ServiceConnection
 import android.os.Build
 import android.os.IBinder
@@ -20,6 +22,41 @@ class MainActivity : FlutterActivity() {
     private val rovoPackage = "com.bld.settings.print"
     private var woyouService: IWoyouService? = null
     private var bindRequested = false
+
+    // PROD-095: the Sunmi head announces its state by broadcast (paper out, cover open, overheating…). The last one
+    // heard goes into the «ما طلع الوصل؟» doctor report.
+    @Volatile private var sunmiState: String? = null
+    @Volatile private var sunmiStateAt: Long = 0L
+    private var sunmiReceiver: BroadcastReceiver? = null
+
+    private fun listenSunmiState() {
+        if (!isSunmi() || sunmiReceiver != null) return
+        val names = listOf(
+            "INIT_ACTION", "FIRMWARE_UPDATING_ACITON", "NORMAL_ACTION", "ERROR_ACTION", "OUT_OF_PAPER_ACTION",
+            "OVER_HEATING_ACITON", "NORMAL_HEATING_ACITON", "COVER_OPEN_ACTION", "COVER_ERROR_ACTION",
+            "KNIFE_ERROR_1_ACTION", "KNIFE_ERROR_2_ACTION", "PRINTER_NON_EXISTENT_ACITON", "BLACKLABEL_NON_EXISTENT_ACITON"
+        )
+        val filter = IntentFilter()
+        for (prefix in listOf("woyou.aidlservice.jiuv5.", "woyou.aidlservice.jiuiv5.")) {
+            for (n in names) filter.addAction(prefix + n)
+        }
+        val r = object : BroadcastReceiver() {
+            override fun onReceive(context: Context?, intent: Intent?) {
+                sunmiState = intent?.action?.substringAfterLast('.')
+                sunmiStateAt = System.currentTimeMillis()
+            }
+        }
+        try {
+            if (Build.VERSION.SDK_INT >= 33) {
+                registerReceiver(r, filter, Context.RECEIVER_EXPORTED)
+            } else {
+                @Suppress("UnspecifiedRegisterReceiverFlag")
+                registerReceiver(r, filter)
+            }
+            sunmiReceiver = r
+        } catch (e: Exception) {
+        }
+    }
 
     // CR-06 transports. Both send the SAME ESC/POS bytes the Sunmi AIDL path
     // sends — unlike the Rovo intent below, which hands the content to another
@@ -69,10 +106,19 @@ class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         bindPrinter()
+        listenSunmiState()
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName)
             .setMethodCallHandler { call, result ->
                 when (call.method) {
                     "isAvailable" -> result.success(isSunmi())
+                    // PROD-095: for the «ما طلع الوصل؟» doctor report.
+                    "status" -> result.success(
+                        hashMapOf(
+                            "bound" to (woyouService != null),
+                            "state" to sunmiState,
+                            "stateAgoS" to (if (sunmiStateAt == 0L) null else (System.currentTimeMillis() - sunmiStateAt) / 1000)
+                        )
+                    )
                     "printRaw" -> {
                         val data = call.argument<ByteArray>("bytes")
                         if (data == null) {
@@ -189,6 +235,8 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onDestroy() {
+        sunmiReceiver?.let { try { unregisterReceiver(it) } catch (e: Exception) { } }
+        sunmiReceiver = null
         sppPrinter?.dispose()
         sppPrinter = null
         centermPrinter?.dispose()

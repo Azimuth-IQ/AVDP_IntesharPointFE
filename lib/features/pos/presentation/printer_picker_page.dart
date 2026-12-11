@@ -3,6 +3,8 @@ import 'package:flutter_blue_plus/flutter_blue_plus.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:inteshar/core/utils/hand_off.dart';
+import 'package:inteshar/features/pos/application/print_check.dart';
+import 'package:inteshar/features/pos/presentation/print_check_page.dart';
 import 'package:inteshar/app/theme.dart';
 import 'package:inteshar/core/printing/escpos_builder.dart';
 import 'package:inteshar/core/printing/printer_service.dart';
@@ -729,6 +731,14 @@ class _PrinterPickerPageState extends ConsumerState<PrinterPickerPage>
                 child: Text(l.printerPickerDisconnect),
               ),
             ],
+          ),
+          // PROD-101: the full print check — test slips, «what came out?», and a switch to the way that works.
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(44)),
+            onPressed: () => openPrintCheck(context, reason: PrintCheckReason.manual, canSnooze: false),
+            icon: const Icon(Icons.fact_check_outlined),
+            label: Text(ar ? 'فحص الطابعة الكامل' : 'Full printer check'),
           ),
           if (unreachable) ...[
             const SizedBox(height: 10),

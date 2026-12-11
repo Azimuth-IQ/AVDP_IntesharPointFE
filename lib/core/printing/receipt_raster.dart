@@ -2,7 +2,7 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:esc_pos_utils_plus/esc_pos_utils_plus.dart' show Generator;
-import 'package:flutter/foundation.dart' show compute;
+import 'package:flutter/foundation.dart' show compute, visibleForTesting;
 import 'package:flutter/painting.dart';
 import 'package:image/image.dart' as img;
 import 'package:inteshar/app/theme.dart' show kMonoFamily, kMonoFallback;
@@ -95,8 +95,26 @@ img.Image _grayscaleRaster((Uint8List, int, int) job) {
 Future<List<int>> escPosRaster(Generator g, img.Image raster) =>
     compute(_escPosRasterJob, (g, raster));
 
-List<int> _escPosRasterJob((Generator, img.Image) job) =>
-    job.$1.imageRaster(job.$2);
+/// PROD-100 (11 Dec, a shop's printer fed metres of random characters): the receipt used to go out as ONE picture
+/// command (`GS v 0`) of 20–47 KB. A printer that loses a few of those bytes — a dropped Bluetooth link, a full buffer —
+/// stays inside the picture, swallows what follows as picture data and then prints the rest as text. Sent as strips of
+/// [rasterStripRows] rows, a loss spoils one strip and the next strip's command puts the printer back in step. The
+/// native Bluetooth resync (`SppPrinterChannel.RESYNC`, 6400 blank bytes) is sized to finish one strip.
+const rasterStripRows = 128;
+
+List<int> _escPosRasterJob((Generator, img.Image) job) => escPosRasterStrips(job.$1, job.$2);
+
+/// [image] as consecutive `GS v 0` strips of at most [rasterStripRows] rows (see [rasterStripRows]).
+@visibleForTesting
+List<int> escPosRasterStrips(Generator g, img.Image image, {int rows = rasterStripRows}) {
+  if (image.height <= rows) return g.imageRaster(image);
+  final out = <int>[];
+  for (var y = 0; y < image.height; y += rows) {
+    final h = y + rows > image.height ? image.height - y : rows;
+    out.addAll(g.imageRaster(img.copyCrop(image, x: 0, y: y, width: image.width, height: h)));
+  }
+  return out;
+}
 
 /// One vertical element of the receipt.
 abstract class ReceiptBlock {

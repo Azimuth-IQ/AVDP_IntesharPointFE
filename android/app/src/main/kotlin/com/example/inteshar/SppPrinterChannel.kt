@@ -50,7 +50,25 @@ class SppPrinterChannel(private val context: Context) : MethodChannel.MethodCall
         private const val ONCE_SETTLE_MS = 1500L
         // PROD-079: how long to wait for the printer's paper-sensor answer.
         private const val PAPER_REPLY_WAIT_MS = 600L
+        // PROD-101: the daily print check's «slow» way — smaller pieces, longer pauses, for printers that drop bytes.
+        private const val SLOW_CHUNK = 128
+        private const val SLOW_PAUSE_MS = 25L
+
+        /**
+         * PROD-100: a receipt is a picture sent as strips (GS v 0, at most 128 rows × 48 bytes each — see
+         * receipt_raster.dart). If a link breaks after part of a strip went out, the printer is still inside that
+         * picture and would read the next receipt's first bytes as picture data, then print the rest as metres of
+         * random characters. Blank bytes finish the unfinished strip (a short blank feed at worst; NUL is ignored
+         * outside a picture), and ESC @ resets the printer before the receipt goes out again.
+         */
+        private val RESYNC: ByteArray = ByteArray(6400) + byteArrayOf(0x1B, 0x40)
     }
+
+    /** PROD-100: a write that broke after [sent] bytes had already gone out. */
+    private class PartialWrite(val sent: Int, cause: IOException) : IOException(cause.message, cause)
+
+    /** PROD-100: the last link broke mid-receipt — the next receipt starts with [RESYNC]. */
+    @Volatile private var needsResync = false
 
     private val main = Handler(Looper.getMainLooper())
     private val lock = Any()
@@ -91,6 +109,7 @@ class SppPrinterChannel(private val context: Context) : MethodChannel.MethodCall
             "write" -> {
                 val address = call.argument<String>("address")
                 val bytes = call.argument<ByteArray>("bytes")
+                val slow = call.argument<Boolean>("slow") == true
                 if (address.isNullOrBlank() || bytes == null) {
                     result.error("ARG", "address/bytes missing", null)
                 } else {
@@ -98,14 +117,15 @@ class SppPrinterChannel(private val context: Context) : MethodChannel.MethodCall
                         synchronized(lock) {
                             try {
                                 openSocket(address)
-                                writeBytes(bytes)
+                                writeReceipt(bytes, slow)
                             } catch (e: IOException) {
                                 // PROD-094 (10 Dec): «Broken pipe» — the printer dropped the link (off, asleep, out of
                                 // range) while the app kept the dead socket and failed the same way on every reprint.
-                                // Close it, open a fresh link, and send once more.
+                                // Close it, open a fresh link, and send once more — PROD-100: after finishing any
+                                // picture the broken link left half-sent (writeReceipt adds RESYNC).
                                 closeSocket()
                                 openSocket(address)
-                                writeBytes(bytes)
+                                writeReceipt(bytes, slow)
                             }
                         }
                     }
@@ -119,6 +139,7 @@ class SppPrinterChannel(private val context: Context) : MethodChannel.MethodCall
             "writeOnce" -> {
                 val address = call.argument<String>("address")
                 val bytes = call.argument<ByteArray>("bytes")
+                val slow = call.argument<Boolean>("slow") == true
                 if (address.isNullOrBlank() || bytes == null) {
                     result.error("ARG", "address/bytes missing", null)
                 } else {
@@ -128,8 +149,8 @@ class SppPrinterChannel(private val context: Context) : MethodChannel.MethodCall
                             closeSocket()
                             try {
                                 openSocket(address)
-                                writeBytes(bytes)
-                                Thread.sleep(maxOf(ONCE_SETTLE_MS, bytes.size / 20L))
+                                writeReceipt(bytes, slow)
+                                Thread.sleep(maxOf(ONCE_SETTLE_MS, bytes.size / (if (slow) 10L else 20L)))
                                 checkPaper()
                             } finally {
                                 closeSocket()
@@ -284,16 +305,40 @@ class SppPrinterChannel(private val context: Context) : MethodChannel.MethodCall
         },
     )
 
-    private fun writeBytes(bytes: ByteArray) {
+    /**
+     * One receipt: [RESYNC] first when the previous link broke mid-receipt (PROD-100), then [bytes]. Any break marks the
+     * next receipt for a resync — even at byte 0 a socket may have taken part of a piece before failing, and an
+     * unneeded resync costs only ~0.4 s and no paper.
+     */
+    private fun writeReceipt(bytes: ByteArray, slow: Boolean) {
+        if (needsResync) {
+            writeBytes(RESYNC, slow)
+            needsResync = false
+        }
+        try {
+            writeBytes(bytes, slow)
+        } catch (e: PartialWrite) {
+            needsResync = true
+            throw e
+        }
+    }
+
+    private fun writeBytes(bytes: ByteArray, slow: Boolean = false) {
         val s = socket ?: throw IOException("Printer not connected")
         val out = s.outputStream
+        val chunk = if (slow) SLOW_CHUNK else CHUNK
+        val pause = if (slow) SLOW_PAUSE_MS else CHUNK_PAUSE_MS
         var offset = 0
         while (offset < bytes.size) {
-            val len = minOf(CHUNK, bytes.size - offset)
-            out.write(bytes, offset, len)
-            out.flush()
+            val len = minOf(chunk, bytes.size - offset)
+            try {
+                out.write(bytes, offset, len)
+                out.flush()
+            } catch (e: IOException) {
+                throw PartialWrite(offset, e)
+            }
             offset += len
-            if (offset < bytes.size) Thread.sleep(CHUNK_PAUSE_MS)
+            if (offset < bytes.size) Thread.sleep(pause)
         }
         // Let the head finish before anything else touches the socket; cutting a
         // receipt short is worse than a 120 ms wait per sale.

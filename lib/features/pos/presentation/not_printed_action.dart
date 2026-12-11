@@ -6,6 +6,7 @@ import 'package:inteshar/app/router.dart' show rootNavigatorKey;
 import 'package:inteshar/core/logging/client_log_reporter.dart';
 import 'package:inteshar/core/printing/printer_service.dart';
 import 'package:inteshar/features/inventory/data/product_repository.dart';
+import 'package:inteshar/features/pos/application/print_check.dart';
 
 /// PROD-094 (owner, 10 Dec): «the ability to correctly identify non-printed vouchers». On a Bluetooth route the app
 /// only knows the printer TOOK the receipt, not that paper came out (a ROVOO showed «تمت الطباعة» with nothing on
@@ -67,6 +68,8 @@ Future<void> _receiptNotOut({
     if (sure != true) return;
   }
   final ok = await markNotPrinted(repo, ids);
+  // PROD-101: a receipt that did not come out makes the print check due now (it runs on the sale screen).
+  unawaited(PrintCheckStore.markNotOut());
   if (messenger.mounted) {
     messenger.showSnackBar(SnackBar(
       content: Text(ok

@@ -6,6 +6,8 @@ import 'package:inteshar/core/utils/hand_off.dart';
 import 'package:inteshar/core/printing/auto_connect.dart';
 import 'package:inteshar/core/printing/centerm_printer.dart';
 import 'package:inteshar/core/printing/print_job.dart';
+import 'package:inteshar/core/printing/print_variant.dart';
+import 'package:inteshar/core/printing/printer_errors.dart';
 import 'package:inteshar/core/printing/printer_target.dart';
 import 'package:inteshar/core/logging/client_log_reporter.dart';
 import 'package:inteshar/core/printing/rovo_printer.dart';
@@ -517,7 +519,28 @@ class PrinterService extends Notifier<PrinterState> {
 
   /// Send one receipt. The transport decides HOW; [PrintJob.bytes] decides WHAT,
   /// identically everywhere except the vendor-intent path (see [isApproximate]).
-  Future<void> send(PrintJob job) async {
+  ///
+  /// PROD-101: a printer a print check switched to another way of printing ([PrintVariantStore]) prints that way.
+  Future<void> send(PrintJob job) => _send(job, null);
+
+  /// PROD-101: one receipt through [variant] — the daily print check's attempts. Saves nothing.
+  Future<void> sendVia(PrintJob job, PrintVariant variant) => _send(job, variant);
+
+  /// PROD-101: the way [target] prints now ([PrintVariant.normal] unless a print check switched it).
+  Future<PrintVariant> variantFor(PrinterTarget target) => PrintVariantStore.read(target);
+
+  /// PROD-101: make [target] print the [variant] way from now on (a print check found it works).
+  Future<void> keepVariant(PrinterTarget target, PrintVariant variant) =>
+      PrintVariantStore.write(target, variant);
+
+  /// PROD-101: what the print check can try on this device — whether a maker's virtual Bluetooth printer is reachable
+  /// and whether the maker's print app is installed.
+  Future<({bool virtualBt, bool vendorApp})> alternativesAvailable() async => (
+        virtualBt: await _findVirtualBt() != null,
+        vendorApp: await _safeBool(RovoPrinter.isAvailable),
+      );
+
+  Future<void> _send(PrintJob job, PrintVariant? forced) async {
     final t = _target;
     if (t == null) throw Exception('No printer connected');
     // Marks the transport busy so [verifyConnection] stays off it (UX-55).
@@ -527,28 +550,13 @@ class PrinterService extends Notifier<PrinterState> {
     _paper = null;
     final clock = Stopwatch()..start();
     try {
-      switch (t.transport) {
-        case PrinterTransport.sunmi:
-          await _sendSunmi(job);
-        case PrinterTransport.centerm:
-          await _sendBuiltIn(job);
-        case PrinterTransport.spp:
-          await SppPrinter.write(t.id, job.bytes);
-          _route = 'bluetooth';
-        case PrinterTransport.usb:
-          await UsbPrinter.write(t.id, job.bytes);
-        case PrinterTransport.tcp:
-          await NetworkPrinter.send(t.host, t.port, job.bytes);
-        case PrinterTransport.ble:
-          await _bleWrite(job.bytes);
-        case PrinterTransport.intent:
-          if (!job.hasText) {
-            throw Exception('This printer cannot print a graphical receipt');
-          }
-          // PROD-033: the vendor app takes the screen; coming back must not ask for the PIN.
-          HandOff.mark();
-          await RovoPrinter.printText(job.text);
+      final variant = forced ?? await PrintVariantStore.read(t);
+      if (variant != PrintVariant.normal) {
+        await _sendVariant(t, job, variant);
+      } else {
+        await _sendOwnRoute(t, job);
       }
+      _reportRouteOnce(t);
       // A receipt that reached the printer is the strongest possible proof of
       // reachability — stronger than any probe — so a state left amber by an
       // earlier failed probe corrects itself here.
@@ -573,6 +581,83 @@ class PrinterService extends Notifier<PrinterState> {
     } finally {
       _sending = false;
     }
+  }
+
+  /// The transport's own route — what every printer did before PROD-101's variants.
+  Future<void> _sendOwnRoute(PrinterTarget t, PrintJob job) async {
+    switch (t.transport) {
+      case PrinterTransport.sunmi:
+        await _sendSunmi(job);
+      case PrinterTransport.centerm:
+        await _sendBuiltIn(job);
+      case PrinterTransport.spp:
+        await SppPrinter.write(t.id, job.bytes);
+        _route = 'bluetooth';
+      case PrinterTransport.usb:
+        await UsbPrinter.write(t.id, job.bytes);
+      case PrinterTransport.tcp:
+        await NetworkPrinter.send(t.host, t.port, job.bytes);
+      case PrinterTransport.ble:
+        await _bleWrite(job.bytes);
+      case PrinterTransport.intent:
+        if (!job.hasText) {
+          throw Exception('This printer cannot print a graphical receipt');
+        }
+        // PROD-033: the vendor app takes the screen; coming back must not ask for the PIN.
+        HandOff.mark();
+        await RovoPrinter.printText(job.text);
+    }
+  }
+
+  /// PROD-101: one receipt the [variant] way (see [PrintVariant]). The link variants go to the printer itself for a
+  /// Bluetooth printer, or to the maker's virtual Bluetooth printer for a built-in head.
+  Future<void> _sendVariant(PrinterTarget t, PrintJob job, PrintVariant variant) async {
+    _route = variant.wire;
+    if (variant == PrintVariant.vendorApp) {
+      if (!job.hasText) throw Exception('This printer cannot print a graphical receipt');
+      HandOff.mark();
+      await RovoPrinter.printText(job.text);
+      return;
+    }
+    final address = t.transport == PrinterTransport.spp ? t.id : (await _findVirtualBt())?.address;
+    if (address == null) throw await _virtualBtMissing(Exception('No virtual Bluetooth printer on this terminal'));
+    _routeAddress = address;
+    switch (variant) {
+      case PrintVariant.freshLink:
+        _paper = await SppPrinter.writeOnce(address, job.bytes);
+      case PrintVariant.slowLink:
+        _paper = await SppPrinter.writeOnce(address, job.bytes, slow: true);
+      case PrintVariant.steadyLink:
+        await SppPrinter.write(address, job.bytes);
+      case PrintVariant.normal:
+      case PrintVariant.vendorApp:
+        break; // handled above / by the caller
+    }
+  }
+
+  /// PROD-100 («اسواق قتيبة», 11 Dec): a built-in head that prints through the maker's virtual Bluetooth printer
+  /// cannot be reached with Bluetooth off or «Nearby devices» refused — the cashier got a general failure. Say which.
+  Future<Object> _virtualBtMissing(Object otherwise) async {
+    final access = await SppPrinter.access();
+    if (access == BluetoothAccess.off) return const PrinterBluetoothOff(off: true);
+    if (access == BluetoothAccess.askable || access == BluetoothAccess.blocked) {
+      return const PrinterBluetoothOff(off: false);
+    }
+    return otherwise;
+  }
+
+  /// PROD-100: every way of printing is reported once per session with its printer — before, only the built-in
+  /// fallbacks were, so a phone's Bluetooth printer or a Z91 left no trace of how it printed.
+  void _reportRouteOnce(PrinterTarget t) {
+    final route = _route ?? t.transport.name;
+    if (_reportedRoutes.contains(route) || !_reportedRoutes.add('ok:$route')) return;
+    unawaited(ClientLogReporter.report(
+      level: 'INFO',
+      message: 'Prints through $route — printer "${t.label}" (${t.transport.name}'
+          '${_routeAddress != null ? ' $_routeAddress' : ''})',
+      errorType: 'PrintRoute',
+      action: 'print:${t.transport.name}',
+    ));
   }
 
   // PROD-095: what the receipt in flight went through — kept with each print for the «ما طلع الوصل؟» report.
@@ -698,7 +783,10 @@ class PrinterService extends Notifier<PrinterState> {
           ));
         }
       }
-      if (!job.hasText || !await _safeBool(RovoPrinter.isAvailable)) rethrow;
+      if (!job.hasText || !await _safeBool(RovoPrinter.isAvailable)) {
+        if (vbt == null) throw await _virtualBtMissing(e);
+        rethrow;
+      }
       unawaited(ClientLogReporter.report(
         message: 'Built-in routes failed, printing through the vendor print app: $e',
         errorType: 'PrintFallback',

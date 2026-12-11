@@ -148,13 +148,15 @@ class SppPrinter {
   /// PROD-079: one receipt over a FRESH link that is closed afterwards — for the built-in head's virtual Bluetooth
   /// printer, which can drop a long-open link while Android still reports it connected (writes then vanish).
   /// PROD-095: answers what the paper sensor said after the receipt — "ok", "near-end", "no-answer", "ask-failed".
-  static Future<String?> writeOnce(String address, List<int> bytes) async {
+  static Future<String?> writeOnce(String address, List<int> bytes, {bool slow = false}) async {
     if (!_supportedPlatform) {
       throw UnsupportedError('Bluetooth Classic printing is Android-only');
     }
     final r = await _channel.invokeMethod<Object?>('writeOnce', {
       'address': address,
       'bytes': Uint8List.fromList(bytes),
+      // PROD-101: smaller pieces and longer pauses, for a printer that drops bytes.
+      if (slow) 'slow': true,
     });
     return r is String ? r : null;
   }
@@ -173,13 +175,14 @@ class SppPrinter {
     }
   }
 
-  static Future<void> write(String address, List<int> bytes) async {
+  static Future<void> write(String address, List<int> bytes, {bool slow = false}) async {
     if (!_supportedPlatform) {
       throw UnsupportedError('Bluetooth Classic printing is Android-only');
     }
     await _channel.invokeMethod('write', {
       'address': address,
       'bytes': Uint8List.fromList(bytes),
+      if (slow) 'slow': true,
     });
   }
 

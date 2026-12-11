@@ -1,6 +1,9 @@
 import 'dart:async';
 
 import 'package:inteshar/features/pos/presentation/not_printed_action.dart';
+import 'package:inteshar/features/pos/application/print_check.dart';
+import 'package:inteshar/features/pos/presentation/print_check_page.dart';
+import 'package:inteshar/core/printing/print_variant.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:inteshar/core/api/error_mapper.dart';
@@ -110,6 +113,9 @@ class _PosHomePageState extends ConsumerState<PosHomePage> with WidgetsBindingOb
   // [HandOff]), goes straight back to the sale screen. Was PROD-033: the PIN on every return.
   DateTime? _backgroundedAt;
 
+  /// PROD-101: the print check is on screen.
+  bool _printCheckOpen = false;
+
   @override
   void initState() {
     super.initState();
@@ -118,6 +124,34 @@ class _PosHomePageState extends ConsumerState<PosHomePage> with WidgetsBindingOb
     // The lock page (or setup page, if no PIN is configured) handles
     // authentication; once the session is unlocked we load the inventory.
     WidgetsBinding.instance.addPostFrameCallback((_) => _checkPinGate());
+    // PROD-101: the printer is found a moment after the POS opens — that is when a due print check can run.
+    ref.listenManual(printerServiceProvider, (prev, next) {
+      if (prev?.hasPrinter != true && next.hasPrinter) unawaited(_maybePrintCheck());
+    });
+  }
+
+  /// PROD-101: runs the print check when it is due ([printCheckDue]) — only on the sale screen with nothing open over
+  /// it (never under a sale in progress), with a printer selected, on Android.
+  Future<void> _maybePrintCheck() async {
+    if (_printCheckOpen || !mounted || !PrinterService.printingSupported) return;
+    if (_backgroundedAt != null || !ref.read(posUnlockedProvider)) return;
+    if (ModalRoute.of(context)?.isCurrent != true) return;
+    final printer = ref.read(printerServiceProvider.notifier);
+    final target = printer.target;
+    if (target == null || !ref.read(printerServiceProvider).hasPrinter) return;
+    _printCheckOpen = true;
+    try {
+      final due = printCheckDue(
+        await PrintCheckStore.load(),
+        now: DateTime.now(),
+        build: await PrintCheckStore.build(),
+        printerKey: PrintVariantStore.keyFor(target),
+      );
+      if (!due.due || !mounted || ModalRoute.of(context)?.isCurrent != true) return;
+      await openPrintCheck(context, reason: due.reason!, canSnooze: due.canSnooze);
+    } finally {
+      _printCheckOpen = false;
+    }
   }
 
   @override
@@ -159,6 +193,7 @@ class _PosHomePageState extends ConsumerState<PosHomePage> with WidgetsBindingOb
       if (!fresh && ref.read(posUnlockedProvider) && _sellable != null) {
         unawaited(_load());
       }
+      unawaited(_maybePrintCheck()); // PROD-101
     }
   }
 
@@ -173,6 +208,7 @@ class _PosHomePageState extends ConsumerState<PosHomePage> with WidgetsBindingOb
     }
     _load();
     _startPolling();
+    unawaited(_maybePrintCheck()); // PROD-101
   }
 
   /// UX-89: keep the counter honest between manual refreshes. Cheap guards, all
@@ -187,6 +223,8 @@ class _PosHomePageState extends ConsumerState<PosHomePage> with WidgetsBindingOb
   void _startPolling() {
     _poll?.cancel();
     _poll = Timer.periodic(_pollEvery, (_) {
+      // PROD-101: a check put off with «لاحقاً», or due after «ما طلع الوصل؟», comes back here.
+      unawaited(_maybePrintCheck());
       if (!mounted || _tab != 0 || _loading || _refreshing) return;
       if (_backgroundedAt != null) return;
       if (ModalRoute.of(context)?.isCurrent != true) return;

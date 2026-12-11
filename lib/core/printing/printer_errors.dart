@@ -17,7 +17,28 @@ import 'package:flutter/services.dart';
 /// Matching is on the native error CODE first (`PlatformException.code`, set by
 /// our own Kotlin channels) and only then on message keywords, because vendor
 /// SDK messages are free-form English coming off the device.
+/// PROD-100 (11 Dec, «اسواق قتيبة»): the built-in head is reached over the maker's virtual Bluetooth printer, and
+/// Bluetooth is off ([off]) or «Nearby devices» is not allowed — the one cause the cashier can fix in a second.
+class PrinterBluetoothOff implements Exception {
+  final bool off;
+  const PrinterBluetoothOff({required this.off});
+
+  @override
+  String toString() => off
+      ? 'Bluetooth is off — the built-in printer is reached over Bluetooth'
+      : 'Bluetooth (Nearby devices) is not allowed — the built-in printer is reached over Bluetooth';
+}
+
 String printerErrorMessage(Object? e, {required bool ar}) {
+  if (e is PrinterBluetoothOff) {
+    return e.off
+        ? (ar
+            ? 'البلوتوث مطفي — شغّله من إعدادات الجهاز، الطابعة الداخلية تشتغل عن طريقه. بعدين أعد الطباعة.'
+            : 'Bluetooth is off — switch it on in the device settings (the built-in printer works through it), then reprint.')
+        : (ar
+            ? 'اسمح للتطبيق بـ«الأجهزة القريبة» من إعدادات الطابعة — الطابعة الداخلية تشتغل عن طريقها. بعدين أعد الطباعة.'
+            : 'Allow «Nearby devices» for the app in printer setup (the built-in printer works through it), then reprint.');
+  }
   final code = e is PlatformException ? e.code.toUpperCase() : '';
   final raw = _text(e).toLowerCase();
 

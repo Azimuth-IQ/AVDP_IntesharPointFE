@@ -1,4 +1,6 @@
 import 'package:inteshar/features/inventory/domain/sku_summary.dart';
+import 'package:inteshar/features/pricing/domain/pricing_models.dart';
+import 'package:inteshar/features/reports/domain/catalog_order.dart';
 import 'package:inteshar/features/reports/domain/report_rows.dart';
 
 /// Pure filter/rollup logic for the Reports screen.
@@ -24,18 +26,18 @@ int govCount(
 }
 
 /// The SKUs the stock report actually SHOWS for [gov] ('' = every governorate):
-/// the ones holding sellable stock in that region, in the grid's own order.
+/// the ones holding sellable stock in that region, in the grid's own order —
+/// HQ's company and category «الترتيب» ([order], PROD-103), A→Z when none is known.
 ///
 /// UX-43: the grid filtered by governorate while the export read the whole
 /// summary, so a sheet taken under a Baghdad filter silently carried all
 /// eighteen. One projection, asked by both.
-List<SkuSummary> visibleStock(List<SkuSummary> summary, String gov) {
-  final shown = summary
-      .where((k) => govCount(k, gov, (g) => g.available, k.available) > 0)
-      .toList()
-    ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
-  return shown;
-}
+List<SkuSummary> visibleStock(List<SkuSummary> summary, String gov, {CatalogOrder order = CatalogOrder.byName}) =>
+    order.sort(
+      summary.where((k) => govCount(k, gov, (g) => g.available, k.available) > 0),
+      sku: (k) => k.sku,
+      name: (k) => k.name,
+    );
 
 /// One exported stock line — a (SKU, governorate) bucket.
 class StockLine {
@@ -63,9 +65,9 @@ class StockLine {
 /// number the card shows. Unfiltered, a SKU is broken into its regional buckets
 /// (plus a region-free remainder when the buckets don't account for all of it),
 /// so the sheet still sums back to the card on screen.
-List<StockLine> stockExportLines(List<SkuSummary> summary, String gov) {
+List<StockLine> stockExportLines(List<SkuSummary> summary, String gov, {CatalogOrder order = CatalogOrder.byName}) {
   final out = <StockLine>[];
-  for (final k in visibleStock(summary, gov)) {
+  for (final k in visibleStock(summary, gov, order: order)) {
     if (gov.isNotEmpty) {
       out.add(StockLine(
         sku: k.sku,
@@ -139,3 +141,7 @@ bool rosterMatches(
   ];
   return fields.any((f) => f.toLowerCase().contains(q));
 }
+
+/// PROD-103: the prices / detailed catalogue rows in HQ's order (company, then the category's «الترتيب», then name).
+List<CategoryPriceRow> orderPriceRows(List<CategoryPriceRow> rows, CatalogOrder order) =>
+    order.sort(rows, sku: (r) => r.sku, name: (r) => r.name, companyId: (r) => r.companyId);

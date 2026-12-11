@@ -9,6 +9,7 @@ import 'package:inteshar/core/files/report_export.dart';
 import 'package:inteshar/core/geo/governorates.dart';
 import 'package:inteshar/core/utils/formatters.dart';
 import 'package:inteshar/features/agents/data/agent_repository.dart';
+import 'package:inteshar/features/companies/data/company_repository.dart';
 import 'package:inteshar/features/auth/application/auth_controller.dart';
 import 'package:inteshar/features/entities/domain/entity.dart';
 import 'package:inteshar/features/entities/data/entity_repository.dart';
@@ -17,6 +18,7 @@ import 'package:inteshar/features/entities/domain/entity_type.dart';
 import 'package:inteshar/features/inventory/domain/sku_summary.dart';
 import 'package:inteshar/features/pricing/domain/pricing_models.dart';
 import 'package:inteshar/features/reports/data/reports_repository.dart';
+import 'package:inteshar/features/reports/domain/catalog_order.dart';
 import 'package:inteshar/features/reports/domain/report_filters.dart';
 import 'package:inteshar/features/reports/domain/report_rows.dart';
 import 'package:inteshar/shared/widgets/design_system.dart';
@@ -299,6 +301,9 @@ class _ReportsPageState extends ConsumerState<ReportsPage> {
   /// B-091: sku -> card artwork, for the stock report's image grid. SkuSummary
   /// carries no image, so the catalog is joined client-side (one read at boot).
   Map<String, String> _artBySku = const {};
+  /// PROD-103: HQ's company + category «الترتيب», so the stock, prices and detailed reports (and their sheets) list
+  /// the cards in the POS's order. A→Z until — or if never — the two lists load.
+  CatalogOrder _order = CatalogOrder.byName;
   final Map<String, Future<dynamic>> _cache = {}; // per-tab futures, cleared on scope/date change
   bool _booting = true;
 
@@ -410,8 +415,14 @@ class _ReportsPageState extends ConsumerState<ReportsPage> {
         for (final d in defs)
           if (d.sku.isNotEmpty && d.imageUrl.isNotEmpty) d.sku: d.imageUrl,
       };
+      // PROD-103: the categories' order alone still applies when the company list cannot be read.
+      _order = CatalogOrder.from(definitions: defs);
+      try {
+        final companies = await CompanyRepository(ref.read(apiClientProvider)).readAll();
+        _order = CatalogOrder.from(companies: companies, definitions: defs);
+      } catch (_) {}
     } catch (_) {
-      // Non-fatal — the grid falls back to a neutral placeholder tile.
+      // Non-fatal — the grid falls back to a neutral placeholder tile, A→Z.
     }
     if (mounted) setState(() => _booting = false);
   }
@@ -814,6 +825,9 @@ class _ReportsPageState extends ConsumerState<ReportsPage> {
     }
   }
 
+  /// PROD-103: the catalogue rows in HQ's order — the same order the screen shows.
+  List<CategoryPriceRow> _ordered(PricingCatalog c) => orderPriceRows(c.rows, _order);
+
   /// Flattens the active tab's loaded data into (headers, rows, filename) for XLSX.
   ///
   /// UX-42: money and counts go in as `num`, never as pre-grouped text — a text
@@ -846,7 +860,7 @@ class _ReportsPageState extends ConsumerState<ReportsPage> {
         if (c == null) return null;
         final agent = _currentAgentLabel;
         final rows = <List<XlsxCell>>[
-          for (final r in c.rows)
+          for (final r in _ordered(c))
             for (final g in priceGovs(r))
               // An unset agent price stays BLANK rather than 0 — a zero would
               // both look like a real price and drag any average down.
@@ -857,7 +871,7 @@ class _ReportsPageState extends ConsumerState<ReportsPage> {
         final list = rowsOf<SkuSummary>(data);
         // UX-43: the SAME projection the grid renders, governorate filter included.
         final rows = <List<XlsxCell>>[
-          for (final l in stockExportLines(list, _stockGov))
+          for (final l in stockExportLines(list, _stockGov, order: _order))
             [l.name, gov(l.governorate), l.available, l.total, l.used],
         ];
         return _Export([s.category, s.governorate, s.available, s.total, s.used], rows, 'stock');
@@ -865,7 +879,7 @@ class _ReportsPageState extends ConsumerState<ReportsPage> {
         final c = data as PricingCatalog?;
         if (c == null) return null;
         final rows = <List<XlsxCell>>[
-          for (final r in c.rows)
+          for (final r in _ordered(c))
             for (final g in detailGovs(r)) [r.name, gov(g.$1), g.$2, g.$3, g.$4],
         ];
         rows.add([s.grandTotal, '', '', '', c.inventoryWorth]);
@@ -1387,13 +1401,15 @@ class _ReportsPageState extends ConsumerState<ReportsPage> {
         final body = RefreshIndicator(
           onRefresh: () async => setState(() => _cache.remove(_sourceKey(key))),
           child: switch (key) {
-            'prices' => _PricesReport(catalog: data as PricingCatalog, s: s, agentLabel: _currentAgentLabel),
+            'prices' => _PricesReport(
+                catalog: data as PricingCatalog, order: _order, s: s, agentLabel: _currentAgentLabel),
             'stock' => _StockReport(
                 summary: rowsOf<SkuSummary>(data),
                 artBySku: _artBySku,
                 gov: _stockGov,
+                order: _order,
                 s: s),
-            'detailed' => _DetailedReport(catalog: data as PricingCatalog, s: s),
+            'detailed' => _DetailedReport(catalog: data as PricingCatalog, order: _order, s: s),
             'transfers' => _TransfersReport(
                 rows: rowsOf<TransferRow>(data),
                 s: s,
@@ -2267,16 +2283,18 @@ class _UploadsReport extends StatelessWidget {
 /// header. One table per company instead — the header is stated once.
 class _PricesReport extends StatelessWidget {
   final PricingCatalog catalog;
+  final CatalogOrder order;
   final _RS s;
   final String agentLabel;
-  const _PricesReport({required this.catalog, required this.s, this.agentLabel = ''});
+  const _PricesReport({required this.catalog, required this.order, required this.s, this.agentLabel = ''});
 
   @override
   Widget build(BuildContext context) {
     if (catalog.rows.isEmpty) return _empty(context, s);
     final loc = Localizations.localeOf(context).languageCode;
+    // PROD-103: companies, and the cards inside each, in HQ's order — the groups keep the rows' order.
     final groups = <String, List<CategoryPriceRow>>{};
-    for (final r in catalog.rows) {
+    for (final r in orderPriceRows(catalog.rows, order)) {
       groups.putIfAbsent(r.companyName.isNotEmpty ? r.companyName : s.uncategorized, () => []).add(r);
     }
 
@@ -2332,11 +2350,13 @@ class _StockReport extends StatelessWidget {
   /// B-103: the governorate filter now lives in the page's filter row with the
   /// date range, instead of inside this body — two filters, one place.
   final String gov;
+  final CatalogOrder order; // PROD-103
   final _RS s;
   const _StockReport({
     required this.summary,
     required this.artBySku,
     required this.gov,
+    required this.order,
     required this.s,
   });
 
@@ -2351,7 +2371,7 @@ class _StockReport extends StatelessWidget {
 
     // UX-43: shared with the export, so the sheet can never hold stock the
     // filtered grid excluded (or miss stock the grid shows).
-    final shown = visibleStock(summary, gov);
+    final shown = visibleStock(summary, gov, order: order);
     if (shown.isEmpty) return _empty(context, s);
 
     return GridView.builder(
@@ -2427,8 +2447,9 @@ class _StockReport extends StatelessWidget {
 // ── #9 Detailed ──────────────────────────────────────────────────────────────
 class _DetailedReport extends StatelessWidget {
   final PricingCatalog catalog;
+  final CatalogOrder order; // PROD-103
   final _RS s;
-  const _DetailedReport({required this.catalog, required this.s});
+  const _DetailedReport({required this.catalog, required this.order, required this.s});
 
   @override
   Widget build(BuildContext context) {
@@ -2470,7 +2491,7 @@ class _DetailedReport extends StatelessWidget {
         _RCol(s.value, flex: 3, numeric: true, trailing: true),
       ],
       rows: [
-        for (final row in catalog.rows)
+        for (final row in orderPriceRows(catalog.rows, order))
           for (final g in detailRows(row))
             [
               _RCell(row.name),
@@ -2818,8 +2839,8 @@ class ReportsPreviewPage extends StatelessWidget {
       ('Sold cards', _SalesReport(rows: _sales, s: s, delta: _delta(s, partial: false))),
       ('Total sold', _TotalSoldReport(rows: _sales, s: s)),
       ('Uploaded', _UploadsReport(rows: _uploads, s: s)),
-      ('Prices', _PricesReport(catalog: _catalog, s: s, agentLabel: 'وكيل بغداد')),
-      ('Detailed', _DetailedReport(catalog: _catalog, s: s)),
+      ('Prices', _PricesReport(catalog: _catalog, order: CatalogOrder.byName, s: s, agentLabel: 'وكيل بغداد')),
+      ('Detailed', _DetailedReport(catalog: _catalog, order: CatalogOrder.byName, s: s)),
     ];
     return DefaultTabController(
       length: sections.length,

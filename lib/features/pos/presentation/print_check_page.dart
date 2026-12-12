@@ -249,6 +249,8 @@ class _PrintCheckPageState extends ConsumerState<PrintCheckPage> {
 
   /// From the fix screen: the roll was turned or the device charged — the same way again; or skip to the next steps.
   Future<void> _afterFix({required bool printAgain}) async {
+    if (_phase != _Phase.fixing) return; // one tap
+    setState(() => _phase = _Phase.printing);
     final t = _printer.target;
     if (t == null) return _finish();
     final first = _attempts.last;
@@ -511,7 +513,7 @@ class _PrintCheckPageState extends ConsumerState<PrintCheckPage> {
     if (last.step == _Step.first) {
       return ar ? 'نطبع مرة ثانية… راقب الطابعة' : 'Printing again… watch the printer';
     }
-    if (textNext && _textSlip == null) {
+    if (textNext && _textSlip == null && last.sendError == null) {
       return ar ? 'نطبع سطور قصيرة بدون صور… راقب الطابعة' : 'Printing a few lines of plain text… watch the printer';
     }
     return ar ? 'نجرب طريقة طباعة ثانية… راقب الطابعة' : 'Trying another way to print… watch the printer';

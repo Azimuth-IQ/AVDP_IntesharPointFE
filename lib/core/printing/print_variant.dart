@@ -15,6 +15,7 @@ enum PrintVariant {
   freshLink('fresh-link'),
 
   /// As [freshLink], sent in smaller pieces with longer pauses — for a printer that drops bytes (garbled receipts).
+  /// On a Bluetooth LE printer (PROD-104): every piece waits for the printer's receipt, or a longer pause.
   slowLink('slow-link'),
 
   /// The built-in head's virtual Bluetooth printer over one link kept open between receipts.
@@ -37,22 +38,49 @@ enum PrintVariant {
 }
 
 /// What the cashier saw come out of the test slip.
+///
+/// PROD-104 (13 Dec): the first version had three answers — clear, «nothing», «random characters or cut short». The
+/// failures of 12 Dec could not be told apart with them: «nothing» mixed a printer that got nothing with a roll put in
+/// upside down (blank paper comes out), and «random characters» mixed lost bytes, an overflowing printer and a weak
+/// battery. Each of these has its own cause and its own fix, so each is its own answer now.
 enum PrintCheckAnswer {
   ok('ok'),
-  nothing('nothing'),
-  garbled('garbled');
+
+  /// «ما طلعت ورقة» — the paper did not move: nothing reached the printer, or it did not act on it.
+  noFeed('no-feed'),
+
+  /// «طلعت ورقة بيضاء» — the paper moved but nothing is on it: the roll is upside down (the thermal side away from the
+  /// head), or the head does not take the picture.
+  blank('blank'),
+
+  /// «رموز وحروف غريبة» — bytes lost or misread on the way.
+  symbols('symbols'),
+
+  /// «انقطع بالنص» — it started right and stopped: the printer's memory overflowed or the link dropped.
+  cutShort('cut-short'),
+
+  /// «باهت أو خفيف» — a weak battery, a hot head, or paper that is not thermal.
+  faint('faint');
 
   const PrintCheckAnswer(this.wire);
   final String wire;
+
+  /// The bytes arrived wrong — a slower or different link may help.
+  bool get isGarbled => this == symbols || this == cutShort;
+
+  /// A fault at the paper end (roll, battery, heat), not in how the bytes travel: fixed at the printer, then printed
+  /// the same way again.
+  bool get isPaperSide => this == blank || this == faint;
 }
 
 /// The ways to try after [current] did not print, best first, at most [max].
 ///
-/// * Nothing came out → a different link first (fresh / kept open), then slow.
-/// * Random characters → slow first (the printer is losing bytes), then a different link.
+/// * No paper, blank paper or faint → a different link first (fresh / kept open), then slow.
+/// * Random symbols or cut short → slow first (the printer is losing bytes), then a different link.
 /// * The built-in heads reach their printer over the maker's virtual Bluetooth printer, so their link variants need
 ///   [hasVirtualBt]; the maker's print app needs [vendorApp].
-/// * USB, network, BLE and the vendor-intent target have only their own route.
+/// * A Bluetooth LE printer gets the slow way (PROD-104: each piece waits for the printer's receipt).
+/// * USB, network and the vendor-intent target have only their own route.
 /// * A device already switched to a variant gets [PrintVariant.normal] back as its last option.
 List<PrintVariant> alternativeVariants({
   required PrinterTransport transport,
@@ -62,7 +90,7 @@ List<PrintVariant> alternativeVariants({
   required bool vendorApp,
   int max = 2,
 }) {
-  final garbled = answer == PrintCheckAnswer.garbled;
+  final garbled = answer.isGarbled;
   final List<PrintVariant> order;
   switch (transport) {
     case PrinterTransport.centerm:
@@ -82,9 +110,10 @@ List<PrintVariant> alternativeVariants({
       order = garbled
           ? [PrintVariant.slowLink, PrintVariant.freshLink]
           : [PrintVariant.freshLink, PrintVariant.slowLink];
+    case PrinterTransport.ble:
+      order = const [PrintVariant.slowLink];
     case PrinterTransport.usb:
     case PrinterTransport.tcp:
-    case PrinterTransport.ble:
     case PrinterTransport.intent:
       order = const [];
   }

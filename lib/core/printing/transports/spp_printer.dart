@@ -36,16 +36,21 @@ class SppDevice {
   /// name heuristic covers the rest.
   final bool isPrinterClass;
 
+  /// PROD-104: "classic", "le", "dual" or "unknown" — what the Bluetooth stack knows the device speaks.
+  final String type;
+
   const SppDevice({
     required this.address,
     required this.name,
     this.isPrinterClass = false,
+    this.type = 'unknown',
   });
 
   factory SppDevice.fromMap(Map<dynamic, dynamic> m) => SppDevice(
     address: (m['address'] as String?) ?? '',
     name: ((m['name'] as String?) ?? '').trim(),
     isPrinterClass: (m['isPrinterClass'] as bool?) ?? false,
+    type: (m['type'] as String?) ?? 'unknown',
   );
 
   /// Bonded devices carry a real name from `BluetoothDevice.getName()`; when the

@@ -109,14 +109,18 @@ void main() {
     const centerm = MethodChannel('inteshar/centerm_printer');
     const rovo = MethodChannel('inteshar/rovo_printer');
     const perms = MethodChannel('flutter.baseflow.com/permissions/methods');
+    const device = MethodChannel('inteshar/device_info');
     const others = [MethodChannel('inteshar/sunmi_printer'), MethodChannel('inteshar/usb_printer')];
     late List<String> sent;
+    late int textSlips;
 
     setUp(() {
       debugDefaultTargetPlatformOverride = TargetPlatform.android;
       SharedPreferences.setMockInitialValues({});
       sent = [];
+      textSlips = 0;
       final m = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      m.setMockMethodCallHandler(device, (c) async => {'battery': 14, 'charging': false, 'build': 'TEST'});
       m.setMockMethodCallHandler(spp, (c) async {
         switch (c.method) {
           case 'adapterState':
@@ -128,6 +132,8 @@ void main() {
           case 'write':
           case 'writeOnce':
             sent.add(c.method);
+            final bytes = (c.arguments as Map)['bytes'] as List<int>;
+            if (String.fromCharCodes(bytes).contains('INTESHAR TEXT TEST')) textSlips++;
             return c.method == 'writeOnce' ? 'no-answer' : true;
           case 'status':
             return {'printer': -1, 'paper': -1, 'linkMs': 10, 'reusedLink': false};
@@ -149,12 +155,24 @@ void main() {
     tearDown(() {
       debugDefaultTargetPlatformOverride = null;
       final m = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-      for (final c in [spp, centerm, rovo, perms, ...others]) {
+      for (final c in [spp, centerm, rovo, perms, device, ...others]) {
         m.setMockMethodCallHandler(c, null);
       }
     });
 
-    testWidgets('«nothing came out» → printer checked → the kept link prints → this device switches to it', (tester) async {
+    /// Pumps until [f] shows — the check waits 2 s for the paper and talks to (mocked) native code in between.
+    Future<void> waitFor(WidgetTester tester, Finder f) async {
+      await tester.pump(); // the tap's own frame first — the old screen must not count
+      for (var i = 0; i < 40 && f.evaluate().isEmpty; i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+        await tester.pump(const Duration(milliseconds: 500));
+      }
+      expect(f, findsOneWidget);
+    }
+
+    Future<ProviderContainer> open(WidgetTester tester) async {
+      await tester.binding.setSurfaceSize(const Size(600, 1400)); // six answer buttons
+      addTearDown(() => tester.binding.setSurfaceSize(null));
       final container = ProviderContainer();
       addTearDown(container.dispose);
       await tester.runAsync(() => container.read(printerServiceProvider.notifier).use(PrinterTarget.centermInner));
@@ -169,29 +187,75 @@ void main() {
         ),
       ));
       await tester.tap(find.textContaining('Print now ('));
-      await tester.pump();
-      await tester.pump(const Duration(seconds: 3));
-      expect(find.text('What came out of the printer?'), findsOneWidget);
+      await waitFor(tester, find.text('What came out of the printer?'));
       expect(sent, ['writeOnce']); // the way it prints today: the virtual printer, fresh link
+      return container;
+    }
 
-      await tester.tap(find.text('Nothing came out'));
-      await tester.pump();
-      await tester.pump(const Duration(seconds: 1));
-      await tester.pump(const Duration(seconds: 3));
-      expect(find.text('What came out of the printer?'), findsOneWidget);
-      expect(sent, ['writeOnce', 'write']); // second try: the virtual printer over a kept link
+    testWidgets('PROD-104: no paper twice the same way → printer checked → plain-text slip → the kept link prints → '
+        'this device switches to it', (tester) async {
+      await open(tester);
+
+      await tester.tap(find.text('No paper came out'));
+      await waitFor(tester, find.text('What came out of the printer?'));
+      expect(sent, ['writeOnce', 'writeOnce']); // the same way once more, before anything changes
+
+      await tester.tap(find.text('No paper came out'));
+      await waitFor(tester, find.text('What came out on this short slip?'));
+      expect(sent, ['writeOnce', 'writeOnce', 'writeOnce']); // the text slip, the same way
+      expect(textSlips, 1);
 
       await tester.tap(find.text('It came out clear'));
-      for (var i = 0; i < 10 && find.text('The printer works').evaluate().isEmpty; i++) {
-        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
-        await tester.pump(const Duration(milliseconds: 200));
-      }
-      expect(find.text('The printer works'), findsOneWidget);
+      await waitFor(tester, find.text('What came out of the printer?'));
+      expect(sent.last, 'write'); // another way: the virtual printer over a kept link
+
+      await tester.tap(find.text('It came out clear'));
+      await waitFor(tester, find.text('The printer works'));
       expect(await tester.runAsync(() => PrintVariantStore.read(PrinterTarget.centermInner)), PrintVariant.steadyLink);
       final r = await tester.runAsync(PrintCheckStore.load);
       expect(r!.doneDay, isNotNull);
       expect(r.donePrinter, PrintVariantStore.keyFor(PrinterTarget.centermInner));
       debugDefaultTargetPlatformOverride = null; // testWidgets checks this before tearDown runs
+    });
+
+    testWidgets('PROD-104: bad, then clear the same way → no switch; the cashier is told it was the first slip',
+        (tester) async {
+      await open(tester);
+      await tester.tap(find.text('Random symbols'));
+      await waitFor(tester, find.text('What came out of the printer?'));
+      await tester.tap(find.text('It came out clear'));
+      await waitFor(tester, find.text('The printer works'));
+      expect(find.textContaining('The first slip came out wrong'), findsOneWidget);
+      expect(sent, ['writeOnce', 'writeOnce']);
+      expect(await tester.runAsync(() => PrintVariantStore.read(PrinterTarget.centermInner)), PrintVariant.normal);
+      await tester.pump(const Duration(seconds: 20)); // the report's timers run out
+      debugDefaultTargetPlatformOverride = null;
+    });
+
+    testWidgets('PROD-104: blank paper → «turn the roll» → print again the same way → clear', (tester) async {
+      await open(tester);
+      await tester.tap(find.text('Blank paper came out'));
+      await waitFor(tester, find.text('Blank paper'));
+      expect(find.textContaining('The roll is most likely upside down'), findsOneWidget);
+      await tester.tap(find.text('Print again'));
+      await waitFor(tester, find.text('What came out of the printer?'));
+      expect(sent, ['writeOnce', 'writeOnce']);
+      await tester.tap(find.text('It came out clear'));
+      await waitFor(tester, find.text('The printer works'));
+      expect(await tester.runAsync(() => PrintVariantStore.read(PrinterTarget.centermInner)), PrintVariant.normal);
+      await tester.pump(const Duration(seconds: 20)); // the report's timers run out
+      debugDefaultTargetPlatformOverride = null;
+    });
+
+    testWidgets('PROD-104: faint → the battery level is shown with «charge the device»', (tester) async {
+      await open(tester);
+      await tester.tap(find.text('Faint or pale'));
+      await waitFor(tester, find.text('Faint print'));
+      expect(find.textContaining('Battery 14%.'), findsOneWidget);
+      await tester.tap(find.text('Skip'));
+      await waitFor(tester, find.text('What came out on this short slip?')); // skip → the next steps
+      await tester.pump(const Duration(seconds: 20)); // the report's timers run out
+      debugDefaultTargetPlatformOverride = null;
     });
   });
 }

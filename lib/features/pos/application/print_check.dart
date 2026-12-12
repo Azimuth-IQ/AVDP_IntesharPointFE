@@ -190,3 +190,33 @@ class PrintCheckStore {
     }
   }
 }
+
+/// The server keeps the first 4,000 characters of a client log's details (`OperationLogHelper`); a longer report would
+/// arrive as broken JSON. Room is kept for that limit.
+const printCheckReportLimit = 3900;
+
+/// PROD-104: the `PrintCheck` details as JSON within [limit]. A failing check now carries up to five slips, the printer
+/// check and the device's state, so when it does not fit, the least useful parts go first: the last receipts sent, the
+/// printer's raw status reply, the paired printers, then the whole printer check.
+String fitPrintCheckReport(Map<String, Object?> report, {int limit = printCheckReportLimit}) {
+  final r = Map<String, Object?>.of(report);
+  var json = jsonEncode(r);
+  final steps = <void Function()>[
+    () => r.remove('recentPrints'),
+    () {
+      final d = r['doctor'];
+      if (d is Map) r['doctor'] = Map<String, Object?>.of(d.cast<String, Object?>())..remove('ask');
+    },
+    () {
+      final d = r['device'];
+      if (d is Map) r['device'] = Map<String, Object?>.of(d.cast<String, Object?>())..remove('paired');
+    },
+    () => r.remove('doctor'),
+  ];
+  for (final step in steps) {
+    if (json.length <= limit) break;
+    step();
+    json = jsonEncode(r);
+  }
+  return json;
+}

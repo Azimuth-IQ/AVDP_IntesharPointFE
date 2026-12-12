@@ -87,7 +87,7 @@ void main() {
           alternativeVariants(
               transport: PrinterTransport.centerm,
               current: PrintVariant.normal,
-              answer: PrintCheckAnswer.nothing,
+              answer: PrintCheckAnswer.noFeed,
               hasVirtualBt: true,
               vendorApp: true),
           [PrintVariant.steadyLink, PrintVariant.slowLink]);
@@ -95,7 +95,7 @@ void main() {
           alternativeVariants(
               transport: PrinterTransport.centerm,
               current: PrintVariant.normal,
-              answer: PrintCheckAnswer.garbled,
+              answer: PrintCheckAnswer.symbols,
               hasVirtualBt: true,
               vendorApp: true),
           [PrintVariant.slowLink, PrintVariant.steadyLink]);
@@ -106,27 +106,52 @@ void main() {
           alternativeVariants(
               transport: PrinterTransport.centerm,
               current: PrintVariant.normal,
-              answer: PrintCheckAnswer.nothing,
+              answer: PrintCheckAnswer.noFeed,
               hasVirtualBt: false,
               vendorApp: true),
           [PrintVariant.vendorApp]);
     });
 
-    test('Bluetooth printer → fresh link / slow; USB, network, BLE → nothing else to try', () {
+    test('PROD-104: cut short counts as lost bytes (slow first); blank and faint as nothing out', () {
+      List<PrintVariant> ways(PrintCheckAnswer a) => alternativeVariants(
+          transport: PrinterTransport.centerm,
+          current: PrintVariant.normal,
+          answer: a,
+          hasVirtualBt: true,
+          vendorApp: true);
+      expect(ways(PrintCheckAnswer.cutShort), [PrintVariant.slowLink, PrintVariant.steadyLink]);
+      expect(ways(PrintCheckAnswer.blank), [PrintVariant.steadyLink, PrintVariant.slowLink]);
+      expect(ways(PrintCheckAnswer.faint), [PrintVariant.steadyLink, PrintVariant.slowLink]);
+      expect(PrintCheckAnswer.values.where((a) => a.isPaperSide), [PrintCheckAnswer.blank, PrintCheckAnswer.faint]);
+      expect(PrintCheckAnswer.values.where((a) => a.isGarbled), [PrintCheckAnswer.symbols, PrintCheckAnswer.cutShort]);
+    });
+
+    test('PROD-104: a Bluetooth LE printer gets the slow way', () {
+      expect(
+          alternativeVariants(
+              transport: PrinterTransport.ble,
+              current: PrintVariant.normal,
+              answer: PrintCheckAnswer.symbols,
+              hasVirtualBt: false,
+              vendorApp: false),
+          [PrintVariant.slowLink]);
+    });
+
+    test('Bluetooth printer → fresh link / slow; USB, network → nothing else to try', () {
       expect(
           alternativeVariants(
               transport: PrinterTransport.spp,
               current: PrintVariant.normal,
-              answer: PrintCheckAnswer.nothing,
+              answer: PrintCheckAnswer.noFeed,
               hasVirtualBt: false,
               vendorApp: false),
           [PrintVariant.freshLink, PrintVariant.slowLink]);
-      for (final t in [PrinterTransport.usb, PrinterTransport.tcp, PrinterTransport.ble, PrinterTransport.intent]) {
+      for (final t in [PrinterTransport.usb, PrinterTransport.tcp, PrinterTransport.intent]) {
         expect(
             alternativeVariants(
                 transport: t,
                 current: PrintVariant.normal,
-                answer: PrintCheckAnswer.nothing,
+                answer: PrintCheckAnswer.noFeed,
                 hasVirtualBt: true,
                 vendorApp: true),
             isEmpty);
@@ -138,7 +163,7 @@ void main() {
           alternativeVariants(
               transport: PrinterTransport.spp,
               current: PrintVariant.slowLink,
-              answer: PrintCheckAnswer.nothing,
+              answer: PrintCheckAnswer.noFeed,
               hasVirtualBt: false,
               vendorApp: false),
           [PrintVariant.freshLink, PrintVariant.normal]);

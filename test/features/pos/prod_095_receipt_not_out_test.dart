@@ -22,7 +22,7 @@ class _FakePrinter extends PrinterService {
   int diagnosed = 0;
 
   @override
-  Future<Map<String, Object?>> diagnose() async {
+  Future<Map<String, Object?>> diagnose({bool withDevice = true}) async {
     diagnosed++;
     return {'answer': 'printer online, paper OK'};
   }

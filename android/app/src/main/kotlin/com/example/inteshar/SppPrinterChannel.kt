@@ -247,6 +247,13 @@ class SppPrinterChannel(private val context: Context) : MethodChannel.MethodCall
                 // itself reports. Most cheap ESC/POS units declare nothing
                 // useful, so this is a hint the Dart name heuristic backs up.
                 "isPrinterClass" to (cls?.majorDeviceClass == BluetoothClass.Device.Major.IMAGING),
+                // PROD-104: classic, LE or both — a dual-mode printer joined over LE can be paired as classic instead.
+                "type" to when (try { device.type } catch (e: SecurityException) { -1 }) {
+                    BluetoothDevice.DEVICE_TYPE_CLASSIC -> "classic"
+                    BluetoothDevice.DEVICE_TYPE_LE -> "le"
+                    BluetoothDevice.DEVICE_TYPE_DUAL -> "dual"
+                    else -> "unknown"
+                },
             )
         }
     }

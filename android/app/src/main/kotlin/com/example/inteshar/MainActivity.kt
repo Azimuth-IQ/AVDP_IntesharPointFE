@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.ServiceConnection
+import android.os.BatteryManager
 import android.os.Build
 import android.os.IBinder
 import io.flutter.embedding.android.FlutterActivity
@@ -206,12 +207,64 @@ class MainActivity : FlutterActivity() {
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, UsbPrinterChannel.CHANNEL)
             .setMethodCallHandler(UsbPrinterChannel(applicationContext))
 
+        // PROD-104: the device's state for the print check — a weak battery or a hot unit prints faint or not at all,
+        // and two units of one model can run different system builds and print-service versions.
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "inteshar/device_info")
+            .setMethodCallHandler { call, result ->
+                if (call.method == "printerContext") {
+                    try {
+                        result.success(printerContext())
+                    } catch (e: Exception) {
+                        result.success(hashMapOf("error" to "${e.javaClass.simpleName}: ${e.message}"))
+                    }
+                } else {
+                    result.notImplemented()
+                }
+            }
+
         // Centerm/Rovo built-in head: raw ESC/POS over the vendor AIDL, the
         // direct counterpart of the Sunmi path above.
         val centerm = CentermPrinterChannel(applicationContext)
         centermPrinter = centerm
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CentermPrinterChannel.CHANNEL)
             .setMethodCallHandler(centerm)
+    }
+
+    private val printPackages = listOf(
+        "com.centerm.printerservice",
+        "com.iposprinter.iposprinterservice",
+        "com.bld.settings.print",
+        "woyou.aidlservice.jiuiv5",
+    )
+
+    /** PROD-104: battery, charging, temperature, system build and the print services' versions. */
+    private fun printerContext(): HashMap<String, Any?> {
+        val out = HashMap<String, Any?>()
+        val bm = getSystemService(Context.BATTERY_SERVICE) as? BatteryManager
+        val level = bm?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
+        if (level != null && level in 0..100) out["battery"] = level
+        // The sticky battery broadcast: registering with no receiver only reads its last value.
+        val sticky = try { registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED)) } catch (e: Exception) { null }
+        if (sticky != null) {
+            val status = sticky.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
+            out["charging"] = status == BatteryManager.BATTERY_STATUS_CHARGING || status == BatteryManager.BATTERY_STATUS_FULL
+            out["plugged"] = sticky.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0
+            val tenths = sticky.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, Int.MIN_VALUE)
+            if (tenths != Int.MIN_VALUE) out["batteryTempC"] = tenths / 10.0
+        }
+        out["build"] = Build.DISPLAY
+        out["incremental"] = Build.VERSION.INCREMENTAL
+        val pkgs = HashMap<String, String>()
+        for (p in printPackages) {
+            try {
+                val info = packageManager.getPackageInfo(p, 0)
+                val code = if (Build.VERSION.SDK_INT >= 28) info.longVersionCode else @Suppress("DEPRECATION") info.versionCode.toLong()
+                pkgs[p] = "${info.versionName} ($code)"
+            } catch (e: Exception) {
+            }
+        }
+        out["printServices"] = pkgs
+        return out
     }
 
     // True if the built-in Rovo/BLD print service is installed on this device.

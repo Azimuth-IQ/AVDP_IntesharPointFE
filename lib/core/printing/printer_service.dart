@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:inteshar/core/utils/hand_off.dart';
 import 'package:inteshar/core/printing/auto_connect.dart';
 import 'package:inteshar/core/printing/centerm_printer.dart';
+import 'package:inteshar/core/printing/printer_device_info.dart';
 import 'package:inteshar/core/printing/print_job.dart';
 import 'package:inteshar/core/printing/print_variant.dart';
 import 'package:inteshar/core/printing/printer_errors.dart';
@@ -619,6 +620,11 @@ class PrinterService extends Notifier<PrinterState> {
       await RovoPrinter.printText(job.text);
       return;
     }
+    if (t.transport == PrinterTransport.ble) {
+      // PROD-104: a Bluetooth LE printer has one way of its own besides the normal one — slower.
+      await _bleWrite(job.bytes, slow: variant == PrintVariant.slowLink);
+      return;
+    }
     final address = t.transport == PrinterTransport.spp ? t.id : (await _findVirtualBt())?.address;
     if (address == null) throw await _virtualBtMissing(Exception('No virtual Bluetooth printer on this terminal'));
     _routeAddress = address;
@@ -687,7 +693,10 @@ class PrinterService extends Notifier<PrinterState> {
   /// PROD-095 («ما طلع الوصل؟»): a Printer Doctor check of the printer the receipt went to — Bluetooth on and allowed,
   /// still paired, and the printer's own answer about being online and having paper; on Sunmi, whether the print
   /// service is connected and the last state the head announced. Never runs during a print.
-  Future<Map<String, Object?>> diagnose() async {
+  ///
+  /// PROD-104: also the device's state ([deviceContext]: battery, charging, temperature, system build, print-service
+  /// versions, the paired printers) unless [withDevice] is false, and for a Bluetooth LE printer how the link is doing.
+  Future<Map<String, Object?>> diagnose({bool withDevice = true}) async {
     final t = _target;
     final out = <String, Object?>{
       'printer': t?.label,
@@ -695,6 +704,7 @@ class PrinterService extends Notifier<PrinterState> {
       'chip': state.status.name,
       if (t?.isApproximate ?? false) 'approximate': true,
     };
+    if (withDevice) out['device'] = await deviceContext();
     if (_sending || _probing) {
       out['skipped'] = 'printer busy';
       return out;
@@ -703,6 +713,7 @@ class PrinterService extends Notifier<PrinterState> {
       out['bluetooth'] = (await SppPrinter.access()).name;
     } catch (_) {}
     if (t?.transport == PrinterTransport.sunmi) out['sunmi'] = await SunmiPrinter.status();
+    if (t?.transport == PrinterTransport.ble) out['ble'] = await _bleState();
     final address = _traces.isNotEmpty && _traces.last.address != null
         ? _traces.last.address
         : (t?.transport == PrinterTransport.spp ? t!.id : _virtualBt);
@@ -834,19 +845,72 @@ class PrinterService extends Notifier<PrinterState> {
     }
   }
 
-  Future<void> _bleWrite(List<int> bytes) async {
+  /// PROD-104: the device's state for a print check or a «ما طلع الوصل؟» report — battery level and charging, battery
+  /// temperature, the system build, the print services' versions, and the paired printers (other paired devices are
+  /// only counted). Never throws.
+  Future<Map<String, Object?>> deviceContext() async {
+    final out = <String, Object?>{...await PrinterDeviceInfo.read()};
+    try {
+      if (await SppPrinter.access() == BluetoothAccess.ready) {
+        out['paired'] = pairedSummary(await SppPrinter.bondedDevices());
+      }
+    } catch (_) {}
+    return out;
+  }
+
+  /// Times a Bluetooth LE printer had dropped the link when a receipt was due, this session (PROD-104).
+  int _bleReconnects = 0;
+
+  /// PROD-104: a Bluetooth LE printer's link — connected, packet size, signal, how it is written to, and the drops.
+  Future<Map<String, Object?>> _bleState() async {
+    final d = _bleDevice;
+    final ch = _writeChar;
+    final out = <String, Object?>{
+      'connected': d?.isConnected,
+      'reconnects': _bleReconnects,
+      if (ch != null) 'char': ch.characteristicUuid.str,
+      if (ch != null)
+        'write': [
+          if (ch.properties.write) 'with-response',
+          if (ch.properties.writeWithoutResponse) 'without-response',
+        ].join('+'),
+    };
+    if (d != null && d.isConnected) {
+      try {
+        out['mtu'] = d.mtuNow;
+      } catch (_) {}
+      try {
+        out['rssi'] = await d.readRssi(timeout: 3);
+      } catch (_) {}
+    }
+    return out;
+  }
+
+  /// [slow] (PROD-104, the print check's slow way): each piece waits for the printer's receipt when the printer allows
+  /// it, else a longer pause — for a printer that drops bytes when they come too fast.
+  Future<void> _bleWrite(List<int> bytes, {bool slow = false}) async {
+    final ch0 = _writeChar;
+    final d = _bleDevice;
+    if (ch0 == null || d == null) throw Exception('No printer connected');
+    // PROD-104 («مكتبة ابناء زوبع», 12 Dec): the printer had dropped the link since the last receipt and every write
+    // failed with «device is not connected». Join again first.
+    if (!d.isConnected) {
+      _bleReconnects++;
+      await _connectBle(d);
+    }
     final ch = _writeChar;
     if (ch == null) throw Exception('No printer connected');
     // Without explicit MTU negotiation the BLE ATT default is 23 bytes,
     // leaving exactly 20 bytes of payload per write.  Staying at 20 is safe
     // for all ESC/POS printers regardless of whether they negotiate a larger MTU.
     const chunkSize = 20;
-    final withoutResponse = ch.properties.writeWithoutResponse;
+    final withoutResponse = ch.properties.writeWithoutResponse && !(slow && ch.properties.write);
+    final pause = Duration(milliseconds: slow ? 80 : 30);
     for (var i = 0; i < bytes.length; i += chunkSize) {
       final end = (i + chunkSize < bytes.length) ? i + chunkSize : bytes.length;
       await ch.write(bytes.sublist(i, end), withoutResponse: withoutResponse);
       if (withoutResponse) {
-        await Future.delayed(const Duration(milliseconds: 30));
+        await Future.delayed(pause);
       }
     }
   }

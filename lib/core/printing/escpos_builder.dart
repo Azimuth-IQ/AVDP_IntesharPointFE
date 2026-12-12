@@ -359,6 +359,22 @@ Future<PrintJob> buildTestPrintJob({bool cutAtEnd = false}) async => PrintJob(
       'الطابعة جاهزة · Printer OK\n',
 );
 
+/// PROD-104 (13 Dec): the print check's second slip when the receipt slip came out wrong — three lines of plain
+/// English letters and digits as printer text: no picture, no Arabic, about 70 bytes. If it comes out clear, the
+/// printer and the link work and the receipt picture is what fails (its size, or how fast it goes); if it comes out
+/// wrong too, it is the head, the paper or the link. The text twin is the same, for the maker's print app.
+PrintJob buildTextTestJob() {
+  const lines = ['INTESHAR TEXT TEST', '0123456789', 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'];
+  return PrintJob(
+    bytes: [
+      0x1B, 0x40, // ESC @ — reset
+      for (final l in lines) ...[...l.codeUnits, 0x0A],
+      0x0A, 0x0A, 0x0A, 0x0A, // feed past the tear bar
+    ],
+    text: '${lines.join('\n')}\n',
+  );
+}
+
 /// The "طباعة تجريبية" slip.
 ///
 /// UX-61: this used to be built with `Generator.text()` — a handful of Latin-1

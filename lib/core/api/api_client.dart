@@ -65,13 +65,24 @@ final dioProvider = Provider<Dio>((ref) {
 bool isPublicAuthCall(String path) =>
     path.endsWith(Endpoints.login) || path.endsWith(Endpoints.changePassword) || path.endsWith(Endpoints.authForgotPassword);
 
+/// PROD-105 (13 Dec): only the app's own `/api/` calls carry the session. The update download
+/// (`/media/app-releases/…`, served by Google Cloud Storage on production) carried it too; Cloud Storage answers
+/// any token it does not know with 401, the 401 read as "session over", and every forced update signed every
+/// shop out — the cashier then had to type a password many did not remember, and four wrong tries lock the
+/// account for 30 minutes.
+bool carriesSession(String url) {
+  if (isPublicAuthCall(url)) return false;
+  final path = Uri.tryParse(url)?.path ?? url;
+  return path.startsWith('/api/') || (path.contains('/api/') && !path.startsWith('/media/'));
+}
+
 class _AuthInterceptor extends Interceptor {
   final Ref _ref;
   _AuthInterceptor(this._ref);
 
   @override
   void onRequest(RequestOptions options, RequestInterceptorHandler handler) async {
-    final token = isPublicAuthCall(options.path) ? null : await sessionStorage.getToken();
+    final token = carriesSession(options.path) ? await sessionStorage.getToken() : null;
     if (token != null) {
       // B-151: a token past its 24h life is refused by the server anyway — end the session
       // here, without a network round trip, so the user lands on sign-in at once.
@@ -140,7 +151,8 @@ class _AuthInterceptor extends Interceptor {
     // B-151: the server now answers 401 to ANY call without a valid session. Only a call
     // that carried our token can mean "the session we had is over" — a pre-login call
     // getting 401 must not pop the session-ended dialog over the sign-in screen.
-    final sentToken = err.requestOptions.headers.containsKey('Authorization');
+    // PROD-105: and only one of our own API calls — a file host's 401 says nothing about the session.
+    final sentToken = err.requestOptions.headers.containsKey('Authorization') && carriesSession(err.requestOptions.path);
     final sessionEnded = (code == 401 && sentToken) ||
         (code == 403 && data is Map && data['data'] == 'OUTSIDE_WORKING_HOURS');
     if (sessionEnded) {

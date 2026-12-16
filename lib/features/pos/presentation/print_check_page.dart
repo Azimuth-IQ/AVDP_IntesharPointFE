@@ -315,7 +315,8 @@ class _PrintCheckPageState extends ConsumerState<PrintCheckPage> {
     if (t != null) {
       final now = DateTime.now();
       await PrintCheckStore.save(printCheckDone(await PrintCheckStore.load(),
-          now: now, build: await PrintCheckStore.build(), printerKey: PrintVariantStore.keyFor(t)));
+          now: now, build: await PrintCheckStore.build(), printerKey: PrintVariantStore.keyFor(t),
+          ok: _okAttempt != null)); // PROD-113: a check that found no way that prints comes back the next day
     }
     if (mounted) setState(() => _phase = _Phase.done);
     unawaited(_report());
@@ -481,6 +482,7 @@ class _PrintCheckPageState extends ConsumerState<PrintCheckPage> {
 
   String _reasonText(bool ar) => switch (widget.reason) {
         PrintCheckReason.update => ar ? 'نزل تحديث جديد للتطبيق.' : 'The app was just updated.',
+        PrintCheckReason.retry => ar ? 'الفحص السابق ما طبع — نجرب مرة ثانية.' : 'The last check printed nothing — trying again.',
         PrintCheckReason.daily => ar ? 'فحص اليوم.' : "Today's check.",
         PrintCheckReason.printerChanged => ar ? 'تغيّرت الطابعة.' : 'The printer changed.',
         PrintCheckReason.notOut => ar ? 'وصل ما طلع قبل شوية.' : 'A receipt did not come out.',

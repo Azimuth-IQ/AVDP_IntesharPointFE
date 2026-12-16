@@ -9,19 +9,23 @@ import 'package:shared_preferences/shared_preferences.dart';
 /// tell either from a good print. So every device with a printer runs a print check on the POS — one test slip, and
 /// the cashier says what came out — and the app switches to another way of printing when the answer is bad.
 ///
-/// When it runs (owner: «allow later but I need it once a day at least»):
-/// * the first time the POS opens after an app update,
-/// * the first time it opens each day (Baghdad day),
-/// * after the printer changed,
+/// When it runs — PROD-113 (owner, 16 Dec: «only once the app is updated, no need for more checks, only if it fails
+/// so we keep testing until a fix is in place either by update or by trying other methods»):
+/// * once, the first time the POS opens after an app update;
+/// * when that check found no way that prints: again the first time the POS opens each following day (Baghdad day),
+///   until a check prints — each one tries the other ways again, and the next update brings a new check anyway;
 /// * after a cashier said a receipt did not come out («ما طلع الوصل؟»).
-/// «لاحقاً» puts it off for [printCheckSnooze], at most [printCheckMaxSnoozes] times a day; after that it has no
-/// «later» button, so it runs at least once every day.
+/// No more daily checks on a device that prints, and a new printer is checked only if it fails («ما طلع الوصل؟»).
+/// «لاحقاً» puts it off for [printCheckSnooze], at most [printCheckMaxSnoozes] times a day.
 enum PrintCheckReason {
   update('update'),
-  daily('daily'),
-  printerChanged('printer-changed'),
+  /// PROD-113: the last check found no way that prints.
+  retry('retry'),
   notOut('not-out'),
-  manual('manual');
+  manual('manual'),
+  /// Before PROD-113 (kept so older reports still read): the first open of each day / a new printer.
+  daily('daily'),
+  printerChanged('printer-changed');
 
   const PrintCheckReason(this.wire);
   final String wire;
@@ -44,6 +48,10 @@ class PrintCheckRecord {
   /// A cashier said «ما طلع» since the last check.
   final bool notOut;
 
+  /// PROD-113: whether the last check found a way that prints (null = a check from before this was kept → treated
+  /// as printing, so no device is checked again just for updating).
+  final bool? doneOk;
+
   /// The Baghdad day [snoozes] counts for.
   final String? snoozeDay;
   final int snoozes;
@@ -54,6 +62,7 @@ class PrintCheckRecord {
     this.doneBuild,
     this.donePrinter,
     this.notOut = false,
+    this.doneOk,
     this.snoozeDay,
     this.snoozes = 0,
     this.snoozedUntil,
@@ -64,6 +73,7 @@ class PrintCheckRecord {
         'doneBuild': doneBuild,
         'donePrinter': donePrinter,
         'notOut': notOut,
+        'doneOk': doneOk,
         'snoozeDay': snoozeDay,
         'snoozes': snoozes,
         'snoozedUntil': snoozedUntil?.toUtc().toIso8601String(),
@@ -74,6 +84,7 @@ class PrintCheckRecord {
         doneBuild: (j['doneBuild'] as num?)?.toInt(),
         donePrinter: j['donePrinter'] as String?,
         notOut: j['notOut'] == true,
+        doneOk: j['doneOk'] as bool?,
         snoozeDay: j['snoozeDay'] as String?,
         snoozes: (j['snoozes'] as num?)?.toInt() ?? 0,
         snoozedUntil: DateTime.tryParse('${j['snoozedUntil'] ?? ''}'),
@@ -102,15 +113,14 @@ PrintCheckDue printCheckDue(
   required String printerKey,
 }) {
   final today = baghdadDay(now);
+  // PROD-113: an update → once; a failed check → again each day until one prints; «ما طلع الوصل؟» → now.
   final PrintCheckReason? reason = r.doneBuild != build
       ? PrintCheckReason.update
-      : r.donePrinter != printerKey
-          ? PrintCheckReason.printerChanged
-          : r.notOut
-              ? PrintCheckReason.notOut
-              : r.doneDay != today
-                  ? PrintCheckReason.daily
-                  : null;
+      : r.notOut
+          ? PrintCheckReason.notOut
+          : (r.doneOk == false && r.doneDay != today)
+              ? PrintCheckReason.retry
+              : null;
   if (reason == null) return PrintCheckDue.notNow;
   final until = r.snoozedUntil;
   if (until != null && now.isBefore(until)) return PrintCheckDue.notNow;
@@ -118,14 +128,15 @@ PrintCheckDue printCheckDue(
   return PrintCheckDue(reason, canSnooze: snoozesToday < printCheckMaxSnoozes);
 }
 
-/// The record after a check finished (whatever its result — a failed check is not repeated the same day unless a
-/// cashier says «ما طلع» again or the printer changes).
+/// The record after a check finished. [ok] = a way printed (PROD-113: a failed check comes back the next day; a
+/// passed one does not come back until the next update or «ما طلع الوصل؟»).
 PrintCheckRecord printCheckDone(PrintCheckRecord r,
-        {required DateTime now, required int build, required String printerKey}) =>
+        {required DateTime now, required int build, required String printerKey, bool ok = true}) =>
     PrintCheckRecord(
       doneDay: baghdadDay(now),
       doneBuild: build,
       donePrinter: printerKey,
+      doneOk: ok,
       snoozeDay: r.snoozeDay,
       snoozes: r.snoozes,
     );
@@ -138,6 +149,7 @@ PrintCheckRecord printCheckSnoozed(PrintCheckRecord r, {required DateTime now}) 
     doneBuild: r.doneBuild,
     donePrinter: r.donePrinter,
     notOut: r.notOut,
+    doneOk: r.doneOk,
     snoozeDay: today,
     snoozes: (r.snoozeDay == today ? r.snoozes : 0) + 1,
     snoozedUntil: now.add(printCheckSnooze),
@@ -172,6 +184,7 @@ class PrintCheckStore {
       doneBuild: r.doneBuild,
       donePrinter: r.donePrinter,
       notOut: true,
+      doneOk: r.doneOk,
       snoozeDay: r.snoozeDay,
       snoozes: r.snoozes,
     ));

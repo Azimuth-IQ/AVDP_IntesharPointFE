@@ -11,8 +11,8 @@ import 'package:inteshar/features/pos/application/print_check.dart';
 import 'package:inteshar/features/pos/presentation/print_check_page.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// PROD-101 (owner, 11 Dec): a print check on every device with a printer — after each update, the first open of each
-/// day, after the printer changed, after «ما طلع الوصل؟». «Allow later, but I need it once a day at least.»
+/// PROD-101 (owner, 11 Dec): a print check on every device with a printer. PROD-113 (owner, 16 Dec): once after each
+/// update, then only while it fails (again each day until a way prints), and after «ما طلع الوصل؟».
 void main() {
   const printer = 'centerm:centerm';
   // 11 Dec 2026 10:00 Baghdad = 07:00 UTC.
@@ -28,18 +28,44 @@ void main() {
       expect(d.canSnooze, isTrue);
     });
 
-    test('done today → not again today; the next Baghdad day → daily', () {
+    // PROD-113 (owner, 16 Dec): once after an update; again only while it fails.
+    test('a check that printed → not again, not even on the next days', () {
       final done = printCheckDone(const PrintCheckRecord(), now: morning, build: 220, printerKey: printer);
-      expect(due(done, morning.add(const Duration(hours: 10))).due, isFalse); // 20:00 Baghdad
-      // 20:59 UTC = 23:59 Baghdad, still the same day; 21:00 UTC = 00:00 Baghdad the next day.
-      expect(due(done, DateTime.utc(2026, 12, 11, 20, 59)).due, isFalse);
-      expect(due(done, DateTime.utc(2026, 12, 11, 21)).reason, PrintCheckReason.daily);
+      expect(due(done, morning.add(const Duration(hours: 10))).due, isFalse);
+      expect(due(done, DateTime.utc(2026, 12, 11, 21)).due, isFalse, reason: 'no daily check any more');
+      expect(due(done, morning.add(const Duration(days: 5))).due, isFalse);
     });
 
-    test('a new app build → update; another printer → printer changed', () {
+    test('a check that printed nothing → again the next day, and every day until one prints', () {
+      var r = printCheckDone(const PrintCheckRecord(), now: morning, build: 220, printerKey: printer, ok: false);
+      expect(due(r, morning.add(const Duration(hours: 10))).due, isFalse, reason: 'not twice the same day');
+      // 21:00 UTC = 00:00 Baghdad the next day
+      expect(due(r, DateTime.utc(2026, 12, 11, 21)).reason, PrintCheckReason.retry);
+      r = printCheckDone(r, now: morning.add(const Duration(days: 1)), build: 220, printerKey: printer, ok: false);
+      expect(due(r, morning.add(const Duration(days: 2))).reason, PrintCheckReason.retry, reason: 'still failing');
+      r = printCheckDone(r, now: morning.add(const Duration(days: 2)), build: 220, printerKey: printer, ok: true);
+      expect(due(r, morning.add(const Duration(days: 3))).due, isFalse, reason: 'a way prints now — done');
+    });
+
+    test('a check from before this rule counts as printing (no extra check just for updating the record)', () {
+      final old = PrintCheckRecord.fromJson({'doneDay': '2026-12-10', 'doneBuild': 220, 'donePrinter': printer});
+      expect(old.doneOk, isNull);
+      expect(due(old, morning).due, isFalse);
+    });
+
+    test('a new app build → update; another printer by itself → no check', () {
       final done = printCheckDone(const PrintCheckRecord(), now: morning, build: 220, printerKey: printer);
       expect(due(done, morning, build: 221).reason, PrintCheckReason.update);
-      expect(due(done, morning, key: 'spp:AA:BB').reason, PrintCheckReason.printerChanged);
+      expect(due(done, morning, key: 'spp:AA:BB').due, isFalse, reason: 'only if it fails («ما طلع الوصل؟»)');
+    });
+
+    test('a failed check is remembered through «later» and «ما طلع»', () async {
+      final failed = printCheckDone(const PrintCheckRecord(), now: morning, build: 220, printerKey: printer, ok: false);
+      expect(printCheckSnoozed(failed, now: morning).doneOk, isFalse);
+      SharedPreferences.setMockInitialValues({});
+      await PrintCheckStore.save(failed);
+      await PrintCheckStore.markNotOut();
+      expect((await PrintCheckStore.load()).doneOk, isFalse);
     });
 
     test('«ما طلع الوصل؟» makes it due at once, even right after a check', () async {

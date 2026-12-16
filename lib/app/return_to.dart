@@ -12,6 +12,27 @@ String? _prefixOf(String path) {
   return null;
 }
 
+/// PROD-110 follow-up (owner, 16 Dec: «the new tab still goes home»): the `?from=` on /splash is not enough. The app
+/// builds a new router when the sign-in check finishes, and Flutter web resets its opening address to "/" as soon as
+/// the app first changes the address — so the new router starts on a bare /splash and only knew the home page. The
+/// page asked for is kept here as well, for [rememberFor] — long enough for the sign-in check, or for typing a
+/// password when the session had ended — and a router built in that time starts on it.
+String? _pending;
+DateTime? _pendingAt;
+
+/// How long a page asked for at start-up is remembered.
+const rememberFor = Duration(minutes: 2);
+
+/// The clock (tests replace it).
+DateTime Function() rememberClock = DateTime.now;
+
+/// The page asked for at start-up, while still remembered; null otherwise.
+String? get rememberedPage {
+  final at = _pendingAt;
+  if (_pending == null || at == null || rememberClock().difference(at) >= rememberFor) return null;
+  return _pending;
+}
+
 /// Where to go once signed in: [from] when it is a page of the same account kind as [homeRoute], else [homeRoute].
 String returnTo(String homeRoute, String? from) {
   if (from == null || !from.startsWith('/') || from.startsWith('//')) return homeRoute;
@@ -26,5 +47,18 @@ String returnTo(String homeRoute, String? from) {
 String splashFor(String location) {
   final path = Uri.tryParse(location)?.path ?? '';
   if (_prefixOf(path) == null) return '/splash';
+  _pending = location;
+  _pendingAt = rememberClock();
   return '/splash?from=${Uri.encodeComponent(location)}';
+}
+
+/// [returnTo] with the remembered page as the fallback when [from] is missing (a router built after the sign-in check
+/// starts on a bare /splash). Reads without clearing: the old router, the new one and the splash page may all ask, in
+/// any order.
+String returnToRemembered(String homeRoute, String? from) => returnTo(homeRoute, from ?? rememberedPage);
+
+/// For tests: forget the remembered page.
+void resetRemembered() {
+  _pending = null;
+  _pendingAt = null;
 }

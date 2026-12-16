@@ -48,7 +48,9 @@ final routerProvider = Provider<GoRouter>((ref) {
 
   return GoRouter(
     navigatorKey: rootNavigatorKey,
-    initialLocation: '/splash',
+    // PROD-110: a router built after the sign-in check (auth changed) starts on the page asked for at start-up — Flutter
+    // web no longer reports the opening address by then. Unremembered (the normal case): /splash.
+    initialLocation: rememberedPage ?? '/splash',
     refreshListenable: _AuthStateListenable(ref),
     redirect: (context, state) {
       final loc = state.matchedLocation;
@@ -70,7 +72,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       }
 
       if (authState is AuthAuthenticated) {
-        if (isPublic) return returnTo(authState.homeRoute, state.uri.queryParameters['from']); // PROD-110
+        if (isPublic) return returnToRemembered(authState.homeRoute, state.uri.queryParameters['from']); // PROD-110
 
         // Role guard: confine each session to its own route prefix. If the
         // matched location lives under a different role's prefix than the

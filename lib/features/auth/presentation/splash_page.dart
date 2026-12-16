@@ -17,7 +17,7 @@ class SplashPage extends ConsumerWidget {
         final s = next.value!;
         // PROD-110: back to the page that was open before the refresh, if it belongs to this account.
         if (s is AuthAuthenticated) {
-          context.go(returnTo(s.homeRoute, GoRouterState.of(context).uri.queryParameters['from']));
+          context.go(returnToRemembered(s.homeRoute, GoRouterState.of(context).uri.queryParameters['from']));
         }
         if (s is AuthUnauthenticated) context.go('/login');
       }

@@ -24,4 +24,39 @@ void main() {
     expect(returnTo('/hq/home', 'https://evil.example/hq/x'), '/hq/home');
     expect(returnTo('/hq/home', '//evil.example/hq/x'), '/hq/home');
   });
+
+  // PROD-110 follow-up (16 Dec): the router built after the sign-in check starts on a bare /splash (Flutter web resets
+  // its opening address to "/"), so the page must be remembered without the ?from=.
+  group('the page is remembered even when the new router starts on a bare /splash', () {
+    setUp(resetRemembered);
+    tearDown(resetRemembered);
+
+    test('a new tab on /hq/entities lands there, not home', () {
+      splashFor('/hq/entities'); // the first router, while the sign-in check runs
+      expect(returnToRemembered('/hq/home', null), '/hq/entities');
+    });
+
+    test('the router and the splash page may both ask', () {
+      splashFor('/hq/batch');
+      expect(returnToRemembered('/hq/home', null), '/hq/batch');
+      expect(returnToRemembered('/hq/home', null), '/hq/batch');
+    });
+
+    test('remembered for 2 minutes, then a later sign-in goes home', () {
+      var now = DateTime(2026, 12, 16, 17);
+      rememberClock = () => now;
+      addTearDown(() => rememberClock = DateTime.now);
+      splashFor('/hq/batch');
+      now = now.add(const Duration(seconds: 90));
+      expect(rememberedPage, '/hq/batch');
+      now = now.add(const Duration(seconds: 31));
+      expect(rememberedPage, isNull);
+      expect(returnToRemembered('/hq/home', null), '/hq/home');
+    });
+
+    test('another account kind still goes home', () {
+      splashFor('/hq/batch');
+      expect(returnToRemembered('/agent1/home', null), '/agent1/home');
+    });
+  });
 }

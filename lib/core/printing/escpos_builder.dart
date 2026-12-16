@@ -160,7 +160,7 @@ Future<List<int>> buildVoucherReceipt({
   if (template.qrEnabled) {
     final payload = template.qrPayload(pin: pin, serial: serial);
     blocks.add(GapBlock(8));
-    blocks.add(QrBlock(payload, size: 170));
+    blocks.add(QrBlock(payload, size: 165)); // PROD-063: fitted to whole-pixel squares (a 29-square code is 145 dots)
     final caption = qrCaption(template, pin: pin, serial: serial);
     if (caption != null) blocks.add(TextBlock(caption, fontSize: 24, padBottom: 5));
   } else if (template.redeemInstructions.trim().isNotEmpty) {

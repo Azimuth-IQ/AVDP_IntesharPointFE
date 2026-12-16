@@ -364,50 +364,81 @@ class ImageBlock extends ReceiptBlock {
 
 /// The redeem QR, drawn into the receipt bitmap so its size and placement are
 /// ours rather than the printer's interpretation of `GS ( k`.
+///
+/// PROD-063 (owner, 16 Dec: «the QR only is the broken part — the empty space on the voucher, everything else is
+/// fine»): the QR was the one part of a receipt some printers left blank or cut short. It was painted gapless, so
+/// neighbouring dark squares merged into large solid black blocks — the heaviest load a thermal head gets, row after
+/// row on the same dots; the plain-text test slip printed fine on the same printers (PROD-104 checks: «انقطع بالنص»
+/// with pictures, clear as text). It is now drawn the light way:
+/// - whole-pixel squares (crisp edges, no grey that thresholds unpredictably);
+/// - a 1-pixel white gap around every data square, so no two dark squares touch — about a third fewer dots, and the
+///   head gets a white row and column every few dots;
+/// - the three corner finder squares stay solid (that is what a phone camera looks for first);
+/// - error correction M instead of L, so a few faded dots still scan; same size for a voucher's code.
 class QrBlock extends ReceiptBlock {
   final String data;
+  /// The most room the code may take, in dots (it is fitted to whole-pixel squares at or under this).
   final double size;
   final double padBottom;
-  QrPainter? _painter;
+  QrImage? _image;
+  int _px = 0;
+  int _gap = 0;
 
   QrBlock(this.data, {this.size = 150, this.padBottom = 4});
+
+  /// Squares per side once measured (0 when the data cannot be encoded).
+  @visibleForTesting
+  int get moduleCount => _image?.moduleCount ?? 0;
+
+  /// Dots per square once measured.
+  @visibleForTesting
+  int get modulePx => _px;
 
   @override
   void measure(int width) {
     try {
-      _painter = QrPainter(
-        data: data,
-        version: QrVersions.auto,
-        gapless: true,
-        eyeStyle: const QrEyeStyle(
-          eyeShape: QrEyeShape.square,
-          color: ui.Color(0xFF000000),
-        ),
-        dataModuleStyle: const QrDataModuleStyle(
-          dataModuleShape: QrDataModuleShape.square,
-          color: ui.Color(0xFF000000),
-        ),
-      );
-      _height = size + padBottom;
+      final image = QrImage(QrCode.fromData(data: data, errorCorrectLevel: QrErrorCorrectLevel.M));
+      final m = image.moduleCount;
+      var px = (size / m).floor();
+      if (px < 3) px = 3; // smaller squares stop scanning reliably on 203-dpi paper
+      if (m * px > width) px = width ~/ m;
+      _image = image;
+      _px = px;
+      _gap = px >= 4 ? 1 : 0;
+      _height = (m * px).toDouble() + padBottom;
     } catch (_) {
       // An unencodable payload must not cost the customer their receipt.
-      _painter = null;
+      _image = null;
       _height = 0;
     }
   }
 
+  /// Whether square ([row], [col]) belongs to one of the three corner finder patterns (7×7).
+  static bool _inFinder(int row, int col, int m) =>
+      (row < 7 && col < 7) || (row < 7 && col >= m - 7) || (row >= m - 7 && col < 7);
+
   @override
   void paint(ui.Canvas canvas, int width, double y) {
-    final p = _painter;
-    if (p == null) return;
-    canvas.save();
-    canvas.translate((width - size) / 2, y);
+    final image = _image;
+    if (image == null || _px == 0) return;
+    final m = image.moduleCount;
+    final px = _px.toDouble();
+    final left = ((width - m * _px) / 2).floorToDouble();
+    final top = y.floorToDouble();
+    final ink = ui.Paint()
+      ..color = const ui.Color(0xFF000000)
+      ..isAntiAlias = false;
     try {
-      p.paint(canvas, ui.Size(size, size));
+      for (var r = 0; r < m; r++) {
+        for (var c = 0; c < m; c++) {
+          if (!image.isDark(r, c)) continue;
+          final g = _inFinder(r, c, m) ? 0.0 : _gap.toDouble();
+          canvas.drawRect(ui.Rect.fromLTWH(left + c * px, top + r * px, px - g, px - g), ink);
+        }
+      }
     } catch (_) {
       // Ditto: skip the QR rather than fail the print.
     }
-    canvas.restore();
   }
 }
 

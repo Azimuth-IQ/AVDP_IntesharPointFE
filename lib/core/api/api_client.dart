@@ -100,6 +100,8 @@ class _AuthInterceptor extends Interceptor {
     }
     // Operational-logging context — recorded by the server request log.
     options.headers.addAll(DeviceContext.headers);
+    // PROD-106: this app renews its session every few minutes, so the server may end it after 2 hours unused.
+    options.headers[SessionRenewal.header] = '1';
     final entityId = await sessionStorage.getCurrentEntityId();
     if (entityId != null) options.headers['X-Entity-Id'] = entityId;
     final entityType = await sessionStorage.getCurrentEntityType();

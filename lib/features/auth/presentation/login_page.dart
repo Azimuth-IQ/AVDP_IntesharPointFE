@@ -35,7 +35,9 @@ class _LoginPageState extends ConsumerState<LoginPage> {
   final _phoneCtrl = TextEditingController();
   final _passCtrl = TextEditingController();
   bool _obscure = true;
-  bool _remember = false; // G17: pre-fill the phone next time
+  // G17: pre-fill the phone next time. PROD-106: ticked from the start in the installed app (sessions now end after
+  // 2 hours unused, and a shop that has to type a forgotten password gets locked out — PROD-105).
+  bool _remember = PasswordVault.supported;
   /// PROD-082: a take-over flag kept through a 2-step code. Never set since 10 Dec (no take-over — the first sign-in stays).
   bool _takeOver = false;
   bool _loading = false;

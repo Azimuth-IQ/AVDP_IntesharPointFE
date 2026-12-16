@@ -10,16 +10,24 @@ import 'package:inteshar/core/storage/session_storage.dart';
 /// renewed in the background, so a shop that uses the app never meets the sign-in page; one left unused for 7
 /// days signs in again.
 ///
+/// PROD-106 (16 Dec, agreed with the client on 13 Dec): the app now renews every [every] while it is used and says
+/// so (`X-Session-Idle: 1`), and the server answers with sessions that end after 2 hours unused. A shop that keeps
+/// selling never meets the sign-in page; a device left alone for 2 hours (lost, or forgotten open) signs in again —
+/// one tap with «تذكّر رقم الهاتف وكلمة السر».
+///
 /// Nothing here can end a session: a refused renewal is the server's 401, handled like any other. A logout, a
 /// password change or reset, a newer sign-in on another device and a stopped account still end it at once.
 class SessionRenewal {
   SessionRenewal._();
 
-  /// Renew once the token is this old (at most a few renewals a day per device).
-  static const every = Duration(hours: 6);
+  /// Renew once the token is this old (PROD-106: well inside the server's 2 hours unused).
+  static const every = Duration(minutes: 20);
 
   /// Never try more often than this, whatever the device clock says.
-  static const minGap = Duration(minutes: 10);
+  static const minGap = Duration(minutes: 5);
+
+  /// PROD-106: the header that tells the server this app renews every few minutes (so it may get the 2-hour life).
+  static const header = 'X-Session-Idle';
 
   static bool _busy = false;
   static DateTime? _lastTry;

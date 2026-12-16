@@ -87,8 +87,9 @@ class _SessionExpiryGateState extends ConsumerState<SessionExpiryGate> with Widg
                   ? 'أُوقف هذا الحساب. راجع الجهة التابع لها لإعادة تفعيله.'
                   : 'This account was stopped. Ask the account above you to turn it back on.')
               : ar
-                  ? 'انتهت صلاحية جلستك أو تم تسجيل الدخول من جهاز آخر. الرجاء تسجيل الدخول من جديد.'
-                  : 'Your session has expired, or you signed in on another device. Please sign in again.',
+                  // PROD-106: a session ends after 2 hours unused.
+                  ? 'انتهت الجلسة لأن الحساب لم يُستعمل لمدة ساعتين، أو أُغلق من جهة أخرى. الرجاء تسجيل الدخول من جديد.'
+                  : 'The session ended because the account was not used for 2 hours, or it was closed elsewhere. Please sign in again.',
           textAlign: TextAlign.center,
         ),
         actionsAlignment: MainAxisAlignment.center,

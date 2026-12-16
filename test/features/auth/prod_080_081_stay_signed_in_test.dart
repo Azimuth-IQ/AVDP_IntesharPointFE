@@ -98,11 +98,11 @@ void main() {
       expect(jwtIssuedAt('not-a-jwt'), isNull);
     });
 
-    test('renewed once it is 6 hours old, not before', () {
+    test('renewed once it is 20 minutes old, not before (PROD-106: sessions end after 2 hours unused)', () {
       final t = DateTime.utc(2026, 12, 9, 10);
       final token = _jwt(issued: t);
-      expect(SessionRenewal.due(token, now: t.add(const Duration(hours: 5))), isFalse);
-      expect(SessionRenewal.due(token, now: t.add(const Duration(hours: 6))), isTrue);
+      expect(SessionRenewal.due(token, now: t.add(const Duration(minutes: 19))), isFalse);
+      expect(SessionRenewal.due(token, now: t.add(const Duration(minutes: 20))), isTrue);
     });
 
     test('the fresh token replaces the old one; no second try within minutes', () async {

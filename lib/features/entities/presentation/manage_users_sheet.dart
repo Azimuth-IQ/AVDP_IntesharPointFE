@@ -5,6 +5,7 @@ import 'package:inteshar/app/theme.dart';
 import 'package:inteshar/core/api/error_mapper.dart';
 import 'package:inteshar/features/entities/domain/entity.dart';
 import 'package:inteshar/features/entities/domain/entity_type.dart';
+import 'package:inteshar/features/entities/presentation/user_access_dialog.dart';
 import 'package:inteshar/l10n/app_localizations.dart';
 import 'package:inteshar/shared/widgets/design_system.dart';
 import 'package:inteshar/shared/widgets/new_password_field.dart';
@@ -31,6 +32,8 @@ class ManageUsersSheet extends StatefulWidget {
   // Manage EXISTING users in place (the tree is the single management surface):
   final Future<void> Function(String phone, String newPassword) onResetPassword;
   final Future<void> Function(String phone) onResetTotp;
+  /// PROD-111: HQ sets one user's sections and hidden options (null = not offered — only HQ, only on agents).
+  final Future<void> Function(EntityUser user, UserAccess access)? onEditAccess;
 
   const ManageUsersSheet({
     super.key,
@@ -38,6 +41,7 @@ class ManageUsersSheet extends StatefulWidget {
     required this.onSave,
     required this.onResetPassword,
     required this.onResetTotp,
+    this.onEditAccess,
   });
 
   @override
@@ -275,6 +279,26 @@ class _ManageUsersSheetState extends State<ManageUsersSheet> {
     }
   }
 
+  /// PROD-111: one user's sections and hidden options, saved at once (not with the sheet's Save).
+  Future<void> _editAccess(EntityUser u) async {
+    final access = await showUserAccessDialog(context,
+        user: u, mainAgent: widget.entity.type == EntityType.AGENT1);
+    if (access == null || !mounted) return;
+    try {
+      await widget.onEditAccess!(u, access);
+      if (!mounted) return;
+      setState(() {
+        _users = [
+          for (final x in _users)
+            x.phone == u.phone ? x.copyWith(capabilities: access.capabilities, hiddenFeatures: access.hidden) : x,
+        ];
+      });
+      _snack(_t('تم حفظ أقسام وأزرار المستخدم', "The user's sections and buttons were saved"));
+    } catch (e) {
+      if (mounted) _snack(friendlyError(e, context));
+    }
+  }
+
   Future<void> _save() async {
     final l = AppLocalizations.of(context)!;
 
@@ -424,6 +448,7 @@ class _ManageUsersSheetState extends State<ManageUsersSheet> {
                   onUndoRemove: () => _undoRemove(u),
                   onResetPassword: () => _resetPassword(u),
                   onResetTotp: () => _resetTotp(u),
+                  onEditAccess: widget.onEditAccess == null || !_isPersisted(u) ? null : () => _editAccess(u),
                 ),
               ),
 
@@ -583,6 +608,7 @@ class _UserRow extends StatelessWidget {
   final VoidCallback onUndoRemove;
   final VoidCallback onResetPassword;
   final VoidCallback onResetTotp;
+  final VoidCallback? onEditAccess; // PROD-111
   const _UserRow({
     required this.user,
     required this.canReset,
@@ -591,6 +617,7 @@ class _UserRow extends StatelessWidget {
     required this.onUndoRemove,
     required this.onResetPassword,
     required this.onResetTotp,
+    this.onEditAccess,
   });
 
   @override
@@ -664,10 +691,18 @@ class _UserRow extends StatelessWidget {
                     onResetTotp();
                   } else if (v == 'remove') {
                     onRemove();
+                  } else if (v == 'access') {
+                    onEditAccess?.call();
                   }
                 },
                 itemBuilder: (ctx) {
                   return [
+                    // PROD-111: HQ picks this user's sections and buttons.
+                    if (onEditAccess != null)
+                      PopupMenuItem(
+                        value: 'access',
+                        child: Text(ar ? 'الأقسام والأزرار' : 'Sections and buttons'),
+                      ),
                     PopupMenuItem(
                       value: 'pass',
                       child: Text(

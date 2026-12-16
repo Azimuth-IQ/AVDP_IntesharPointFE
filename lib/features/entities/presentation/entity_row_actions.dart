@@ -488,6 +488,16 @@ Future<void> showEntityUsersSheet(
     isScrollControlled: true,
     builder: (ctx) => ManageUsersSheet(
       entity: full,
+      // PROD-111 (Ammar, 14 Dec): HQ sets each agent user's sections and buttons.
+      onEditAccess: ref.read(authStateProvider).signedIn?.entity.type == EntityType.INTESHAR &&
+              (full.type == EntityType.AGENT1 || full.type == EntityType.AGENT2)
+          ? (u, access) => EntityRepository(ref.read(apiClientProvider)).updateUser(
+                phone: u.phone,
+                role: u.role,
+                capabilities: access.capabilities,
+                hiddenFeatures: access.hidden,
+              )
+          : null,
       onResetPassword: (phone, newPass) async {
         await EntityRepository(ref.read(apiClientProvider))
             .resetPassword(row.id, phone, newPass);

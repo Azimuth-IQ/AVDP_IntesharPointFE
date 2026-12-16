@@ -251,6 +251,10 @@ class EntityUser {
   /// does not need a trip to the activity log.
   final String archivedBy;
 
+  /// PROD-111: the options HQ hid for this one user (null = none / not sent). Read-only here: it is saved through
+  /// [EntityRepository.updateUser] only, and an entity save never changes it.
+  final List<String>? hiddenFeatures;
+
   bool get isArchived => archivedAt != null;
 
   const EntityUser({
@@ -266,6 +270,7 @@ class EntityUser {
     this.posAddress = '',
     this.archivedAt,
     this.archivedBy = '',
+    this.hiddenFeatures,
   });
 
   factory EntityUser.fromJson(Map<String, dynamic> j) => EntityUser(
@@ -281,6 +286,7 @@ class EntityUser {
     posAddress: j['posAddress'] as String? ?? '',
     archivedAt: DateTime.tryParse(j['archivedAt'] as String? ?? ''),
     archivedBy: j['archivedBy'] as String? ?? '',
+    hiddenFeatures: (j['hiddenFeatures'] as List<dynamic>?)?.map((e) => e.toString()).toList(),
   );
 
   Map<String, dynamic> toJson() {
@@ -295,7 +301,7 @@ class EntityUser {
     return m;
   }
 
-  EntityUser copyWith({String? id, String? phone, String? password, UserRole? role, Set<Capability>? capabilities}) => EntityUser(
+  EntityUser copyWith({String? id, String? phone, String? password, UserRole? role, Set<Capability>? capabilities, List<String>? hiddenFeatures}) => EntityUser(
     id: id ?? this.id,
     phone: phone ?? this.phone,
     password: password ?? this.password,
@@ -308,6 +314,7 @@ class EntityUser {
     posAddress: posAddress,
     archivedAt: archivedAt,
     archivedBy: archivedBy,
+    hiddenFeatures: hiddenFeatures ?? this.hiddenFeatures,
   );
 }
 

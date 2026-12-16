@@ -218,11 +218,14 @@ class EntityRepository {
     required String phone,
     required UserRole role,
     required Set<Capability> capabilities,
+    // PROD-111: the options HQ hides for this one user (null = leave them as they are).
+    List<String>? hiddenFeatures,
   }) async {
     await _api.put(Endpoints.entityUserUpdate, data: {
       'phone': phone,
       'role': role.name,
       'capabilities': capabilitiesToJson(capabilities),
+      'hiddenFeatures': ?hiddenFeatures,
     });
   }
 

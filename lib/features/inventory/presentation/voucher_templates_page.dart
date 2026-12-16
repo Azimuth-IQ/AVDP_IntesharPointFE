@@ -1315,7 +1315,8 @@ class _TemplateEditor extends StatelessWidget {
                           onChanged: onPrefixChanged,
                           decoration: InputDecoration(
                             labelText: l.vtQrPrefix,
-                            hintText: '*133*',
+                            // PROD-093: a dialling QR is a phone link; the app writes * and # so the dialer keeps them.
+                            hintText: 'tel:*133*',
                           ),
                         ),
                       ),

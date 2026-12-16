@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:inteshar/app/return_to.dart';
 import 'package:inteshar/app/theme.dart';
 import 'package:inteshar/features/auth/application/auth_controller.dart';
 import 'package:inteshar/l10n/app_localizations.dart';
@@ -14,7 +15,10 @@ class SplashPage extends ConsumerWidget {
     ref.listen(authStateProvider, (_, next) {
       if (next.hasValue) {
         final s = next.value!;
-        if (s is AuthAuthenticated) context.go(s.homeRoute);
+        // PROD-110: back to the page that was open before the refresh, if it belongs to this account.
+        if (s is AuthAuthenticated) {
+          context.go(returnTo(s.homeRoute, GoRouterState.of(context).uri.queryParameters['from']));
+        }
         if (s is AuthUnauthenticated) context.go('/login');
       }
     });

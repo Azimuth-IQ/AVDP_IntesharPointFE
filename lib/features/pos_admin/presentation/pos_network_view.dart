@@ -15,6 +15,7 @@ import 'package:inteshar/features/pos_admin/data/pos_admin_repository.dart';
 import 'package:inteshar/features/pos_admin/domain/pos_network.dart';
 import 'package:inteshar/features/pos_admin/domain/pos_roles.dart';
 import 'package:inteshar/features/pos_admin/presentation/pos_admin_page.dart';
+import 'package:inteshar/features/pos_admin/presentation/shop_finder.dart';
 import 'package:inteshar/shared/widgets/design_system.dart';
 import 'package:inteshar/shared/widgets/entity_search_picker.dart';
 import 'package:inteshar/shared/widgets/error_state.dart';
@@ -170,6 +171,21 @@ class _PosNetworkViewState extends ConsumerState<PosNetworkView> {
   void _setTier(String t) {
     if (t == _tier) return;
     setState(() => _tier = t);
+    _reload(silent: true);
+  }
+
+  /// PROD-107 (Ammar, 16 Dec): find a shop across every agent, then open it on its agent's page.
+  Future<void> _findShop() async {
+    final shop = await showShopFinder(context);
+    if (shop == null || !mounted || shop.parent.isEmpty) return;
+    final phone = shop.liveUsers.isNotEmpty ? shop.liveUsers.first.phone : '';
+    await Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => PosAdminPage(
+        targetEntityId: shop.parent,
+        targetName: shop.hostName.isNotEmpty ? shop.hostName : null,
+        initialQuery: phone.isNotEmpty ? phone : shop.meta.name,
+      ),
+    ));
     _reload(silent: true);
   }
 
@@ -350,6 +366,18 @@ class _PosNetworkViewState extends ConsumerState<PosNetworkView> {
               label: Text(Localizations.localeOf(context).languageCode == 'ar'
                   ? 'تصدير Excel — كل نقاط البيع'
                   : 'Export Excel — every shop'),
+            ),
+          ),
+          const SizedBox(height: IntesharSpacing.sm),
+          // PROD-107: a shop by any part of its name, owner or phone, under any agent.
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              onPressed: _findShop,
+              icon: const Icon(Icons.storefront_outlined, size: 18),
+              label: Text(Localizations.localeOf(context).languageCode == 'ar'
+                  ? 'ابحث عن نقطة بيع (الاسم، المالك، الهاتف)'
+                  : 'Find a shop (name, owner, phone)'),
             ),
           ),
           const SizedBox(height: 14),

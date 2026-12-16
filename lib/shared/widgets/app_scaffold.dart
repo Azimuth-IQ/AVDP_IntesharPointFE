@@ -1,4 +1,7 @@
+import 'package:flutter/gestures.dart' show kMiddleMouseButton;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show HardwareKeyboard;
+import 'package:inteshar/core/web/open_tab.dart';
 import 'package:inteshar/core/auth/hideable_options.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -1597,14 +1600,29 @@ class _NavRowState extends State<_NavRow> {
           onEnter: (_) => setState(() => _hover = true),
           onExit: (_) => setState(() => _hover = false),
           cursor: SystemMouseCursors.click,
-          child: Padding(
+          // PROD-110: the middle mouse button opens the section in a new tab.
+          child: Listener(
+            onPointerDown: (e) {
+              if (canOpenInNewTab && route.isNotEmpty && e.buttons == kMiddleMouseButton) {
+                openInNewTab(route);
+              }
+            },
+            child: Padding(
             padding: const EdgeInsets.symmetric(vertical: 2),
             child: Material(
               color: bg,
               borderRadius: BorderRadius.circular(IntesharRadii.md),
               child: InkWell(
                 borderRadius: BorderRadius.circular(IntesharRadii.md),
-                onTap: widget.onTap,
+                // PROD-110 (Ahmed, 12 Dec): Ctrl/⌘-click opens the section in a new browser tab, as on any website.
+                onTap: () {
+                  final keys = HardwareKeyboard.instance;
+                  if (canOpenInNewTab && route.isNotEmpty && (keys.isControlPressed || keys.isMetaPressed)) {
+                    openInNewTab(route);
+                  } else {
+                    widget.onTap();
+                  }
+                },
                 child: Padding(
                   padding: const EdgeInsets.symmetric(
                     horizontal: IntesharSpacing.lg,
@@ -1641,11 +1659,27 @@ class _NavRowState extends State<_NavRow> {
                           ),
                         ),
                       ),
+                      // PROD-110: on the website, a small «open in a new tab» button shows on hover.
+                      if (canOpenInNewTab && _hover && route.isNotEmpty)
+                        Tooltip(
+                          message: Localizations.localeOf(context).languageCode == 'ar'
+                              ? 'فتح في تبويب جديد'
+                              : 'Open in a new tab',
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(IntesharRadii.sm),
+                            onTap: () => openInNewTab(route),
+                            child: Padding(
+                              padding: const EdgeInsets.all(4),
+                              child: Icon(Icons.open_in_new, size: 16, color: fg),
+                            ),
+                          ),
+                        ),
                     ],
                   ),
                 ),
               ),
             ),
+          ),
           ),
         ),
       ),

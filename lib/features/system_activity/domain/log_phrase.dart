@@ -135,6 +135,7 @@ const Map<String, (String, String)> _routes = {
   '/pos-users/activity': ('POS activity log', 'سجل حركة نقطة البيع'), // PROD-059
   '/pos-users/purge': ('POS point deleted permanently', 'حذف نهائي لنقطة بيع'),
   '/pos-users/restore': ('POS point restored', 'إعادة تفعيل نقطة بيع'),
+  '/pos-users/move': ('POS point moved to another agent', 'نقل نقطة بيع إلى وكيل آخر'), // PROD-109
   '/pos-users/revoke': ('POS point archived', 'أرشفة نقطة بيع'),
   '/pos-users/reset-password': ('POS password reset', 'إعادة تعيين كلمة مرور نقطة بيع'),
   '/pos-users/reset-pin': ('POS PIN reset', 'إعادة تعيين رمز نقطة بيع'),

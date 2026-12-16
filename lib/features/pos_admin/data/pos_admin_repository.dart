@@ -77,12 +77,15 @@ class PosAdminRepository {
     String q = '',
     int page = 0,
     int size = 50,
+    // PROD-107: search the host AND every agent below it (each result names its agent in `hostName`).
+    bool tree = false,
   }) async {
     final r = await _api.get(Endpoints.posUsersListPaged, params: {
       if (entityId != null && entityId.isNotEmpty) 'entityId': entityId,
       if (q.trim().isNotEmpty) 'q': q.trim(),
       'page': page,
       'size': size,
+      if (tree) 'tree': true,
     });
     return _api.unwrap(r, (d) => Paged.from(d, Entity.fromJson, size: size));
   }
@@ -183,6 +186,17 @@ class PosAdminRepository {
   Future<void> restore({required String entityId, String? totp}) async {
     await _api.post(Endpoints.posUsersRestore, params: {
       'entityId': entityId,
+      if (totp != null && totp.isNotEmpty) 'totp': totp,
+    });
+  }
+
+  /// PROD-109 (Ammar, 13 + 16 Dec; HQ only): moves a shop, with its login and history, to another agent. The
+  /// server refuses a shop that still has balance (409 — take it back first) and a new agent with no free POS
+  /// point (402). Needs the caller's authenticator code. `POST /api/pos-users/move`.
+  Future<void> move({required String entityId, required String toId, String? totp}) async {
+    await _api.post(Endpoints.posUsersMove, params: {
+      'entityId': entityId,
+      'toId': toId,
       if (totp != null && totp.isNotEmpty) 'totp': totp,
     });
   }

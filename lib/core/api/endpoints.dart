@@ -167,6 +167,7 @@ class Endpoints {
   static const posUsersActivity = '/api/pos-users/activity'; // PROD-059 «سجل الحركة»
   static const posUsersPurge = '/api/pos-users/purge';
   static const posUsersRestore = '/api/pos-users/restore';
+  static const posUsersMove = '/api/pos-users/move'; // PROD-109: HQ moves a shop to another agent
   static const posUsersResetPin = '/api/pos-users/reset-pin';
   static const posUsersResetTotp = '/api/pos-users/reset-totp';
   static const posUsersResetPassword = '/api/pos-users/reset-password';

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:inteshar/app/return_to.dart';
 import 'package:inteshar/features/auth/application/auth_controller.dart';
 import 'package:inteshar/features/balance_transfer/presentation/transfers_page.dart';
 import 'package:inteshar/features/chat/presentation/chat_threads_page.dart';
@@ -56,9 +57,9 @@ final routerProvider = Provider<GoRouter>((ref) {
       // users must be able to reach it too (POS long-press-to-diagnostics).
       final isPublic = loc == '/splash' || loc == '/login';
 
-      // While loading, stay on splash.
+      // While loading, stay on splash — remembering the page asked for (PROD-110: a refresh returns to it).
       if (authAsync.isLoading) {
-        return loc == '/splash' ? null : '/splash';
+        return loc == '/splash' ? null : splashFor(state.uri.toString());
       }
 
       final authState = authAsync.valueOrNull;
@@ -69,7 +70,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       }
 
       if (authState is AuthAuthenticated) {
-        if (isPublic) return authState.homeRoute;
+        if (isPublic) return returnTo(authState.homeRoute, state.uri.queryParameters['from']); // PROD-110
 
         // Role guard: confine each session to its own route prefix. If the
         // matched location lives under a different role's prefix than the

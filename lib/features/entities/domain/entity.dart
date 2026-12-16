@@ -339,7 +339,10 @@ class Entity {
   final String pushToken;
   final String pushBaseUrl;
 
-  const Entity({required this.id, required this.meta, this.profile, this.parent = '', required this.type, this.childrenIds = const [], this.productsIds = const [], this.users = const [], this.active = true, this.allowedCapabilities, this.effectiveCapabilities, this.hiddenFeatures, this.effectiveHiddenFeatures = const [], this.pushToken = '', this.pushBaseUrl = ''});
+  /// PROD-107: on a shop found by a search across agents, the agent it is under (read-only; never sent back).
+  final String hostName;
+
+  const Entity({required this.id, required this.meta, this.profile, this.parent = '', required this.type, this.childrenIds = const [], this.productsIds = const [], this.users = const [], this.active = true, this.allowedCapabilities, this.effectiveCapabilities, this.hiddenFeatures, this.effectiveHiddenFeatures = const [], this.pushToken = '', this.pushBaseUrl = '', this.hostName = ''});
 
   /// The users still in service — [users] minus the archived ones (UX-156).
   ///
@@ -378,6 +381,7 @@ class Entity {
     effectiveHiddenFeatures: (j['effectiveHiddenFeatures'] as List<dynamic>?)?.map((e) => e.toString()).toList() ?? const [],
     pushToken: j['pushToken'] as String? ?? '',
     pushBaseUrl: j['pushBaseUrl'] as String? ?? '',
+    hostName: j['hostName'] as String? ?? '',
   );
 
   Map<String, dynamic> toJson({bool includeUsers = false}) {
@@ -416,5 +420,6 @@ class Entity {
     effectiveCapabilities: effectiveCapabilities,
     hiddenFeatures: hiddenFeatures ?? this.hiddenFeatures,
     effectiveHiddenFeatures: effectiveHiddenFeatures,
+    hostName: hostName,
   );
 }

@@ -108,7 +108,7 @@ class VoucherTemplate {
   /// → `*133*123456789#` so a scan dials the redeem code directly.
   String qrPayload({required String pin, required String serial}) {
     final core = qrSource == 'SERIAL' ? serial : pin;
-    return '$qrPrefix$core$qrSuffix';
+    return repairTelLink('$qrPrefix$core$qrSuffix'); // PROD-093
   }
 
   VoucherTemplate copyWith({
@@ -147,4 +147,21 @@ class VoucherTemplate {
         showCompanyName: showCompanyName ?? this.showCompanyName,
         showCategoryName: showCategoryName ?? this.showCategoryName,
       );
+}
+
+/// PROD-093 (Ahmed, 9 + 13 Dec): a receipt QR meant to dial the recharge code must be a valid phone link. HQ typed
+/// «tel*133*» (no colon) and «#», and the phone's dialer opened with the stars gone. The fix Ahmed confirmed on a
+/// phone is `tel:%2A133%2A<PIN>%23`. Any payload that starts as a phone link (`tel:`, or `tel` followed by `*`, `#`,
+/// `%`, `+` or a digit) is written that way: the colon added, spaces dropped, `*` as %2A and `#` as %23. Anything
+/// else is left exactly as HQ wrote it. Safe to run twice. (An iPhone still won't dial a link with * or #: Apple's rule.)
+String repairTelLink(String raw) {
+  final t = raw.trim();
+  final m = RegExp(r'^tel(:|(?=[*#%+0-9]))', caseSensitive: false).firstMatch(t);
+  if (m == null) return raw;
+  final rest = t
+      .substring(m.end)
+      .replaceAll(RegExp(r'\s+'), '')
+      .replaceAll('*', '%2A')
+      .replaceAll('#', '%23');
+  return 'tel:$rest';
 }

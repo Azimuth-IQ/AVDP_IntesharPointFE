@@ -16,6 +16,9 @@ import 'package:inteshar/core/utils/formatters.dart';
 import 'package:inteshar/features/auth/application/auth_controller.dart';
 import 'package:inteshar/features/chat/presentation/supply_request.dart';
 import 'package:inteshar/features/entities/data/entity_repository.dart';
+import 'package:inteshar/features/entities/presentation/confirm_code_dialog.dart';
+import 'package:inteshar/features/pos_admin/domain/pos_roles.dart';
+import 'package:inteshar/shared/widgets/entity_search_picker.dart';
 import 'package:inteshar/features/entities/domain/entity.dart';
 import 'package:inteshar/features/entities/domain/entity_summary_row.dart';
 import 'package:inteshar/features/entities/domain/entity_type.dart';
@@ -267,6 +270,13 @@ class _PosAdminPageState extends ConsumerState<PosAdminPage> {
     _load();
   }
 
+  /// PROD-107: where a search starts — the agent being managed (HQ's drill target, or the signed-in agent), never
+  /// just the sub-agent picked in «تابعة الى»: Ammar searches for a shop without knowing whose it is.
+  String get _searchRootId => widget.targetEntityId ?? _myId ?? '';
+
+  /// PROD-109: only HQ moves a shop to another agent.
+  bool get _canMove => _signedInType == EntityType.INTESHAR;
+
   /// HQ on its own screen shows the network oversight, not a self-management body.
   bool get _showNetwork => !_isDrill && _signedInType == EntityType.INTESHAR;
 
@@ -341,10 +351,13 @@ class _PosAdminPageState extends ConsumerState<PosAdminPage> {
       // B-052: each POS is a STORE child entity of the host agent.
       // B-023 P2: paged — a Main Agent with hundreds of shops used to get them
       // all in one response and stall on a list it renders a card at a time.
-      final first = await _repo.listPaged(entityId: id, q: _query, size: _pageSize);
+      // PROD-107: a search covers the main agent and all its sub-agents, whichever «تابعة الى» shows.
+      final searching = _query.trim().isNotEmpty;
+      final listId = searching ? _searchRootId : id;
+      final first = await _repo.listPaged(entityId: listId, q: _query, size: _pageSize, tree: searching);
       // UX-24: best-effort, and deliberately AFTER the list — a 403 here must
       // cost the money column, never the shops.
-      final balances = await _storeBalances(id);
+      final balances = await _storeBalances(listId);
       if (!mounted) return;
       setState(() {
         _stores = first.items;
@@ -391,8 +404,13 @@ class _PosAdminPageState extends ConsumerState<PosAdminPage> {
     if (_loadingMore || !_hasMore) return;
     setState(() => _loadingMore = true);
     try {
+      final searching = _query.trim().isNotEmpty;
       final next = await _repo.listPaged(
-          entityId: _effectiveId ?? '', q: _query, page: _page + 1, size: _pageSize);
+          entityId: searching ? _searchRootId : (_effectiveId ?? ''),
+          q: _query,
+          page: _page + 1,
+          size: _pageSize,
+          tree: searching);
       if (!mounted) return;
       setState(() {
         _stores = [..._stores, ...next.items];
@@ -788,6 +806,10 @@ class _PosAdminPageState extends ConsumerState<PosAdminPage> {
         const SizedBox(height: IntesharSpacing.xs),
         Text(phone, style: IntesharType.mono(12, color: cs.onSurfaceVariant)),
         if (owner.isNotEmpty) Text(owner, style: IntesharType.sans(12, color: cs.onSurface)),
+        // PROD-107: a search result from across the agents says whose shop it is.
+        if (store.hostName.isNotEmpty)
+          Text(s.ar ? 'تحت ${store.hostName}' : 'Under ${store.hostName}',
+              style: IntesharType.sans(12, color: cs.onSurfaceVariant, w: IntesharWeight.semibold)),
         if (gov.isNotEmpty) Text(governorateLabel(gov, loc), style: IntesharType.sans(12, color: cs.onSurfaceVariant)),
         // UX-24: three surfaces listed an agent's shops and none showed money, so
         // "which of my shops is out of credit?" could not be asked anywhere.
@@ -843,6 +865,9 @@ class _PosAdminPageState extends ConsumerState<PosAdminPage> {
           if (_shown('pos.stop'))
             _rowButton(store.id, 'active', active ? s.deactivate : s.activate,
                 () => _toggleActive(s, store.id, active)),
+          // PROD-109: HQ moves the shop, with its login and history, to another agent.
+          if (_canMove)
+            _rowButton(store.id, 'move', s.ar ? 'نقل لوكيل آخر' : 'Move to another agent', () => _move(s, store, name)),
           if (_shown('pos.archive'))
             _rowButton(store.id, 'archive', s.revoke,
                 phone.isEmpty ? null : () => _confirmArchive(s, store, phone),
@@ -879,6 +904,36 @@ class _PosAdminPageState extends ConsumerState<PosAdminPage> {
     await _run(() => _repo.setActive(storeId, !active), s.done, key: '$storeId:active');
   }
 
+  /// PROD-109 (Ammar, 13 + 16 Dec; Ahmed: «للادمن فقط»): HQ picks the new agent, confirms with its code, and the
+  /// shop moves with its login, password, PIN and history. The server refuses a shop that still has balance and a
+  /// new agent with no free POS point, and says so.
+  Future<void> _move(_S s, Entity store, String name) async {
+    final picked = await showEntitySearchPicker(
+      context,
+      repository: EntityRepository(ref.read(apiClientProvider)),
+      title: s.ar ? 'نقل "$name" إلى…' : 'Move "$name" to…',
+      types: kPosPointHolderTypes,
+      where: (row) => row.id != store.parent,
+    );
+    if (picked == null || !mounted) return;
+    final from = store.hostName.isNotEmpty ? store.hostName : (widget.targetName ?? '');
+    final code = await showConfirmCodeDialog(
+      context,
+      title: s.ar ? 'نقل نقطة البيع' : 'Move the point of sale',
+      warning: s.ar
+          ? 'ستنتقل "$name"${from.isEmpty ? '' : ' من "$from"'} إلى "${picked.label}" بحسابها وكلمة سرها ورمزها وسجلها، '
+              'وتبيع بعدها من مخزون وأسعار الوكيل الجديد. يجب أن يكون رصيدها صفراً، وأن يكون عند الوكيل الجديد نقطة بيع متاحة.'
+          : '"$name"${from.isEmpty ? '' : ' moves from "$from"'} to "${picked.label}" with its login, password, PIN and history, '
+              "and sells from the new agent's stock and prices. Its balance must be 0, and the new agent needs a free POS point.",
+      confirmLabel: s.ar ? 'نقل' : 'Move',
+      destructive: false,
+    );
+    if (code == null || !mounted) return;
+    await _run(() => _repo.move(entityId: store.id, toId: picked.id, totp: code),
+        s.ar ? 'نُقلت إلى "${picked.label}"' : 'Moved to "${picked.label}"',
+        key: '${store.id}:move');
+  }
+
   /// C-12: removing a shop ARCHIVES it. The dialog puts the data download in
   /// front of the operator first, because archiving starts a countdown to
   /// permanent deletion and this is the moment that matters.
@@ -893,7 +948,8 @@ class _PosAdminPageState extends ConsumerState<PosAdminPage> {
     if (code == null) return;
     await _run(
         () => _repo.revoke(
-            entityId: _effectiveId ?? '', phone: phone, totp: code),
+            // PROD-107: a search result may be under a sub-agent — the server wants the shop's own host.
+            entityId: store.parent.isNotEmpty ? store.parent : (_effectiveId ?? ''), phone: phone, totp: code),
         s.done,
         key: '${store.id}:archive');
   }

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:inteshar/core/utils/arabic_search.dart';
 import 'package:inteshar/app/theme.dart';
 import 'package:inteshar/core/api/api_client.dart';
 import 'package:inteshar/core/api/error_mapper.dart';
@@ -173,8 +174,8 @@ class _TransfersPageState extends ConsumerState<TransfersPage> {
       if (from != null && g.date.compareTo(from) < 0) return false;
       if (to != null && g.date.compareTo(to) > 0) return false;
       if (q.isEmpty) return true;
-      return g.destName.toLowerCase().contains(q) ||
-          g.sourceName.toLowerCase().contains(q) ||
+      return foldedContains(g.destName, q) || // PROD-107: Arabic letter variants folded
+          foldedContains(g.sourceName, q) ||
           g.destId.toLowerCase().contains(q) ||
           g.sourceId.toLowerCase().contains(q) ||
           // PROD-089: the shop's owner and phone find its transfers too.
@@ -1111,13 +1112,14 @@ class TransferBalanceCard extends StatelessWidget {
 /// office name, the owner's name, or the phone (with or without the leading 0). [q] is already lower-cased.
 @visibleForTesting
 bool recipientMatches(EntitySummaryRow e, String q) =>
-    e.label.toLowerCase().contains(q) || e.id.toLowerCase().contains(q) || ownerMatches(e.ownerName, e.ownerPhone, q);
+    // PROD-107: any part, with the Arabic letter variants and Arabic digits folded (أحمد = احمد, مكتبة = مكتبه).
+    foldedContains(e.label, q) || e.id.toLowerCase().contains(q) || ownerMatches(e.ownerName, e.ownerPhone, q);
 
 /// PROD-089: [q] in the owner's name, or (4+ digits) in the phone — «0780…» and «780…» both match.
 @visibleForTesting
 bool ownerMatches(String ownerName, String ownerPhone, String q) {
   if (q.isEmpty) return false;
-  if (ownerName.toLowerCase().contains(q)) return true;
-  final digits = q.replaceAll(RegExp(r'\D'), '').replaceFirst(RegExp(r'^0+'), '');
+  if (foldedContains(ownerName, q)) return true; // PROD-107
+  final digits = foldArabic(q).replaceAll(RegExp(r'\D'), '').replaceFirst(RegExp(r'^0+'), '');
   return digits.length >= 4 && ownerPhone.replaceAll(RegExp(r'\D'), '').contains(digits);
 }

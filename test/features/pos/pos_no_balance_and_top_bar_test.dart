@@ -15,11 +15,11 @@ void main() {
   }
 
   group('PROD-052: a shop without enough balance may open a category but never sell it', () {
-    test('the card tile opens even when the balance does not cover it (it still says so)', () {
+    test('the card tile opens even when the balance does not cover it', () {
       final tile = src.substring(src.indexOf('class _SkuCard'), src.indexOf('Widget _artFallback'));
-      expect(tile, contains("notice: unaffordable ? (ar ? 'الرصيد لا يكفي' : 'Balance too low') : null,"));
+      // PROD-125: it no longer carries «الرصيد لا يكفي» or a washed-out look (see prod_125_no_balance_dialog_test).
       expect(tile, contains('onTap: onTap,'));
-      expect(tile, isNot(contains('onTap: unaffordable ? null')), reason: 'the tap is no longer refused');
+      expect(tile, isNot(contains('onTap: unaffordable ? null')), reason: 'the tap is not refused');
     });
 
     test('the sale itself refuses first thing — one card and several (the bulk path starts in _reveal)', () {
@@ -30,15 +30,6 @@ void main() {
       // _sellBulk() appears twice in the file: its definition and the one call, inside _reveal.
       expect('_sellBulk()'.allMatches(src).length, 2, reason: '_sellBulk is reached only through _reveal');
       expect(reveal, contains('return _sellBulk();'));
-    });
-
-    test('the sell button is off and says why; a red line explains it', () {
-      expect(src, contains('onPressed: (_revealing || _noBalance)\n                      ? null\n                      : () => _startSale(copy: _saleError != null && _copyMode),'));
-      // PROD-074: «بيع ونسخ» is off too.
-      expect(src, contains('onPressed: (_revealing || _noBalance) ? null : () => _startSale(copy: true),'));
-      expect(src, contains("label: _noBalance\n                      ? (ar ? 'الرصيد لا يكفي' : 'Balance too low')"));
-      expect(src, contains("key: const ValueKey('pos-no-balance')"));
-      expect(src, contains('bool get _noBalance => widget.sku.affordable <= 0;'));
     });
   });
 

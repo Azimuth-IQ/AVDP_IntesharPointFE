@@ -41,6 +41,7 @@ import 'package:inteshar/features/entities/data/entity_repository.dart';
 import 'package:inteshar/features/notifications/presentation/alert_banner.dart';
 import 'package:inteshar/features/pos/presentation/pos_account_panel.dart';
 import 'package:inteshar/features/pos/presentation/pos_brand.dart';
+import 'package:inteshar/features/pos/presentation/pos_no_balance_dialog.dart';
 import 'package:inteshar/features/pos/presentation/pos_app_bar_title.dart';
 import 'package:inteshar/core/geo/device_location.dart';
 import 'package:inteshar/features/pos/presentation/pos_sales_panel.dart';
@@ -1063,20 +1064,18 @@ class _SkuCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    final ar = Localizations.localeOf(context).languageCode == 'ar';
     final s = sellable;
     // UX-53: the server only returns a row when the pool HAS stock (`avail > 0`), so
-    // `affordable == 0` can only mean the shop's withdrawal limit no longer covers a single card.
-    // The tile says so up front. PROD-052 (the client, 30 Nov): it still OPENS — the shop may look at
-    // the category; the sale sheet then refuses to sell (no code, no print, copy or share), and the
-    // server refuses the sale (402) anyway.
-    final unaffordable = s.affordable <= 0;
+    // `affordable == 0` can only mean the shop's balance no longer covers a single card.
+    // PROD-125 (owner, 19 Dec): the tile looks like every other. Washed out, with a small «الرصيد لا يكفي» on it
+    // (PROD-052), it read as «out of stock» to shop owners, who did not read the note. It opens the sale sheet as
+    // usual; pressing «بيع» there is answered by a box nobody can miss (PosNoBalanceDialog), and the server
+    // refuses the sale (402) anyway.
     return PosPictureTile(
       name: s.name,
       imageUrl: s.imageUrl,
       decodeWidth: decodeWidth,
       fallback: _artFallback(context, cs, s.sku),
-      notice: unaffordable ? (ar ? 'الرصيد لا يكفي' : 'Balance too low') : null,
       onTap: onTap,
     );
   }
@@ -1232,14 +1231,58 @@ class _VoucherSheetState extends ConsumerState<_VoucherSheet> {
     try {
       final q = await ProductRepository(ref.read(apiClientProvider))
           .bulkQuote(sku: widget.sku.sku, governorate: widget.sku.governorate);
-      if (mounted) setState(() => _quote = q);
+      if (mounted) {
+        setState(() {
+          _quote = q;
+          _covered = q.maxAllowed >= 1; // PROD-125: the server's fresher word on the balance
+        });
+      }
     } catch (_) {
       // Non-fatal: without a quote the sheet simply stays on the single-card path.
     }
   }
 
+  /// PROD-125: after «بيع» on a card the balance did not cover — ask the server once more whether one card is
+  /// covered now ([_covered], through the same read-only quote) and what the balance is, for the message. Returns
+  /// the balance, or null when it could not be read. Moves no money, claims no card, never throws.
+  Future<num?> _balanceNow() async {
+    final api = ref.read(apiClientProvider);
+    final entityId = ref.read(authStateProvider).signedIn?.entity.id;
+    num? balance;
+    await Future.wait([
+      () async {
+        try {
+          final q = await ProductRepository(api)
+              .bulkQuote(sku: widget.sku.sku, governorate: widget.sku.governorate)
+              .timeout(const Duration(seconds: 6));
+          if (mounted) {
+            setState(() {
+              _quote = q;
+              _covered = q.maxAllowed >= 1;
+            });
+          }
+        } catch (_) {}
+      }(),
+      () async {
+        try {
+          balance = (await PricingRepository(api).balance(entityId: entityId).timeout(const Duration(seconds: 6)))
+              .available;
+        } catch (_) {}
+      }(),
+    ]);
+    return balance;
+  }
+
   /// PROD-052: the shop opened a category its balance does not cover. It may look; it may not sell.
-  bool get _noBalance => widget.sku.affordable <= 0;
+  /// PROD-125: as the card list knew it — unless the server has said since that one card is covered ([_covered]).
+  bool get _noBalance => widget.sku.affordable <= 0 && !_covered;
+
+  /// PROD-125: the server's last word on a card the list held to be out of reach: one card is covered now
+  /// (balance arrived after the list was loaded).
+  bool _covered = false;
+
+  /// PROD-125: asking the server about the balance after «بيع» was pressed — the buttons wait.
+  bool _checkingBalance = false;
 
   /// The most cards this sale may include (server-authoritative; the server clamps again).
   int get _maxQty {
@@ -1531,7 +1574,22 @@ class _VoucherSheetState extends ConsumerState<_VoucherSheet> {
 
   /// PROD-074: start the sale — «بيع وطباعة» ([copy] false) or «بيع ونسخ» ([copy] true).
   /// A retry after a failed sale keeps the mode it was started in.
+  ///
+  /// PROD-125: a card the shop's balance does not cover is refused HERE, with [PosNoBalanceDialog] — after asking
+  /// the server once more, because balance may have arrived since the card list was loaded.
   Future<void> _startSale({required bool copy}) async {
+    if (_checkingBalance) return;
+    if (_noBalance) {
+      setState(() => _checkingBalance = true);
+      final balance = await _balanceNow();
+      if (!mounted) return;
+      setState(() => _checkingBalance = false);
+      if (_noBalance) {
+        await showPosNoBalanceDialog(context,
+            price: _quote?.unitPrice ?? widget.sku.price, balance: balance);
+        return;
+      }
+    }
     setState(() {
       _copyMode = copy;
       _copiedNote = null;
@@ -2408,30 +2466,6 @@ class _VoucherSheetState extends ConsumerState<_VoucherSheet> {
             ),
             const SizedBox(height: 12),
           ],
-          if (_noBalance) ...[
-            // PROD-052: the category may be looked at, not sold.
-            Container(
-              key: const ValueKey('pos-no-balance'),
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-              decoration: BoxDecoration(
-                color: cs.errorContainer,
-                borderRadius: BorderRadius.circular(IntesharRadii.md),
-              ),
-              child: Row(children: [
-                Icon(Icons.account_balance_wallet_outlined, size: 18, color: cs.onErrorContainer),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    ar
-                        ? 'الرصيد لا يكفي لهذه الفئة. اطلب رصيداً من وكيلك ثم ارجع لها.'
-                        : 'Your balance does not cover this category. Ask your agent for balance, then come back.',
-                    style: IntesharType.codec(size: 12.5, height: 1.35, w: FontWeight.w800, color: cs.onErrorContainer),
-                  ),
-                ),
-              ]),
-            ),
-            const SizedBox(height: 12),
-          ],
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
             decoration: BoxDecoration(
@@ -2464,9 +2498,7 @@ class _VoucherSheetState extends ConsumerState<_VoucherSheet> {
                   // The button that actually performs the irreversible draw+debit; its
                   // label names the consequence ("Sell & reveal") rather than reading like
                   // a harmless preview.
-                  label: _noBalance
-                      ? (ar ? 'الرصيد لا يكفي' : 'Balance too low')
-                      : (_revealing && !_copyMode)
+                  label: (_revealing && !_copyMode)
                       ? l.posRevealing
                       : (_saleError != null
                           ? l.retryButton
@@ -2483,9 +2515,11 @@ class _VoucherSheetState extends ConsumerState<_VoucherSheet> {
                       : (autoPrintAfterSale(ref.watch(printerServiceProvider))
                           ? Icons.print_outlined
                           : Icons.lock_open_outlined),
-                  loading: _revealing && !_copyMode,
+                  loading: (_revealing && !_copyMode) || _checkingBalance,
                   // A retry after a failed sale keeps the mode it was started in.
-                  onPressed: (_revealing || _noBalance)
+                  // PROD-125: the button stays on for a card the balance does not cover — pressing it is answered
+                  // by the «رصيدك لا يكفي» box (see _startSale).
+                  onPressed: (_revealing || _checkingBalance)
                       ? null
                       : () => _startSale(copy: _saleError != null && _copyMode),
                 ),
@@ -2503,7 +2537,7 @@ class _VoucherSheetState extends ConsumerState<_VoucherSheet> {
             leading: (_revealing && _copyMode) ? null : Icons.copy_outlined,
             loading: _revealing && _copyMode,
             variant: BrandCTAVariant.outline,
-            onPressed: (_revealing || _noBalance) ? null : () => _startSale(copy: true),
+            onPressed: (_revealing || _checkingBalance) ? null : () => _startSale(copy: true),
           ),
         ],
       ),

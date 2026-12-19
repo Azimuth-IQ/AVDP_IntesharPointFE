@@ -168,7 +168,8 @@ void main() {
         serial: 'SN1', pin: 'PIN1', timestamp: DateTime(2026, 7, 30),
         cutAtEnd: true,
       );
-      expect(_containsGsV(bytes), isTrue);
+      expect(_containsGsV(bytes.link), isTrue);
+      expect(_containsGsV(bytes.service), isTrue);
     });
   });
 }

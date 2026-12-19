@@ -261,12 +261,12 @@ void main() {
 
     test('the Bluetooth channel finishes a half-sent strip before sending again, and can send slowly', () {
       final kt = File('android/app/src/main/kotlin/com/example/inteshar/SppPrinterChannel.kt').readAsStringSync();
-      expect(kt, contains('ByteArray(6400) + byteArrayOf(0x1B, 0x40)'));
+      expect(kt, contains('ByteArray(12800) + byteArrayOf(0x1B, 0x40)'));
       expect(kt, contains('if (needsResync) {'));
       expect('writeReceipt(bytes, slow)'.allMatches(kt).length, greaterThanOrEqualTo(3));
       expect(kt, contains('val slow = call.argument<Boolean>("slow") == true'));
-      // 6400 blank bytes cover one strip of the widest 58 mm raster (48 bytes × 128 rows).
-      expect(6400, greaterThanOrEqualTo(48 * rasterStripRows));
+      // The blank bytes cover the tallest strip of the widest 58 mm raster (48 bytes × 256 rows, PROD-124).
+      expect(12800, greaterThanOrEqualTo(48 * rasterStripMaxRows));
     });
   });
 }

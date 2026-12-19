@@ -519,7 +519,8 @@ class PrinterService extends Notifier<PrinterState> {
   // ------------------------------------------------------------------ sending
 
   /// Send one receipt. The transport decides HOW; [PrintJob.bytes] decides WHAT,
-  /// identically everywhere except the vendor-intent path (see [isApproximate]).
+  /// identically everywhere except the vendor-intent path (see [isApproximate]). PROD-124: the same pixels reach a
+  /// built-in print service as one picture ([PrintJob.serviceBytes]) and a printer on a link in strips.
   ///
   /// PROD-101: a printer a print check switched to another way of printing ([PrintVariantStore]) prints that way.
   Future<void> send(PrintJob job) => _send(job, null);
@@ -758,7 +759,9 @@ class PrinterService extends Notifier<PrinterState> {
       }
     }
     try {
-      final route = await CentermPrinter.printRaw(job.bytes);
+      // PROD-124: the print service gets the receipt as ONE picture — in strips this head stops and starts between
+      // them, and one picture is what it printed cleanly before the strips. The Bluetooth ways below keep the strips.
+      final route = await CentermPrinter.printRaw(job.serviceBytes);
       _route = 'built-in:${route ?? 'centerm'}';
       if (route != null && route != 'centerm' && _reportedRoutes.add(route)) {
         unawaited(ClientLogReporter.report(
@@ -813,7 +816,7 @@ class PrinterService extends Notifier<PrinterState> {
   /// Sunmi's own virtual Bluetooth printer «InnerPrinter», which takes the same ESC/POS bytes.
   Future<void> _sendSunmi(PrintJob job) async {
     try {
-      await SunmiPrinter.printRaw(job.bytes);
+      await SunmiPrinter.printRaw(job.serviceBytes); // PROD-124: one picture for the print service
       _route = 'sunmi';
     } catch (e) {
       final vbt = await _findVirtualBt();

@@ -55,13 +55,16 @@ class SppPrinterChannel(private val context: Context) : MethodChannel.MethodCall
         private const val SLOW_PAUSE_MS = 25L
 
         /**
-         * PROD-100: a receipt is a picture sent as strips (GS v 0, at most 128 rows × 48 bytes each — see
-         * receipt_raster.dart). If a link breaks after part of a strip went out, the printer is still inside that
-         * picture and would read the next receipt's first bytes as picture data, then print the rest as metres of
-         * random characters. Blank bytes finish the unfinished strip (a short blank feed at worst; NUL is ignored
-         * outside a picture), and ESC @ resets the printer before the receipt goes out again.
+         * PROD-100: a receipt is a picture sent as strips (GS v 0 — see receipt_raster.dart). If a link breaks after
+         * part of a strip went out, the printer is still inside that picture and would read the next receipt's first
+         * bytes as picture data, then print the rest as metres of random characters. Blank bytes finish the
+         * unfinished strip (a short blank feed at worst; NUL is ignored outside a picture), and ESC @ resets the
+         * printer before the receipt goes out again.
+         *
+         * PROD-124: strips are cut in white space, so one may be up to 256 rows × 48 bytes = 12,288 bytes
+         * (`rasterStripMaxRows`); the blank bytes cover that.
          */
-        private val RESYNC: ByteArray = ByteArray(6400) + byteArrayOf(0x1B, 0x40)
+        private val RESYNC: ByteArray = ByteArray(12800) + byteArrayOf(0x1B, 0x40)
     }
 
     /** PROD-100: a write that broke after [sent] bytes had already gone out. */
@@ -315,7 +318,7 @@ class SppPrinterChannel(private val context: Context) : MethodChannel.MethodCall
     /**
      * One receipt: [RESYNC] first when the previous link broke mid-receipt (PROD-100), then [bytes]. Any break marks the
      * next receipt for a resync — even at byte 0 a socket may have taken part of a piece before failing, and an
-     * unneeded resync costs only ~0.4 s and no paper.
+     * unneeded resync costs only ~0.8 s and no paper.
      */
     private fun writeReceipt(bytes: ByteArray, slow: Boolean) {
         if (needsResync) {

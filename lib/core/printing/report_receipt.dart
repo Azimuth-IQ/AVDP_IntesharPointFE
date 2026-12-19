@@ -110,15 +110,13 @@ Future<PrintJob> buildSalesReportPrintJob({
 
   final raster = await renderReceiptRaster(width: width, blocks: blocks);
 
-  final out = <int>[];
-  out.addAll(await escPosRaster(g, raster));
   // Same cutterless-head reasoning as the voucher: `cut()` costs five blank
   // lines plus a tear-off advance on heads that have no cutter.
-  out.addAll(g.feed(2));
-  if (cutAtEnd) out.addAll(g.cut());
+  final receipt = (await escPosRaster(g, raster)).followedBy([...g.feed(2), if (cutAtEnd) ...g.cut()]);
 
   return PrintJob(
-    bytes: out,
+    bytes: receipt.link,
+    serviceBytes: receipt.service, // PROD-124: one picture for the built-in print services
     text: buildSalesReportText(
       identity: identity,
       summary: summary,

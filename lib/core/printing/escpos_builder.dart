@@ -34,7 +34,10 @@ String? qrCaption(VoucherTemplate t, {required String pin, required String seria
 /// header/footer, redeem instructions and the QR payload (prefix + PIN/serial +
 /// suffix, e.g. `*133*PIN#`) all come from the template, so what HQ designs is
 /// exactly what the Store prints.
-Future<List<int>> buildVoucherReceipt({
+///
+/// PROD-124: both forms of the same receipt — in strips for a printer on a link, one picture for a built-in print
+/// service ([ReceiptBytes]).
+Future<ReceiptBytes> buildVoucherReceipt({
   required VoucherTemplate template,
   required String headerFallback,
   required String shopName,
@@ -196,17 +199,14 @@ Future<List<int>> buildVoucherReceipt({
 
   final raster = await renderReceiptRaster(width: width, blocks: blocks);
 
-  final out = <int>[];
-  out.addAll(await escPosRaster(g, raster));
+  final picture = await escPosRaster(g, raster);
   // Paper handling, NOT content. `Generator.cut()` emits FIVE blank lines plus a
   // full-cut command, and the built-in heads in this fleet (Sunmi, Centerm/Rovo)
   // have no cutter — their firmware treats a cut as "advance to the tear-off
   // position", which added several centimetres of blank paper between receipts.
   // Feed just enough to clear the tear bar. A cutter-equipped model can opt in
   // via [cutAtEnd] rather than every device paying for it.
-  out.addAll(g.feed(2));
-  if (cutAtEnd) out.addAll(g.cut());
-  return out;
+  return picture.followedBy([...g.feed(2), if (cutAtEnd) ...g.cut()]);
 }
 
 /// Plain-text version of the voucher receipt for intent-based printers (Rovo/BLD) that
@@ -311,7 +311,7 @@ Future<PrintJob> buildVoucherPrintJob({
   String labelExpiry = 'Expiry',
   String labelReceiptNo = 'Receipt #',
 }) async {
-  final bytes = await buildVoucherReceipt(
+  final receipt = await buildVoucherReceipt(
     template: template,
     headerFallback: headerFallback,
     shopName: shopName,
@@ -345,19 +345,23 @@ Future<PrintJob> buildVoucherPrintJob({
     expiry: expiry,
     receiptNo: receiptNo,
   );
-  return PrintJob(bytes: bytes, text: text);
+  return PrintJob(bytes: receipt.link, serviceBytes: receipt.service, text: text);
 }
 
 /// The test receipt, for every transport.
-Future<PrintJob> buildTestPrintJob({bool cutAtEnd = false}) async => PrintJob(
-  bytes: await buildTestReceipt(cutAtEnd: cutAtEnd),
-  // The text twin is only ever used by the vendor-intent transport, which takes
-  // a Dart String and never touches the Latin-1 encoder — so it may be Arabic.
-  text: 'Inteshar Point · انتشار بوينت\n'
-      'اختبار الطباعة — Printer test\n'
-      'الرقم السري / PIN: 1234 5678 9012\n'
-      'الطابعة جاهزة · Printer OK\n',
-);
+Future<PrintJob> buildTestPrintJob({bool cutAtEnd = false}) async {
+  final receipt = await buildTestReceipt(cutAtEnd: cutAtEnd);
+  return PrintJob(
+    bytes: receipt.link,
+    serviceBytes: receipt.service,
+    // The text twin is only ever used by the vendor-intent transport, which takes
+    // a Dart String and never touches the Latin-1 encoder — so it may be Arabic.
+    text: 'Inteshar Point · انتشار بوينت\n'
+        'اختبار الطباعة — Printer test\n'
+        'الرقم السري / PIN: 1234 5678 9012\n'
+        'الطابعة جاهزة · Printer OK\n',
+  );
+}
 
 /// PROD-104 (13 Dec): the print check's second slip when the receipt slip came out wrong — three lines of plain
 /// English letters and digits as printer text: no picture, no Arabic, about 70 bytes. If it comes out clear, the
@@ -392,7 +396,7 @@ PrintJob buildTextTestJob() {
 ///
 /// It is still deliberately SHORT — this is the slip you print repeatedly while
 /// triaging an unknown printer, and it is charged to the shop's paper roll.
-Future<List<int>> buildTestReceipt({bool cutAtEnd = false}) async {
+Future<ReceiptBytes> buildTestReceipt({bool cutAtEnd = false}) async {
   final profile = await CapabilityProfile.load();
   final g = Generator(PaperSize.mm58, profile);
   final width = PaperSize.mm58.width;
@@ -428,13 +432,10 @@ Future<List<int>> buildTestReceipt({bool cutAtEnd = false}) async {
   ];
 
   final raster = await renderReceiptRaster(width: width, blocks: blocks);
-  final out = <int>[];
-  out.addAll(await escPosRaster(g, raster));
+  final picture = await escPosRaster(g, raster);
   // Same cutterless-head reasoning as the voucher receipt above — and it matters
   // more here, because this is the slip you print repeatedly while triaging an
   // unknown printer. A cut on a cutterless head spends a receipt's worth of
   // paper per probe.
-  out.addAll(g.feed(2));
-  if (cutAtEnd) out.addAll(g.cut());
-  return out;
+  return picture.followedBy([...g.feed(2), if (cutAtEnd) ...g.cut()]);
 }

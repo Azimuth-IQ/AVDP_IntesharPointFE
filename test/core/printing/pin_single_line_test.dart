@@ -105,6 +105,7 @@ void main() {
       timestamp: DateTime(2026, 8, 1, 12, 0),
       labelPin: 'الرقم السري',
     );
-    expect(bytes, isNotEmpty);
+    expect(bytes.link, isNotEmpty);
+    expect(bytes.service, isNotEmpty);
   });
 }

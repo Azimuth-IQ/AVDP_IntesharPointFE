@@ -84,7 +84,22 @@ img.Image _grayscaleRaster((Uint8List, int, int) job) {
   return img.grayscale(image);
 }
 
-/// The ESC/POS raster command for [raster], built off the UI isolate.
+/// One receipt as printer bytes, both ways (PROD-124).
+class ReceiptBytes {
+  /// For a printer at the end of a link (Bluetooth, USB, network): the picture in strips ([rasterStripCuts]).
+  final List<int> link;
+
+  /// For a print service on the terminal itself (the Sunmi and ROVOO built-in heads): the picture as ONE command.
+  final List<int> service;
+
+  const ReceiptBytes({required this.link, required this.service});
+
+  /// The same receipt with [tail] (paper feed, cut) after the picture.
+  ReceiptBytes followedBy(List<int> tail) =>
+      ReceiptBytes(link: [...link, ...tail], service: [...service, ...tail]);
+}
+
+/// The ESC/POS picture commands for [raster], built off the UI isolate.
 ///
 /// `Generator.imageRaster` walks every pixel of the receipt in pure Dart (copy,
 /// grayscale, invert, then bit-packing ~400k pixels into a growable list) — tens
@@ -92,29 +107,140 @@ img.Image _grayscaleRaster((Uint8List, int, int) job) {
 /// right after every sale. The generator is copied into the worker; the only state
 /// it mutates there is its current style, and nothing after the raster in a
 /// receipt depends on it (feed/cut carry no style).
-Future<List<int>> escPosRaster(Generator g, img.Image raster) =>
+Future<ReceiptBytes> escPosRaster(Generator g, img.Image raster) =>
     compute(_escPosRasterJob, (g, raster));
 
 /// PROD-100 (11 Dec, a shop's printer fed metres of random characters): the receipt used to go out as ONE picture
 /// command (`GS v 0`) of 20–47 KB. A printer that loses a few of those bytes — a dropped Bluetooth link, a full buffer —
 /// stays inside the picture, swallows what follows as picture data and then prints the rest as text. Sent as strips of
-/// [rasterStripRows] rows, a loss spoils one strip and the next strip's command puts the printer back in step. The
-/// native Bluetooth resync (`SppPrinterChannel.RESYNC`, 6400 blank bytes) is sized to finish one strip.
+/// about [rasterStripRows] rows, a loss spoils one strip and the next strip's command puts the printer back in step.
+/// The native Bluetooth resync (`SppPrinterChannel.RESYNC`) is sized to finish the tallest strip ([rasterStripMaxRows]).
 const rasterStripRows = 128;
 
-List<int> _escPosRasterJob((Generator, img.Image) job) => escPosRasterStrips(job.$1, job.$2);
+/// PROD-124: a strip may grow to this many rows to reach white space — a QR, a logo or the framed PIN stays in one
+/// strip. 256 rows × 48 bytes = 12,288 bytes; `SppPrinterChannel.RESYNC` covers it.
+const rasterStripMaxRows = 256;
 
-/// [image] as consecutive `GS v 0` strips of at most [rasterStripRows] rows (see [rasterStripRows]).
-@visibleForTesting
-List<int> escPosRasterStrips(Generator g, img.Image image, {int rows = rasterStripRows}) {
-  if (image.height <= rows) return g.imageRaster(image);
-  final out = <int>[];
-  for (var y = 0; y < image.height; y += rows) {
-    final h = y + rows > image.height ? image.height - y : rows;
-    out.addAll(g.imageRaster(img.copyCrop(image, x: 0, y: y, width: image.width, height: h)));
+/// PROD-124: the shortest strip a cut may leave behind it.
+const rasterStripMinRows = 32;
+
+/// PROD-124: a cut needs this many blank rows on each side of it, so it sits between two parts of the receipt and
+/// never inside one (the 1-row gaps between a QR's squares do not count).
+const rasterCutMargin = 2;
+
+/// `ESC a 1` — centre what follows. The library sent it before the picture; kept, once, so a picture narrower than
+/// the head (an 80 mm printer) still prints centred.
+const _alignCentre = [0x1B, 0x61, 0x31];
+
+ReceiptBytes _escPosRasterJob((Generator, img.Image) job) => escPosRasterBothWays(job.$1, job.$2);
+
+/// One picture, packed for the printer: [widthBytes] bytes a row, [rows] rows, a set bit is a dot.
+class _Packed {
+  final int density;
+  final int widthBytes;
+  final int rows;
+  final List<int> data;
+  const _Packed(this.density, this.widthBytes, this.rows, this.data);
+
+  /// One `GS v 0` command for rows [from, to).
+  List<int> command(int from, int to) => [
+        0x1D, 0x76, 0x30, density,
+        widthBytes & 0xFF, (widthBytes >> 8) & 0xFF,
+        (to - from) & 0xFF, ((to - from) >> 8) & 0xFF,
+        ...data.sublist(from * widthBytes, to * widthBytes),
+      ];
+
+  bool blank(int row) {
+    final end = (row + 1) * widthBytes;
+    for (var i = row * widthBytes; i < end; i++) {
+      if (data[i] != 0) return false;
+    }
+    return true;
   }
-  return out;
 }
+
+/// The library's picture command for [image], taken apart. Null if it is not the plain `GS v 0` we expect.
+///
+/// PROD-124 (owner, 19 Dec: on a ROVOO the shop logo, the company logo, the card name, the QR and the expiry line each
+/// came out «broken with a white stripe in the middle and the rest shifted below»): before every picture command the
+/// library also sends its text style, and that always ends with `FS .` (1C 2E, «cancel Kanji mode»). The ROVOO print
+/// service does not know that command and prints it as a line of text — an empty-looking line with a small «▯.» at its
+/// start. While a receipt was ONE picture that line came out once, above the receipt (the stray mark of PROD-063,
+/// 2 Dec). Since the receipt goes out in strips (PROD-100, 11 Dec) it came out before EVERY strip: a white stripe
+/// through whatever stood at rows 128, 256, 384…, and a stop and start of the head each time. So only the picture
+/// command itself is taken from the library; nothing is sent before a strip or between two strips.
+_Packed? _pack(Generator g, img.Image image) {
+  final cmd = g.imageRaster(image);
+  final limit = cmd.length - 8 < 64 ? cmd.length - 8 : 64;
+  for (var i = 0; i <= limit; i++) {
+    if (cmd[i] != 0x1D || cmd[i + 1] != 0x76 || cmd[i + 2] != 0x30) continue;
+    final wb = cmd[i + 4] | (cmd[i + 5] << 8);
+    final rows = cmd[i + 6] | (cmd[i + 7] << 8);
+    if (rows != image.height || wb <= 0 || cmd.length - (i + 8) != wb * rows) return null;
+    return _Packed(cmd[i + 3], wb, rows, cmd.sublist(i + 8));
+  }
+  return null;
+}
+
+/// Where the strips of a picture end (the last entry is its height), for [blank] rows of a picture [rows] tall.
+///
+/// PROD-124: a cut is put in white space — at least [rasterCutMargin] blank rows on each side — nearest to
+/// [rasterStripRows] rows after the last cut, between [rasterStripMinRows] and [rasterStripMaxRows]. A printer that
+/// pauses between two picture commands (waiting for the next strip over Bluetooth) then pauses between two parts of
+/// the receipt, never across a logo, a line of text or the QR. Only a part taller than [rasterStripMaxRows] with no
+/// white space inside is cut through, at [rasterStripRows], as every strip was before.
+@visibleForTesting
+List<int> rasterStripCuts(int rows, bool Function(int row) blank) {
+  bool clean(int cut) {
+    for (var r = cut - rasterCutMargin; r < cut + rasterCutMargin; r++) {
+      if (r < 0 || r >= rows || !blank(r)) return false;
+    }
+    return true;
+  }
+
+  final cuts = <int>[];
+  var from = 0;
+  while (rows - from > rasterStripRows) {
+    final target = from + rasterStripRows;
+    final lo = from + rasterStripMinRows;
+    final hi = from + rasterStripMaxRows < rows ? from + rasterStripMaxRows : rows - 1;
+    int? cut;
+    for (var d = 0; cut == null && (target - d >= lo || target + d <= hi); d++) {
+      if (target + d <= hi && clean(target + d)) {
+        cut = target + d;
+      } else if (d > 0 && target - d >= lo && clean(target - d)) {
+        cut = target - d;
+      }
+    }
+    cuts.add(cut ?? target);
+    from = cuts.last;
+  }
+  cuts.add(rows);
+  return cuts;
+}
+
+/// [image] both ways: as strips for a link and as one picture for a print service (see [ReceiptBytes]).
+@visibleForTesting
+ReceiptBytes escPosRasterBothWays(Generator g, img.Image image) {
+  final p = _pack(g, image);
+  if (p == null) {
+    // Not the command we know how to take apart: send what the library built, as before. A receipt must print.
+    final whole = g.imageRaster(image);
+    return ReceiptBytes(link: whole, service: whole);
+  }
+  final blank = List<bool>.generate(p.rows, p.blank, growable: false);
+  final link = <int>[..._alignCentre];
+  var from = 0;
+  for (final to in rasterStripCuts(p.rows, (row) => blank[row])) {
+    link.addAll(p.command(from, to));
+    from = to;
+  }
+  return ReceiptBytes(link: link, service: [..._alignCentre, ...p.command(0, p.rows)]);
+}
+
+/// [image] as consecutive `GS v 0` strips (see [rasterStripCuts]) — what a printer on a link gets.
+@visibleForTesting
+List<int> escPosRasterStrips(Generator g, img.Image image) => escPosRasterBothWays(g, image).link;
 
 /// One vertical element of the receipt.
 abstract class ReceiptBlock {

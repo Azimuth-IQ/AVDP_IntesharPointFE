@@ -147,6 +147,11 @@ whole design; do not add a path that re-renders content instead of sending bytes
   `buildVoucherPrintJob()` returns a `PrintJob` = ESC/POS bytes **+** a plain-text twin
   that ONLY the lossy vendor-intent path may use. Callers build one job and never branch
   on the terminal's brand.
+- **PROD-124 (19 Dec): the picture has two forms of the same pixels.** `PrintJob.bytes` = strips cut in white
+  space, for a printer on a link (Bluetooth, USB, network); `PrintJob.serviceBytes` = ONE picture, for the built-in
+  print services (Sunmi, ROVOO/Centerm). A receipt is `ESC a 1`, `GS v 0` commands back to back, the paper feed —
+  **never call `Generator.imageRaster`/`text` straight into a receipt**: the library puts `FS .` before each one and
+  the ROVOO prints it as an empty line (white stripes through the receipt). Use `escPosRaster` (`receipt_raster.dart`).
 - `PrinterService` (`lib/core/printing/printer_service.dart`, provider
   `printerServiceProvider`) owns the connection; its `send(PrintJob)` is the only code
   that knows how bytes reach paper. `PrintQueue` serializes jobs.

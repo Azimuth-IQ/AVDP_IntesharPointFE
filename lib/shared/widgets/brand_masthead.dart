@@ -4,6 +4,7 @@ import 'package:inteshar/app/theme.dart';
 import 'package:inteshar/features/auth/application/auth_controller.dart';
 import 'package:inteshar/shared/widgets/design_system.dart';
 import 'package:inteshar/core/utils/image_decode.dart';
+import 'package:inteshar/core/images/net_picture.dart';
 
 /// Widest a white-label logo may render, as a multiple of its slot height
 /// (UX-117). 4:1 covers a normal wordmark; anything wider is scaled down to fit
@@ -70,7 +71,7 @@ class BrandMasthead extends ConsumerWidget {
                 maxHeight: h,
                 maxWidth: h * _kLogoMaxAspect,
               ),
-              child: Image.network(
+              child: NetPicture(
                 logoUrl,
                 fit: BoxFit.contain,
                 cacheHeight: decodePx(context, h),

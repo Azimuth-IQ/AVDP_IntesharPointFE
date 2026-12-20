@@ -3,6 +3,7 @@ import 'package:inteshar/app/theme.dart';
 import 'package:inteshar/core/utils/image_decode.dart';
 import 'package:inteshar/shared/widgets/design_system.dart';
 import 'package:inteshar/shared/widgets/responsive.dart';
+import 'package:inteshar/core/images/net_picture.dart';
 
 /// PROD-025 (the client's example, 22 Nov): a POS home tile is the picture, edge to edge, with only
 /// the name under it — for a company and for a card type alike. The price, the "available" line and
@@ -94,7 +95,7 @@ class PosPictureTile extends StatelessWidget {
                       // transparent PNG must not pick up the dark theme's surface.
                       ColoredBox(
                         color: Colors.white,
-                        child: Image.network(
+                        child: NetPicture(
                           url,
                           fit: BoxFit.contain,
                           cacheWidth: decodePx(context, decodeWidth),

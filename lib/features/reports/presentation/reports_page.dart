@@ -26,6 +26,7 @@ import 'package:inteshar/shared/widgets/entity_search_picker.dart';
 import 'package:inteshar/shared/widgets/error_state.dart';
 import 'package:inteshar/shared/widgets/responsive.dart';
 import 'package:inteshar/core/utils/image_decode.dart';
+import 'package:inteshar/core/images/net_picture.dart';
 
 /// The Reports section (client spec `Docs/spec/سستم.xlsx` → التقارير). Phase 1 (Prices #7,
 /// Stock #8, Detailed #9) + Phase 2 (POS balances #1, Agent balances #2, Transfers #3).
@@ -2403,7 +2404,7 @@ class _StockReport extends StatelessWidget {
                     // to a screen reader an unlabelled image leaves the card
                     // anonymous until the name below it. The SKU name is the
                     // description.
-                    : Image.network(art,
+                    : NetPicture(art,
                         semanticLabel: sku.name,
                         width: double.infinity,
                         fit: BoxFit.cover,

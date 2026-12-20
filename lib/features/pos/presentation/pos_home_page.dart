@@ -60,6 +60,7 @@ import 'package:inteshar/shared/widgets/empty_state.dart';
 import 'package:inteshar/shared/widgets/error_state.dart';
 import 'package:inteshar/shared/widgets/responsive.dart';
 import 'package:inteshar/shared/widgets/sheet_frame.dart';
+import 'package:inteshar/core/images/net_picture.dart';
 
 class PosHomePage extends ConsumerStatefulWidget {
   const PosHomePage({super.key});
@@ -968,7 +969,7 @@ class _HomeSliderState extends State<_HomeSlider> {
                   controller: _controller,
                   itemCount: widget.urls.length,
                   onPageChanged: (i) => setState(() => _page = i),
-                  itemBuilder: (context, i) => Image.network(
+                  itemBuilder: (context, i) => NetPicture(
                     widget.urls[i],
                     fit: BoxFit.cover,
                     width: double.infinity,
@@ -1836,7 +1837,7 @@ class _VoucherSheetState extends ConsumerState<_VoucherSheet> {
                       // Branding logos actually printed on the receipt, gated by the template
                       // toggles: the owning Main Agent's logo, then the SKU's company logo.
                       if (t.showAgentLogo && (_agentLogoUrl ?? '').trim().isNotEmpty) ...[
-                        Image.network(_agentLogoUrl!,
+                        NetPicture(_agentLogoUrl!,
                             height: 44,
                             cacheHeight: decodePx(context, 44, minRatio: 3),
                             fit: BoxFit.contain,
@@ -1845,7 +1846,7 @@ class _VoucherSheetState extends ConsumerState<_VoucherSheet> {
                         const SizedBox(height: 8),
                       ],
                       if (t.showCompanyLogo && (_companyLogoUrl ?? '').trim().isNotEmpty) ...[
-                        Image.network(_companyLogoUrl!,
+                        NetPicture(_companyLogoUrl!,
                             height: 36,
                             cacheHeight: decodePx(context, 36, minRatio: 3),
                             fit: BoxFit.contain,

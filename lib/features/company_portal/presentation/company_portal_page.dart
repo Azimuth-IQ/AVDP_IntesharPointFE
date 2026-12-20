@@ -10,6 +10,7 @@ import 'package:inteshar/features/company_portal/data/company_portal_repository.
 import 'package:inteshar/features/company_portal/domain/company_portal_models.dart';
 import 'package:inteshar/shared/widgets/empty_state.dart';
 import 'package:inteshar/shared/widgets/error_state.dart';
+import 'package:inteshar/core/images/net_picture.dart';
 
 /// PROD-037: the ONE screen of a telecom company's account (Asiacell, Zain) — the cards of
 /// its own card types uploaded into the system, per day, governorate and category. No
@@ -151,7 +152,7 @@ class _CompanyPortalPageState extends ConsumerState<CompanyPortalPage> {
                   padding: const EdgeInsetsDirectional.only(end: IntesharSpacing.sm),
                   child: ClipRRect(
                     borderRadius: BorderRadius.circular(IntesharRadii.xs),
-                    child: Image.network(info.companyLogoUrl,
+                    child: NetPicture(info.companyLogoUrl,
                         height: 32, width: 32, fit: BoxFit.cover,
                         errorBuilder: (_, _, _) => const SizedBox.shrink()),
                   ),

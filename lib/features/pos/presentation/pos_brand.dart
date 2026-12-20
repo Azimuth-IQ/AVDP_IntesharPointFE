@@ -4,6 +4,7 @@ import 'package:inteshar/app/theme.dart';
 import 'package:inteshar/core/utils/image_decode.dart';
 import 'package:inteshar/features/auth/application/auth_controller.dart';
 import 'package:inteshar/shared/widgets/brand_band.dart';
+import 'package:inteshar/core/images/net_picture.dart';
 
 /// B-083: white-label helpers for the POS session. The POS follows the owning
 /// Main-Agent's brand (logo + colours) and the shop's own name — never the
@@ -39,7 +40,7 @@ class PosBrandMark extends ConsumerWidget {
     final color = tint ?? cs.onSurface;
     final logo = posAgentLogo(ref);
     if (logo.isNotEmpty) {
-      return Image.network(
+      return NetPicture(
         logo,
         height: size,
         // Decode at the drawn height, not the uploaded original (see decodePx).
@@ -114,7 +115,7 @@ class PosBrandHero extends ConsumerWidget {
                 color: Colors.white,
                 borderRadius: BorderRadius.circular(IntesharRadii.md),
               ),
-              child: Image.network(
+              child: NetPicture(
                 logo,
                 height: wide ? 64 : 40,
                 cacheHeight: decodePx(context, wide ? 64 : 40),

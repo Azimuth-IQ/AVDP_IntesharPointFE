@@ -5,6 +5,7 @@ import 'package:inteshar/app/theme.dart';
 import 'package:inteshar/features/auth/data/login_brand.dart';
 import 'package:inteshar/l10n/app_localizations.dart';
 import 'package:inteshar/shared/widgets/brand_star.dart';
+import 'package:inteshar/core/images/net_picture.dart';
 
 /// PROD-006: what the sign-in header shows right now — the device's remembered agent, Inteshar, or
 /// nothing — from the remembered brand and HQ's switch.
@@ -29,7 +30,7 @@ class _AgentLogo extends StatelessWidget {
     height: height,
     child: Align(
       alignment: AlignmentDirectional.centerStart,
-      child: Image.network(
+      child: NetPicture(
         url,
         height: height,
         fit: BoxFit.contain,

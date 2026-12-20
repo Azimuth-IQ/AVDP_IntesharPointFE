@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:inteshar/core/utils/image_decode.dart';
 import 'package:inteshar/features/auth/application/auth_controller.dart';
+import 'package:inteshar/core/images/net_picture.dart';
 
 /// Paints the signed-in account's white-label **background image** (its nearest
 /// Main-Agent brand) subtly behind [child], so an agent's identity carries into
@@ -32,7 +33,7 @@ class BrandBackdrop extends ConsumerWidget {
       children: [
         Positioned.fill(
           child: RepaintBoundary(
-            child: Image.network(
+            child: NetPicture(
               url,
               fit: BoxFit.cover,
               opacity: AlwaysStoppedAnimation(opacity),

@@ -15,7 +15,8 @@ class AppNotification {
   final String audienceType;       // ALL | TIER | ENTITY
   final String audienceTier;       // AGENT1 | AGENT2 | STORE — only when type == TIER
   final String audienceEntityId;   // only when type == ENTITY
-  final String audienceEntityName; // denormalized; may be empty
+  final String audienceEntityName; // the addressee's display name (PROD-120); empty from an older server
+  final String audienceEntityType; // its tier, e.g. INTESHAR (PROD-120); empty from an older server
   final List<String> audienceTiers;     // multi-tier targeting (audience == TIER)
   final List<String> audienceEntityIds; // multi-entity targeting (audience == ENTITY)
   final bool posOnly;                    // narrowed to POS operators within the scope
@@ -32,6 +33,7 @@ class AppNotification {
     this.audienceTier = '',
     this.audienceEntityId = '',
     this.audienceEntityName = '',
+    this.audienceEntityType = '',
     this.audienceTiers = const [],
     this.audienceEntityIds = const [],
     this.posOnly = false,
@@ -40,6 +42,18 @@ class AppNotification {
     this.sentAt,
     this.isRead = false,
   });
+
+  /// PROD-120 (Ahmed, 17 Dec): who a notice to ONE account is addressed to, in words.
+  ///
+  /// The head office is «المقر الرئيسي» — its record is named after the platform and its id is `inteshar-root`, and
+  /// that id on the chip read as an agent nobody had created. Any other account is its name. The raw id is the last
+  /// resort, for a server that does not send names yet.
+  String audienceEntityLabel({required bool arabic}) {
+    if (audienceEntityType == 'INTESHAR' || audienceEntityId == 'inteshar-root') {
+      return arabic ? 'المقر الرئيسي' : 'Head office';
+    }
+    return audienceEntityName.isNotEmpty ? audienceEntityName : audienceEntityId;
+  }
 
   // Wire keys come from the backend NotificationRow: audience / tierType / entityId /
   // createdBy / createdAt / read (NOT audienceType/senderName/sentAt/isRead). The FE
@@ -51,8 +65,9 @@ class AppNotification {
         audienceType: j['audience'] as String? ?? 'ALL',
         audienceTier: j['tierType'] as String? ?? '',
         audienceEntityId: j['entityId'] as String? ?? '',
-        // Backend does not denormalize an entity name; left empty for the UI.
+        // PROD-120: the server names the one account a notice is addressed to (older servers send neither).
         audienceEntityName: j['audienceEntityName'] as String? ?? '',
+        audienceEntityType: j['audienceEntityType'] as String? ?? '',
         audienceTiers: (j['tierTypes'] as List<dynamic>?)?.cast<String>() ?? const [],
         audienceEntityIds: (j['entityIds'] as List<dynamic>?)?.cast<String>() ?? const [],
         posOnly: j['posOnly'] as bool? ?? false,
@@ -86,6 +101,7 @@ class AppNotification {
     String? audienceTier,
     String? audienceEntityId,
     String? audienceEntityName,
+    String? audienceEntityType,
     List<String>? audienceTiers,
     List<String>? audienceEntityIds,
     bool? posOnly,
@@ -102,6 +118,7 @@ class AppNotification {
         audienceTier: audienceTier ?? this.audienceTier,
         audienceEntityId: audienceEntityId ?? this.audienceEntityId,
         audienceEntityName: audienceEntityName ?? this.audienceEntityName,
+        audienceEntityType: audienceEntityType ?? this.audienceEntityType,
         audienceTiers: audienceTiers ?? this.audienceTiers,
         audienceEntityIds: audienceEntityIds ?? this.audienceEntityIds,
         posOnly: posOnly ?? this.posOnly,

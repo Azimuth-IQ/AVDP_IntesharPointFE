@@ -532,7 +532,7 @@ class _HistoryCard extends StatelessWidget {
         final count = n.audienceEntityIds.isNotEmpty ? n.audienceEntityIds.length : 1;
         return count > 1
             ? s.selected(count)
-            : (n.audienceEntityName.isNotEmpty ? n.audienceEntityName : n.audienceEntityId);
+            : n.audienceEntityLabel(arabic: Localizations.localeOf(context).languageCode == 'ar'); // PROD-120
       }
       return s.toEveryone;
     }

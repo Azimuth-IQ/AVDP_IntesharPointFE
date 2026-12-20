@@ -393,9 +393,8 @@ class _DetailSheet extends StatelessWidget {
     String audienceValue() {
       if (n.audienceType == 'TIER') return s.audienceTier(n.audienceTier);
       if (n.audienceType == 'ENTITY') {
-        final label = n.audienceEntityName.isNotEmpty
-            ? n.audienceEntityName
-            : n.audienceEntityId;
+        // PROD-120: the addressee by name — «المقر الرئيسي» for the head office — never its raw id.
+        final label = n.audienceEntityLabel(arabic: Localizations.localeOf(context).languageCode == 'ar');
         return s.audienceEntity(label);
       }
       return s.audienceAll;

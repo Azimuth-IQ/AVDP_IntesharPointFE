@@ -153,12 +153,16 @@ class _EntityDirectoryPageState extends ConsumerState<EntityDirectoryPage> {
   // screen they open to ask "how is my network doing".
   //
   // Balance and recent sales are the figures that actually move, and both
-  // already exist server-side. They are fetched ONCE per load (not per row) and
-  // are OMITTED — header and cells together — whenever the server won't hand
-  // them over, because a confident zero is worse than a missing column.
+  // already exist server-side. They are OMITTED — header and cells together —
+  // whenever the server won't hand them over, because a confident zero is worse
+  // than a missing column.
+  //
+  // PROD-137: the balances are asked for the rows ON SCREEN, as each batch of
+  // rows arrives (one request per batch). They used to come from the balances
+  // report of the whole network, capped at 1,000 accounts — so a large agent's
+  // later rows had no figure, and each of those requests read the whole network
+  // on the server.
   static const int _soldWindowDays = 30;
-  static const int _rosterPageSize = 200;
-  static const int _rosterMaxPages = 5;
 
   Map<String, num> _balances = {};
   Map<String, int> _sold = {};
@@ -240,6 +244,7 @@ class _EntityDirectoryPageState extends ConsumerState<EntityDirectoryPage> {
         _listLoading = false;
         _listLoadingMore = false;
       });
+      unawaited(_fillBalances(res.items.map((e) => e.id)));
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -297,6 +302,7 @@ class _EntityDirectoryPageState extends ConsumerState<EntityDirectoryPage> {
         _root = root;
         _expanded.add(root.id); // root expanded by default
       });
+      unawaited(_fillBalances([root.id]));
       await _loadChildren(root.id);
 
       // Re-open what was open. Quietly: a branch whose parent was just deleted
@@ -333,6 +339,7 @@ class _EntityDirectoryPageState extends ConsumerState<EntityDirectoryPage> {
         _hasMore[parentId] = res.hasMore;
         _page[parentId] = nextPage;
       });
+      unawaited(_fillBalances(res.items.map((e) => e.id)));
       return true;
     } catch (e) {
       if (mounted && !quiet) {
@@ -360,7 +367,29 @@ class _EntityDirectoryPageState extends ConsumerState<EntityDirectoryPage> {
 
   // ─── Metrics (UX-19) ───────────────────────────────────────────────────────
 
-  /// Fetches the two figures shown beside a name, for the whole subtree at once.
+  /// PROD-137: reads the balance figure of rows that have just been put on screen and do not have one yet — one
+  /// request for the batch. Only for a viewer who is shown the figure columns (VIEW_REPORTS, as before). Silent on
+  /// failure: the column is simply left out, and the directory itself still works.
+  Future<void> _fillBalances(Iterable<String> ids) async {
+    if (!mounted) return;
+    final viewer = ref.read(authStateProvider).valueOrNull;
+    if (viewer is! AuthAuthenticated || !viewer.can({Capability.VIEW_REPORTS})) return;
+    final need = ids.where((id) => id.isNotEmpty && !_balances.containsKey(id)).toSet();
+    if (need.isEmpty) return;
+    try {
+      final got = await PricingRepository(ref.read(apiClientProvider)).balancesOf(need);
+      if (!mounted) return;
+      setState(() {
+        _balances = {..._balances, ...got};
+        _balancesReady = true;
+      });
+    } catch (_) {
+      // Column omitted.
+    }
+  }
+
+  /// Fetches the two figures shown beside a name: the balances of the rows on screen (PROD-137), and the sales of
+  /// the whole subtree over the window.
   ///
   /// Both feeds are section-gated server-side (HQ can hide reporting for an
   /// agent and everything under it), so each is allowed to fail on its own and
@@ -385,28 +414,15 @@ class _EntityDirectoryPageState extends ConsumerState<EntityDirectoryPage> {
     });
     final reports = ReportsRepository(ref.read(apiClientProvider));
 
-    // Balance: one roster for the subtree, keyed by entity id — exact at every
-    // tier (inventory-backed for HQ/Main Agent, wallet points below). Capped, so
-    // a very large tree leaves the tail without a figure rather than stalling.
-    try {
-      final acc = <String, num>{};
-      for (var p = 0; p < _rosterMaxPages; p++) {
-        final res = await reports.balancesRoster(
-            rootId: rootId, page: p, size: _rosterPageSize);
-        for (final r in res.items) {
-          if (r.entityId.isNotEmpty) acc[r.entityId] = r.available;
-        }
-        if (!res.hasMore) break;
-      }
-      if (mounted) {
-        setState(() {
-          _balances = acc;
-          _balancesReady = true;
-        });
-      }
-    } catch (_) {
-      // Column omitted. Deliberately silent: the directory itself still works.
-    }
+    // Balance: exact at every tier (inventory-backed for HQ/Main Agent, wallet
+    // points below). PROD-137: for the rows already on screen; rows that arrive
+    // later ask for theirs (see [_fillBalances]).
+    await _fillBalances([
+      if (_root != null) _root!.id,
+      for (final rows in _children.values) ...rows.map((e) => e.id),
+      ..._items.map((e) => e.id),
+    ]);
+    if (!mounted) return;
 
     // Sales: aggregated per shop over the window. Only shops ever sell, so this
     // map is keyed by store id and rolled up for agents in [_soldFor].

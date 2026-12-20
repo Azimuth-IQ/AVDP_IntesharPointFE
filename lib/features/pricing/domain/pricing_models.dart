@@ -1,3 +1,5 @@
+import 'package:inteshar/features/entities/domain/entity_summary_row.dart' show shopOwnerText;
+
 /// A governorate sub-row within a [CategoryPriceRow] — pricing for one
 /// (category × governorate). Effective price falls back governorate → SKU-wide → official.
 /// `governorate` '' is the category-wide base row.
@@ -134,6 +136,58 @@ class AgentBalance {
         grantsOut: (j['grantsOut'] as num?) ?? 0,
         available: (j['available'] as num?) ?? 0,
         inventoryBacked: j['inventoryBacked'] as bool? ?? false,
+      );
+}
+
+/// PROD-137: the accounts directly under the caller, from `GET /api/balance/children-credit` — how many there are,
+/// how many have nothing left, and the few with the least (lowest first). The home page shows exactly this; it used to
+/// download the balance of every account in the network to work it out.
+class ChildrenCredit {
+  final int total;
+  final int dry;
+  final List<ChildCreditRow> lowest;
+
+  const ChildrenCredit({this.total = 0, this.dry = 0, this.lowest = const []});
+
+  factory ChildrenCredit.fromJson(Map<String, dynamic> j) => ChildrenCredit(
+        total: (j['total'] as num?)?.toInt() ?? 0,
+        dry: (j['dry'] as num?)?.toInt() ?? 0,
+        lowest: ((j['lowest'] as List<dynamic>?) ?? const [])
+            .map((e) => ChildCreditRow.fromJson((e as Map).cast<String, dynamic>()))
+            .toList(),
+      );
+}
+
+/// One account under the caller and what it has left; a shop also carries its owner's name and phone (PROD-077).
+class ChildCreditRow {
+  final String id;
+  final String name;
+  final String type;
+  final String ownerName;
+  final String ownerPhone;
+  final num available;
+
+  const ChildCreditRow({
+    this.id = '',
+    this.name = '',
+    this.type = '',
+    this.ownerName = '',
+    this.ownerPhone = '',
+    this.available = 0,
+  });
+
+  String get label => name.isNotEmpty ? name : id;
+
+  /// PROD-077: «owner · phone», shown under a shop's name; '' when neither is known.
+  String get ownerLine => shopOwnerText(ownerName, ownerPhone);
+
+  factory ChildCreditRow.fromJson(Map<String, dynamic> j) => ChildCreditRow(
+        id: j['id'] as String? ?? '',
+        name: j['name'] as String? ?? '',
+        type: j['type'] as String? ?? '',
+        ownerName: j['ownerName'] as String? ?? '',
+        ownerPhone: j['ownerPhone'] as String? ?? '',
+        available: (j['available'] as num?) ?? 0,
       );
 }
 

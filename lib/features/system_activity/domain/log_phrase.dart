@@ -107,6 +107,8 @@ const Map<String, (String, String)> _routes = {
   // ── money ───────────────────────────────────────────────────────────────
   '/balance/reclaim': ('Balance taken back', 'استرجاع رصيد'),
   '/balance/grant': ('Balance transfer', 'تحويل رصيد'),
+  '/balance/bulk': ('Balances of listed accounts', 'أرصدة الحسابات المعروضة'),
+  '/balance/children-credit': ('Credit of the accounts below', 'رصيد الحسابات التابعة'),
   '/balance/grants': ('Transfer history', 'سجل التحويلات'),
   '/balance': ('Balance check', 'استعلام رصيد'),
   '/pricing/set-bulk': ('Prices uploaded', 'رفع الأسعار'),

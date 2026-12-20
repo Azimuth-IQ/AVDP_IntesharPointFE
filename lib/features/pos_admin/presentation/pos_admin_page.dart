@@ -28,7 +28,7 @@ import 'package:inteshar/features/pos_admin/domain/pos_slot_balance.dart';
 import 'package:inteshar/features/pos_admin/presentation/pos_network_view.dart';
 import 'package:inteshar/features/pos_admin/presentation/pos_shop_sheet.dart';
 import 'package:inteshar/features/pos_admin/presentation/store_pos_view.dart';
-import 'package:inteshar/features/reports/data/reports_repository.dart';
+import 'package:inteshar/features/pricing/data/pricing_repository.dart';
 import 'package:inteshar/shared/widgets/design_system.dart';
 import 'package:inteshar/shared/widgets/error_state.dart';
 import 'package:inteshar/shared/widgets/multi_select.dart';
@@ -355,9 +355,9 @@ class _PosAdminPageState extends ConsumerState<PosAdminPage> {
       final searching = _query.trim().isNotEmpty;
       final listId = searching ? _searchRootId : id;
       final first = await _repo.listPaged(entityId: listId, q: _query, size: _pageSize, tree: searching);
-      // UX-24: best-effort, and deliberately AFTER the list — a 403 here must
+      // UX-24: best-effort, and deliberately AFTER the list — a failure here must
       // cost the money column, never the shops.
-      final balances = await _storeBalances(listId);
+      final balances = await _balancesOf(first.items);
       if (!mounted) return;
       setState(() {
         _stores = first.items;
@@ -376,27 +376,19 @@ class _PosAdminPageState extends ConsumerState<PosAdminPage> {
     }
   }
 
-  /// Every STORE under [rootId] and what it has to spend, or null when the feed
-  /// is not available to this caller (UX-24). One paged roster call, not one
-  /// balance call per card.
-  Future<Map<String, num>?> _storeBalances(String rootId) async {
-    if (rootId.isEmpty) return null;
+  /// What each of [shops] has to spend, or null when the server will not say (UX-24: the money line is then left
+  /// out — never an invented zero).
+  ///
+  /// PROD-137: for the rows on screen only, in one request. This used to pull the balance of EVERY shop under the
+  /// agent — 200 rows a request, one request after the other (it stopped after 22, so a large agent's later shops
+  /// showed nothing) — before the list appeared, again for every pause while typing a search, and again after every
+  /// shop added: 10 to 38 seconds each time for the main agent.
+  Future<Map<String, num>?> _balancesOf(List<Entity> shops) async {
+    if (shops.isEmpty) return const {};
     try {
-      final api = ref.read(apiClientProvider);
-      final out = <String, num>{};
-      var page = 0;
-      while (true) {
-        final res = await ReportsRepository(api)
-            .balancesRoster(rootId: rootId, type: 'STORE', page: page, size: 200);
-        for (final r in res.items) {
-          out[r.entityId] = r.available;
-        }
-        if (!res.hasMore || page > 20) break;
-        page++;
-      }
-      return out;
+      return await PricingRepository(ref.read(apiClientProvider)).balancesOf(shops.map((e) => e.id));
     } catch (_) {
-      return null; // hide the column; never invent a zero
+      return null; // hide the figures; never invent a zero
     }
   }
 
@@ -411,9 +403,12 @@ class _PosAdminPageState extends ConsumerState<PosAdminPage> {
           page: _page + 1,
           size: _pageSize,
           tree: searching);
+      // PROD-137: the balances of the rows just added; the ones already on screen keep theirs.
+      final more = await _balancesOf(next.items);
       if (!mounted) return;
       setState(() {
         _stores = [..._stores, ...next.items];
+        if (more != null) _balances = {...?_balances, ...more};
         _hasMore = next.hasMore;
         _page += 1;
         _loadingMore = false;
@@ -755,9 +750,9 @@ class _PosAdminPageState extends ConsumerState<PosAdminPage> {
     // nowhere — so the single most common "the shop can't sell" cause was
     // invisible to the only people who get the phone call.
     final locationPending = store.profile?.locationConfirmedAt == null;
-    // UX-24: the roster is VIEW_REPORTS-gated. Null = we could not read it, and
-    // a missing line is honest where a confident "0 د.ع" would be a lie that
-    // sends a manager to top up a shop that is already funded.
+    // UX-24: null = we could not read it, and a missing line is honest where a
+    // confident "0 د.ع" would be a lie that sends a manager to top up a shop
+    // that is already funded.
     final balance = _balances?[store.id];
     final selecting = _selection.active;
     final selected = _selection.contains(store.id);

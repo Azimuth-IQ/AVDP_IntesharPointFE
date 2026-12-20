@@ -75,7 +75,8 @@ void main() {
     expect(src('lib/shared/widgets/entity_search_picker.dart'), contains('r.ownerLine'));
     expect(src('lib/features/system_activity/presentation/system_activity_page.dart'), contains('row.ownerLine'));
     expect(src('lib/features/agents/presentation/agent_detail_page.dart'), contains('row.ownerLine'));
-    expect(src('lib/features/dashboard/presentation/dashboard_page.dart'), contains('ownerLine: c.ownerLine'));
+    // PROD-137: the home page's rows now come from the server's credit summary, each with its own owner line.
+    expect(src('lib/features/dashboard/presentation/dashboard_page.dart'), contains('shown[i].ownerLine'));
     expect(src('lib/features/chat/presentation/chat_threads_page.dart'), contains('t.ownerLine'));
     expect(src('lib/features/balance_transfer/presentation/transfers_page.dart'),
         contains('shopOwnerText(g.destOwnerName, g.destOwnerPhone)'));

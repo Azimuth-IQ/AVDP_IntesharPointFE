@@ -84,13 +84,21 @@ class EntityRepository {
   /// Direct children of one node, paged (B-023 P1) — powers the load-on-expand
   /// hierarchy tree. Queries by the `parent` field server-side, so it is immune
   /// to the childrenIds-clearing bug that [readDirectChildren] works around.
+  ///
+  /// PROD-137: [q] narrows the list on the server (any part of the name, the owner's name or the phone — Arabic
+  /// letter variants folded) and [types] keeps only those tiers, so a page can ask for «my shops matching …» instead
+  /// of downloading every child to filter them here.
   Future<Paged<EntitySummaryRow>> children(
     String parentId, {
     int page = 0,
     int size = pageSize,
+    String? q,
+    List<EntityType>? types,
   }) async {
-    final response = await _api.get(Endpoints.entityChildren,
-        params: {'parentId': parentId, 'page': page, 'size': size});
+    final params = <String, dynamic>{'parentId': parentId, 'page': page, 'size': size};
+    if (q != null && q.trim().isNotEmpty) params['q'] = q.trim();
+    if (types != null && types.isNotEmpty) params['type'] = types.map((t) => t.name).join(',');
+    final response = await _api.get(Endpoints.entityChildren, params: params);
     return _api.unwrap(
         response, (d) => Paged.from(d, EntitySummaryRow.fromJson, size: size));
   }

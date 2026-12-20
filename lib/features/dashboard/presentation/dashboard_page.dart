@@ -7,16 +7,12 @@ import 'package:inteshar/core/auth/capabilities.dart';
 import 'package:inteshar/core/utils/formatters.dart';
 import 'package:inteshar/features/auth/application/auth_controller.dart';
 import 'package:inteshar/features/chat/presentation/supply_request.dart';
-import 'package:inteshar/features/entities/data/entity_repository.dart';
-import 'package:inteshar/core/api/paged.dart';
 import 'package:inteshar/features/entities/domain/entity.dart';
-import 'package:inteshar/features/entities/domain/entity_summary_row.dart';
 import 'package:inteshar/features/entities/domain/entity_type.dart';
 import 'package:inteshar/features/inventory/data/product_repository.dart';
 import 'package:inteshar/features/inventory/domain/sku_summary.dart';
 import 'package:inteshar/features/pricing/data/pricing_repository.dart';
 import 'package:inteshar/features/pricing/domain/pricing_models.dart';
-import 'package:inteshar/features/reports/data/reports_repository.dart';
 import 'package:inteshar/l10n/app_localizations.dart';
 import 'package:inteshar/shared/widgets/design_system.dart';
 import 'package:inteshar/shared/widgets/error_state.dart';
@@ -31,16 +27,15 @@ class _DashData {
   // flow is retired — HQ uploads stock directly; value moves as balance).
   final List<GrantRow> recentTransfers;
   final int childCount; // direct children
-  final List<EntitySummaryRow>
-  children; // direct children (for the balance transfer picker)
+  /// Whether anything sits directly under this account (the transfer shortcut is for an account that has someone to
+  /// send to).
+  final bool hasChildren;
   final AgentBalance balance;
 
-  /// UX-25: each DIRECT child's current balance. The dashboard already fetched
-  /// the children and threw them away; "which of my shops has run out of
-  /// credit" was unanswerable anywhere in the app. Null = the roster feed is
-  /// unavailable to this caller (it is VIEW_REPORTS-gated), which must render
-  /// as "not shown", never as a confident zero.
-  final List<_ChildCredit>? childCredit;
+  /// UX-25: "which of my shops has run out of credit" — the accounts DIRECTLY under this one: how many, how many
+  /// with nothing left, and the few with the least. PROD-137: one answer from the server, complete for an agent of
+  /// any size. Null = the server would not say, which must render as "not shown", never as a confident zero.
+  final ChildrenCredit? childCredit;
 
   /// Net credit this account has granted out in the current calendar month
   /// (take-backs are negative ledger rows, so they net off).
@@ -50,20 +45,11 @@ class _DashData {
     required this.stock,
     required this.recentTransfers,
     required this.childCount,
-    required this.children,
+    required this.hasChildren,
     required this.balance,
     required this.childCredit,
     required this.grantedThisMonth,
   });
-}
-
-/// One direct child and what it currently has to spend.
-class _ChildCredit {
-  final String id;
-  final String name;
-  final num available;
-  final String ownerLine; // PROD-077: a shop's owner name and phone
-  const _ChildCredit({required this.id, required this.name, required this.available, this.ownerLine = ''});
 }
 
 // ─── Page ────────────────────────────────────────────────────────────────────
@@ -86,28 +72,24 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
     _load();
   }
 
-  /// entityId → available balance, across the caller's subtree. Best-effort:
-  /// the roster feed is VIEW_REPORTS-gated and an agent may hold
-  /// CREATE_TRANSACTIONS without it, so a 403 returns null (= "don't show it")
-  /// rather than an empty map that would read as "everyone is at zero".
-  Future<Map<String, num>?> _rosterBalances(dynamic api, String rootId) async {
+  /// PROD-137: the credit of the accounts directly under this one, in ONE answer.
+  ///
+  /// The page used to pull the balance of every account in the network, 200 rows a request, one request after the
+  /// other, behind its spinner — 22 requests and 27 seconds for the main agent (and it stopped there, so the figures
+  /// covered part of the network) — plus the first 200 children, to work out three things the server can simply say.
+  /// Best-effort: null (= "don't show it") when the server will not answer, never an empty answer that would read as
+  /// "nobody is out of credit". A shop has nobody under it, so it does not ask.
+  Future<ChildrenCredit?> _childrenCredit(dynamic api, Entity entity) async {
+    if (entity.type == EntityType.STORE) return null;
     try {
-      final out = <String, num>{};
-      var page = 0;
-      while (true) {
-        final res = await ReportsRepository(api)
-            .balancesRoster(rootId: rootId, page: page, size: 200);
-        for (final r in res.items) {
-          out[r.entityId] = r.available;
-        }
-        if (!res.hasMore || page > 20) break;
-        page++;
-      }
-      return out;
+      return await PricingRepository(api).childrenCredit(limit: _creditRows);
     } catch (_) {
       return null;
     }
   }
+
+  /// The most rows the «رصيد الحسابات» card ever shows.
+  static const _creditRows = 8;
 
   /// UX-84: [silent] refreshes the tiles in place instead of blanking them.
   ///
@@ -137,30 +119,18 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
         // server already aggregates.
         ProductRepository(api).summaryByEntity(entity.id),
         PricingRepository(api).grants(),
-        EntityRepository(api).children(entity.id, size: 200),
-        _rosterBalances(api, entity.id),
+        _childrenCredit(api, entity),
       ]);
       final stock = results[0] as List<SkuSummary>;
       final grants = results[1] as List<GrantRow>;
       final transfers = grants.toList()
         ..sort((a, b) => '${b.date} ${b.time}'.compareTo('${a.date} ${a.time}'));
-      final children = (results[2] as Paged<EntitySummaryRow>).items;
-      final roster = results[3] as Map<String, num>?;
+      final credit = results[2] as ChildrenCredit?;
       // Balance is best-effort: a failure here must not blank the dashboard.
       AgentBalance balance = const AgentBalance();
       try {
         balance = await PricingRepository(api).balance();
       } catch (_) {}
-      // Direct children only — the roster covers the whole subtree, and "my
-      // shops" means the ones I can actually top up.
-      final credit = roster == null
-          ? null
-          : (children
-              .where((c) => roster.containsKey(c.id))
-              .map((c) => _ChildCredit(
-                  id: c.id, name: c.label, available: roster[c.id] ?? 0, ownerLine: c.ownerLine))
-              .toList()
-            ..sort((a, b) => a.available.compareTo(b.available)));
       final now = DateTime.now();
       final monthPrefix =
           '${now.year.toString().padLeft(4, '0')}-${now.month.toString().padLeft(2, '0')}';
@@ -175,7 +145,8 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
           stock: stock,
           recentTransfers: transfers.take(5).toList(),
           childCount: entity.childrenIds.length,
-          children: children,
+          // The live count when the server gave it; else what the session knows.
+          hasChildren: credit != null ? credit.total > 0 : entity.childrenIds.isNotEmpty,
           balance: balance,
           childCredit: credit,
           grantedThisMonth: granted,
@@ -308,7 +279,7 @@ class _DashContent extends StatelessWidget {
           child: _BalanceCard(
             entity: entity,
             balance: data.balance,
-            children: data.children,
+            hasChildren: data.hasChildren,
             canTransfer: canTransfer,
             onGranted: onRefresh,
           ),
@@ -435,7 +406,7 @@ class _KpiRow extends StatelessWidget {
   final int lowStockCount;
   final int lowStockThreshold;
   final bool showInventory;
-  final List<_ChildCredit>? childCredit;
+  final ChildrenCredit? childCredit;
   final num grantedThisMonth;
   final bool showCredit;
 
@@ -456,7 +427,7 @@ class _KpiRow extends StatelessWidget {
     final l = AppLocalizations.of(context)!;
     final ar = Localizations.localeOf(context).languageCode == 'ar';
     final credit = childCredit;
-    final dry = credit == null ? 0 : credit.where((c) => c.available <= 0).length;
+    final dry = credit?.dry ?? 0;
     final tiles = [
       _KpiTile(
         label: l.navChildren,
@@ -497,11 +468,11 @@ class _KpiRow extends StatelessWidget {
       // exactly one tile ("branches: 3") on the screen they open every morning.
       // Hidden entirely when the roster feed is unavailable — a confident "0
       // accounts out of credit" would be worse than no tile.
-      if (showCredit && credit != null && credit.isNotEmpty)
+      if (showCredit && credit != null && credit.total > 0)
         _KpiTile(
           label: ar ? 'حسابات بلا رصيد' : 'Accounts out of credit',
           value: Formatters.money(dry),
-          caption: ar ? 'من ${credit.length} حساب' : 'of ${credit.length} accounts',
+          caption: ar ? 'من ${Formatters.money(credit.total)} حساب' : 'of ${Formatters.money(credit.total)} accounts',
           icon: Icons.account_balance_wallet_outlined,
           tint: dry == 0 ? context.status.success : context.status.danger,
         ),
@@ -659,7 +630,7 @@ class _BodyRow extends StatelessWidget {
   final List<GrantRow> transfers;
   final Map<String, ({String name, int count})> lowSkus;
   final int lowStockThreshold;
-  final List<_ChildCredit>? childCredit;
+  final ChildrenCredit? childCredit;
   final AppLocalizations l;
 
   const _BodyRow({
@@ -691,9 +662,9 @@ class _BodyRow extends StatelessWidget {
         // both agent tiers — the Sub Agent dashboard was otherwise a balance
         // card and one tile.
         final credit = childCredit;
-        final creditCard = (transfersRoute != null && credit != null && credit.isNotEmpty)
+        final creditCard = (transfersRoute != null && credit != null && credit.total > 0)
             ? _ChildCreditCard(
-                rows: credit,
+                credit: credit,
                 onTopUp: () => ctx.go(transfersRoute),
               )
             : null;
@@ -747,18 +718,20 @@ class _BodyRow extends StatelessWidget {
 /// selling next. Zero-balance rows are called out; the rest still show a number
 /// so "low" can be judged rather than guessed.
 class _ChildCreditCard extends StatelessWidget {
-  final List<_ChildCredit> rows;
+  /// PROD-137: counted on the server over EVERY account directly under this one; [ChildrenCredit.lowest] is the few
+  /// poorest of them, already in order.
+  final ChildrenCredit credit;
   final VoidCallback onTopUp;
-  const _ChildCreditCard({required this.rows, required this.onTopUp});
+  const _ChildCreditCard({required this.credit, required this.onTopUp});
 
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final ar = Localizations.localeOf(context).languageCode == 'ar';
-    final dry = rows.where((r) => r.available <= 0).toList();
+    final dry = credit.dry;
     // Poorest first; show the empty ones, then enough of the rest to give the
     // number context — never the whole roster (that is the Reports page).
-    final shown = rows.take(dry.length > 5 ? dry.length.clamp(0, 8) : 5).toList();
+    final shown = credit.lowest.take(dry > 5 ? dry.clamp(0, 8) : 5).toList();
 
     return InkCard(
       density: CardDensity.flush,
@@ -779,14 +752,14 @@ class _ChildCreditCard extends StatelessWidget {
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        dry.isEmpty
+                        dry == 0
                             ? (ar ? 'كل الحسابات لديها رصيد' : 'every account has credit')
                             : (ar
-                                ? '${dry.length} حساب بلا رصيد'
-                                : '${dry.length} out of credit'),
+                                ? '${Formatters.money(dry)} حساب بلا رصيد'
+                                : '${Formatters.money(dry)} out of credit'),
                         style: IntesharType.sans(
                           12,
-                          color: dry.isEmpty
+                          color: dry == 0
                               ? context.status.success
                               : context.status.danger,
                           w: IntesharWeight.semibold,
@@ -809,11 +782,12 @@ class _ChildCreditCard extends StatelessWidget {
                   Expanded(
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       Text(
-                        shown[i].name,
+                        shown[i].label,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: IntesharType.sans(14, color: cs.onSurface, w: IntesharWeight.semibold),
                       ),
+                      // PROD-077: a shop's owner and phone under its name.
                       if (shown[i].ownerLine.isNotEmpty)
                         Text(
                           shown[i].ownerLine,
@@ -838,13 +812,13 @@ class _ChildCreditCard extends StatelessWidget {
               ),
             ),
           ],
-          if (rows.length > shown.length)
+          if (credit.total > shown.length)
             Padding(
               padding: const EdgeInsetsDirectional.fromSTEB(20, 8, 20, 12),
               child: Text(
                 ar
-                    ? 'و${rows.length - shown.length} حساب آخر'
-                    : 'and ${rows.length - shown.length} more',
+                    ? 'و${Formatters.money(credit.total - shown.length)} حساب آخر'
+                    : 'and ${Formatters.money(credit.total - shown.length)} more',
                 style: IntesharType.sans(12, color: cs.onSurfaceVariant),
               ),
             ),
@@ -1080,13 +1054,13 @@ class _InlineEmpty extends StatelessWidget {
 class _BalanceCard extends ConsumerWidget {
   final Entity entity;
   final AgentBalance balance;
-  final List<EntitySummaryRow> children;
+  final bool hasChildren;
   final bool canTransfer;
   final VoidCallback onGranted;
   const _BalanceCard({
     required this.entity,
     required this.balance,
-    required this.children,
+    required this.hasChildren,
     required this.canTransfer,
     required this.onGranted,
   });
@@ -1108,7 +1082,7 @@ class _BalanceCard extends ConsumerWidget {
     // One transfer flow now, not two — this is a shortcut to the real page.
     final transfersRoute = entity.type.transfersRoute;
     final showTransfer =
-        canTransfer && children.isNotEmpty && transfersRoute != null;
+        canTransfer && hasChildren && transfersRoute != null;
     final cs = Theme.of(context).colorScheme;
     // UX-20: `available` is `base − grantsOut`, and the card rendered only the
     // result — while the pricing screen shows `قيمة المخزون` (stock × price) on a

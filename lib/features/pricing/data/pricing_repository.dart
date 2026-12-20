@@ -71,6 +71,32 @@ class PricingRepository {
     return _api.unwrap(r, (d) => AgentBalance.fromJson(d as Map<String, dynamic>));
   }
 
+  /// PROD-137: what each of [ids] has left — the rows a page is showing. An account outside the caller's network (or
+  /// unknown) is simply absent from the answer. The server answers for 200 accounts a call, so a longer list is
+  /// asked in parts.
+  Future<Map<String, num>> balancesOf(Iterable<String> ids) async {
+    final wanted = ids.where((id) => id.isNotEmpty).toSet().toList();
+    final out = <String, num>{};
+    for (var i = 0; i < wanted.length; i += bulkBalanceLimit) {
+      final end = i + bulkBalanceLimit > wanted.length ? wanted.length : i + bulkBalanceLimit;
+      final r = await _api.post(Endpoints.balanceBulk, data: {'ids': wanted.sublist(i, end)});
+      final part = _api.unwrap(r, (d) => ((d as Map?) ?? const {}).cast<String, dynamic>());
+      part.forEach((id, v) {
+        if (v is num) out[id] = v;
+      });
+    }
+    return out;
+  }
+
+  /// The most accounts one [balancesOf] call asks the server about.
+  static const bulkBalanceLimit = 200;
+
+  /// PROD-137: the credit of the accounts directly under the caller, in one answer — see [ChildrenCredit].
+  Future<ChildrenCredit> childrenCredit({int limit = 8}) async {
+    final r = await _api.get(Endpoints.balanceChildrenCredit, params: {'limit': limit});
+    return _api.unwrap(r, (d) => ChildrenCredit.fromJson((d as Map).cast<String, dynamic>()));
+  }
+
   Future<void> grant({required String destId, required num amount}) async {
     await _api.post(Endpoints.balanceGrant, data: {'destId': destId, 'amount': amount});
   }

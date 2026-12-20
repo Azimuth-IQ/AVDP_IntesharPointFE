@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:inteshar/core/utils/arabic_search.dart';
@@ -7,7 +9,6 @@ import 'package:inteshar/core/api/error_mapper.dart';
 import 'package:inteshar/core/utils/formatters.dart';
 import 'package:inteshar/features/balance_transfer/presentation/money_dialog.dart';
 import 'package:inteshar/features/balance_transfer/presentation/recipient_tile.dart';
-import 'package:inteshar/features/reports/data/reports_repository.dart';
 import 'package:inteshar/features/auth/application/auth_controller.dart';
 import 'package:inteshar/features/entities/data/entity_repository.dart';
 import 'package:inteshar/features/entities/domain/entity_summary_row.dart';
@@ -133,8 +134,12 @@ class _TS {
 class _TransfersPageState extends ConsumerState<TransfersPage> {
   AgentBalance? _balance;
   List<GrantRow> _grants = const [];
-  List<EntitySummaryRow> _children = const [];
-  Map<String, num> _childBal = const {};
+  // PROD-137: the recipient box. The first rows of each kind are read with the page (two small requests); anything
+  // else is found by a search the SERVER answers. The page used to download every account under the agent — every
+  // direct child and the balance of the whole network, 60 requests in a row for the main agent — before it showed
+  // anything, and again after every transfer.
+  _Recipients _pos = _Recipients.none; // this account's own POS points
+  _Recipients _agents = _Recipients.none; // the agents directly under it
   bool _loading = true;
 
   /// UX-83: which ACTION is in flight, not "is the page busy". One page-wide
@@ -195,26 +200,22 @@ class _TransfersPageState extends ConsumerState<TransfersPage> {
     _load();
   }
 
-  /// destId → current balance, for the "recipient has / will have" readout.
-  /// Best-effort: the roster is VIEW_REPORTS-gated, and an agent may hold
-  /// CREATE_TRANSACTIONS without it — a 403 must not break the transfer page.
-  Future<Map<String, num>> _childBalances(dynamic api) async {
+  /// How many recipients one request brings. A list longer than this is searched, not scrolled.
+  static const _recipientPage = 50;
+
+  /// One page of the accounts DIRECTLY under this one — of the given tiers, or matching [q] — with what each has
+  /// left for the "recipient has / will have" readout.
+  ///
+  /// The balances are best-effort: the transfer does not need them, so a failure there costs the readout only.
+  Future<_Recipients> _recipients(dynamic api, {List<EntityType>? types, String q = ''}) async {
+    final page = await EntityRepository(api).children(_myId, size: _recipientPage, q: q, types: types);
+    var balances = const <String, num>{};
     try {
-      final out = <String, num>{};
-      var page = 0;
-      while (true) {
-        final res = await ReportsRepository(api)
-            .balancesRoster(rootId: _myId, page: page, size: 200);
-        for (final r in res.items) {
-          out[r.entityId] = r.available;
-        }
-        if (!res.hasMore || page > 50) break;
-        page++;
-      }
-      return out;
+      balances = await PricingRepository(api).balancesOf(page.items.map((e) => e.id));
     } catch (_) {
-      return const {};
+      // No readout for these rows; never a made-up zero.
     }
+    return _Recipients(page.items, page.hasMore, balances);
   }
 
   /// UX-84: [silent] refreshes in place instead of blanking the page.
@@ -232,14 +233,16 @@ class _TransfersPageState extends ConsumerState<TransfersPage> {
     });
     try {
       final api = ref.read(apiClientProvider);
-      // PROD-062: HQ comes here only to take balance back (it picks the account by search), so it skips the
-      // children roster — for HQ that would be every account in the system.
+      // PROD-062: HQ comes here only to take balance back (it picks the account by search), so it reads no
+      // recipients at all.
       final hq = _isHq;
       final results = await Future.wait([
         PricingRepository(api).balance(),
         PricingRepository(api).grants(),
-        hq ? Future.value(const <EntitySummaryRow>[]) : _allChildren(api),
-        hq ? Future.value(const <String, num>{}) : _childBalances(api),
+        hq ? Future.value(_Recipients.none) : _recipients(api, types: const [EntityType.STORE]),
+        hq
+            ? Future.value(_Recipients.none)
+            : _recipients(api, types: const [EntityType.AGENT1, EntityType.AGENT2]),
       ]);
       final grants = (results[1] as List<GrantRow>).toList()
         ..sort((a, b) => '${b.date} ${b.time}'.compareTo('${a.date} ${a.time}'));
@@ -247,8 +250,8 @@ class _TransfersPageState extends ConsumerState<TransfersPage> {
       setState(() {
         _balance = results[0] as AgentBalance;
         _grants = grants;
-        _children = results[2] as List<EntitySummaryRow>;
-        _childBal = results[3] as Map<String, num>;
+        _pos = results[2] as _Recipients;
+        _agents = results[3] as _Recipients;
         _loading = false;
       });
     } catch (e) {
@@ -274,21 +277,6 @@ class _TransfersPageState extends ConsumerState<TransfersPage> {
     await _load(silent: true);
     if (!mounted || _error != null) return null;
     return _balance?.available;
-  }
-
-  /// EVERY direct child, paged to exhaustion. The server clamps `size` to 200 and
-  /// sorts rows type-ascending, so an agent's own POS points (STORE sorts last) fell
-  /// off the first page entirely — which is why they appeared to be missing (B-092).
-  Future<List<EntitySummaryRow>> _allChildren(dynamic api) async {
-    final out = <EntitySummaryRow>[];
-    var page = 0;
-    while (true) {
-      final res = await EntityRepository(api).children(_myId, page: page, size: 200);
-      out.addAll(res.items);
-      if (!res.hasMore || page > 50) break; // guard: never loop forever
-      page++;
-    }
-    return out;
   }
 
   /// B-105: ONE dialog. Recipient type, search, the list itself, the amount and
@@ -328,8 +316,8 @@ class _TransfersPageState extends ConsumerState<TransfersPage> {
         final cs = Theme.of(ctx).colorScheme;
         final amt = parseAmount(amountCtrl.text) ?? 0;
         // UX-27: the ceiling was discovered by submitting and reading the
-        // server's refusal — while the child's balance was already loaded into
-        // _childBal and never consulted. Shown when known; the server stays the
+        // server's refusal — though the account's balance can simply be read.
+        // Shown when known; the server stays the
         // authority (it knows what is actually unspent), so an over-amount is
         // flagged, not blocked.
         final known = from != null && pickedBal != null;
@@ -489,28 +477,71 @@ class _TransfersPageState extends ConsumerState<TransfersPage> {
   }
 
   Future<void> _newTransferDialog(_TS s) async {
-    if (_children.isEmpty) {
+    final pos = _pos, agents = _agents;
+    if (pos.rows.isEmpty && agents.rows.isEmpty) {
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text(s.noChildren)));
       return;
     }
     final ar = Localizations.localeOf(context).languageCode == 'ar';
-    final posCount = _children.where((e) => e.type == EntityType.STORE).length;
-    final agentCount = _children.length - posCount;
+    // PROD-137: a kind with more accounts than one request brings says so («50+»); the rest are found by search.
+    String countOf(_Recipients r) => '${r.rows.length}${r.more ? '+' : ''}';
+    final everyone = [...agents.rows, ...pos.rows];
+    final listed = everyone.length;
+    final more = pos.more || agents.more;
 
     // POS points first — topping up a shop is the routine transfer; funding a
     // sub-agent is occasional. Falls back to agents when the account has no POS
     // points, so the dialog never opens on an empty list.
-    var kind = posCount > 0 ? _DestKind.pos : _DestKind.subAgents;
+    var kind = pos.rows.isNotEmpty ? _DestKind.pos : _DestKind.subAgents;
     // UX-31: a two-way control is only worth a row when both ways lead somewhere.
-    final showKind = posCount > 0 && agentCount > 0;
+    final showKind = pos.rows.isNotEmpty && agents.rows.isNotEmpty;
     // PROD-073 (F14): with exactly one possible recipient it is chosen already. It looked chosen, but «إرسال» stayed
     // disabled until it was tapped, with nothing saying why.
-    EntitySummaryRow? dest = _children.length == 1 ? _children.first : null;
+    EntitySummaryRow? dest = listed == 1 && !more ? everyone.first : null;
     var query = '';
     var armed = false; // second press commits (B-040 confirmation, inlined)
     final amountCtrl = TextEditingController();
     String? fieldError;
+
+    // PROD-137: the search is answered by the server — the rows in hand are only the first of each kind.
+    final balances = <String, num>{...agents.balances, ...pos.balances};
+    var found = _Recipients.none; // the server's answer to [query]
+    var searching = false;
+    var searchFailed = false;
+    var searchSeq = 0;
+    var open = true;
+    Timer? debounce;
+    StateSetter? redraw;
+
+    void search(String text) {
+      debounce?.cancel();
+      final q = text.trim();
+      final seq = ++searchSeq; // an answer to an older text is dropped
+      searchFailed = false;
+      if (q.isEmpty) {
+        searching = false;
+        found = _Recipients.none;
+        return;
+      }
+      searching = true;
+      debounce = Timer(const Duration(milliseconds: 350), () async {
+        if (!mounted || !open) return;
+        _Recipients? res;
+        try {
+          res = await _recipients(ref.read(apiClientProvider), q: q);
+        } catch (_) {
+          res = null;
+        }
+        if (!mounted || !open || seq != searchSeq) return;
+        redraw?.call(() {
+          searching = false;
+          searchFailed = res == null;
+          found = res ?? _Recipients.none;
+          balances.addAll(found.balances);
+        });
+      });
+    }
 
     // UX-26: this form is ~550-600dp tall. On a phone with the keyboard open it
     // had ~320dp and silently lost its bottom — the amount field and the
@@ -520,18 +551,17 @@ class _TransfersPageState extends ConsumerState<TransfersPage> {
       title: s.newTransfer,
       width: 460,
       body: (ctx, setD) {
+        redraw = setD;
         final cs = Theme.of(ctx).colorScheme;
-        final q = query.trim().toLowerCase();
-        final byKind = kind == _DestKind.pos
-            ? _children.where((e) => e.type == EntityType.STORE).toList()
-            : _children.where((e) => e.type != EntityType.STORE).toList();
+        final q = query.trim();
+        final byKind = kind == _DestKind.pos ? pos : agents;
         // B-128: a search spans BOTH kinds. Scoped to the selected segment, you
         // could not find an agent while POS was active — you had to guess which
         // tab a recipient lived on before you could look for it, which defeats
         // searching. The tier is on every row, so a mixed result stays readable.
-        final rows = q.isEmpty
-            ? byKind
-            : _children.where((e) => recipientMatches(e, q)).toList(); // PROD-089
+        // PROD-089 / PROD-107: by any part of the name, the owner's name or the phone — matched on the server now.
+        final shownSet = q.isEmpty ? byKind : found;
+        final rows = shownSet.rows;
         final avail = _balance?.available ?? 0;
         final amt = parseAmount(amountCtrl.text) ?? 0;
         final after = avail - amt;
@@ -559,10 +589,10 @@ class _TransfersPageState extends ConsumerState<TransfersPage> {
                   segments: [
                     ButtonSegment(
                         value: _DestKind.subAgents,
-                        label: Text(ar ? 'الوكلاء ($agentCount)' : 'Agents ($agentCount)')),
+                        label: Text(ar ? 'الوكلاء (${countOf(agents)})' : 'Agents (${countOf(agents)})')),
                     ButtonSegment(
                         value: _DestKind.pos,
-                        label: Text(ar ? 'نقاط البيع ($posCount)' : 'POS ($posCount)')),
+                        label: Text(ar ? 'نقاط البيع (${countOf(pos)})' : 'POS (${countOf(pos)})')),
                   ],
                   selected: {kind},
                   onSelectionChanged: (sel) => setD(() {
@@ -573,18 +603,25 @@ class _TransfersPageState extends ConsumerState<TransfersPage> {
                 ),
                 const SizedBox(height: IntesharSpacing.sm),
               ],
-              if (_children.length > 6)
+              if (listed > 6 || more)
                 TextField(
+                  key: const Key('transfer-search'),
                   decoration: InputDecoration(
                     hintText: ar
-                        ? 'ابحث عن نقطة بيع أو وكيل…'
-                        : 'Search a POS point or an agent…',
+                        ? 'ابحث بالاسم أو المالك أو الهاتف…'
+                        : 'Search by name, owner or phone…',
                     prefixIcon: const Icon(Icons.search, size: 18),
                     isDense: true,
                   ),
-                  onChanged: (v) => setD(() { query = v; disarm(); }),
+                  onChanged: (v) => setD(() {
+                    query = v;
+                    // A recipient is chosen from the list on screen; a new search is a new list.
+                    dest = null;
+                    disarm();
+                    search(v);
+                  }),
                 ),
-              if (_children.length > 6) const SizedBox(height: IntesharSpacing.sm),
+              if (listed > 6 || more) const SizedBox(height: IntesharSpacing.sm),
               // The list itself — visible, not behind a tap.
               ConstrainedBox(
                 constraints: const BoxConstraints(maxHeight: 260), // taller: rows gained a tier line
@@ -594,27 +631,53 @@ class _TransfersPageState extends ConsumerState<TransfersPage> {
                     borderRadius: BorderRadius.circular(IntesharRadii.md),
                   ),
                   clipBehavior: Clip.antiAlias,
-                  child: rows.isEmpty
+                  child: searching
+                      ? const Padding(
+                          padding: EdgeInsets.all(IntesharSpacing.xl),
+                          child: Center(
+                              child: SizedBox(
+                                  width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.4))),
+                        )
+                      : rows.isEmpty
                       ? Padding(
                           padding: const EdgeInsets.all(IntesharSpacing.xl),
                           child: Center(
-                              child: Text(ar ? 'لا توجد حسابات مطابقة' : 'No matching accounts',
+                              child: Text(
+                                  searchFailed
+                                      ? (ar ? 'تعذّر البحث — حاول مرة ثانية' : 'The search failed — try again')
+                                      : (ar ? 'لا توجد حسابات مطابقة' : 'No matching accounts'),
                                   style: IntesharType.sans(12, color: cs.onSurfaceVariant))),
                         )
-                      : ListView.builder(
-                          shrinkWrap: true,
-                          itemCount: rows.length,
-                          itemBuilder: (_, i) {
-                            final r = rows[i];
-                            return RecipientTile(
-                              row: r,
-                              selected: dest?.id == r.id,
-                              onTap: () => setD(() { dest = r; disarm(); }),
-                            );
-                          },
+                      // PROD-137: at most one request's worth of rows (50), so they are simply laid out and
+                      // scrolled. The lazy list that stood here cannot report its height, which the dialog asks
+                      // for — a debug build threw on it, and no test could open this dialog.
+                      : SingleChildScrollView(
+                          child: Column(mainAxisSize: MainAxisSize.min, children: [
+                            for (final r in rows)
+                              RecipientTile(
+                                row: r,
+                                selected: dest?.id == r.id,
+                                onTap: () => setD(() { dest = r; disarm(); }),
+                              ),
+                          ]),
                         ),
                 ),
               ),
+              // PROD-137: the list is the first rows only — say so, and how to reach the rest.
+              if (!searching && shownSet.more) ...[
+                const SizedBox(height: IntesharSpacing.xs),
+                Text(
+                  key: const Key('transfer-more-hint'),
+                  q.isEmpty
+                      ? (ar
+                          ? 'تظهر أول ${rows.length} حساباً — ابحث بالاسم أو المالك أو الهاتف للوصول إلى غيرها.'
+                          : 'The first ${rows.length} accounts are listed — search by name, owner or phone for the others.')
+                      : (ar
+                          ? 'تظهر أول ${rows.length} نتيجة — اكتب أكثر لتضييق البحث.'
+                          : 'The first ${rows.length} matches are listed — type more to narrow it.'),
+                  style: IntesharType.sans(12, color: cs.onSurfaceVariant),
+                ),
+              ],
               const SizedBox(height: IntesharSpacing.sm2),
               TextField(
                 controller: amountCtrl,
@@ -646,16 +709,16 @@ class _TransfersPageState extends ConsumerState<TransfersPage> {
               ]),
               // The OTHER side of the transfer. Sending blind to a recipient whose
               // balance you can't see is how an agent double-tops-up a shop that
-              // was already funded. Hidden when the roster is unavailable (the
-              // feed is VIEW_REPORTS-gated) rather than showing a misleading zero.
-              if (dest != null && _childBal.containsKey(dest!.id)) ...[
+              // was already funded. Hidden when the server did not give it,
+              // rather than showing a misleading zero.
+              if (dest != null && balances.containsKey(dest!.id)) ...[
                 const SizedBox(height: IntesharSpacing.sm2),
                 Divider(height: 1, color: cs.outlineVariant),
                 const SizedBox(height: IntesharSpacing.sm2),
                 Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
                   Text(ar ? 'رصيد المستلم' : 'Recipient balance',
                       style: IntesharType.sans(12, color: cs.onSurfaceVariant)),
-                  Text(Formatters.iqd(_childBal[dest!.id]!.round()),
+                  Text(Formatters.iqd(balances[dest!.id]!.round()),
                       style: IntesharType.mono(12, color: cs.onSurface)),
                 ]),
                 const SizedBox(height: IntesharSpacing.xs),
@@ -663,7 +726,7 @@ class _TransfersPageState extends ConsumerState<TransfersPage> {
                   Text(ar ? 'بعد الاستلام' : 'After receiving',
                       style: IntesharType.sans(12, color: cs.onSurfaceVariant)),
                   Text(
-                      Formatters.iqd((_childBal[dest!.id]! + amt).round()),
+                      Formatters.iqd((balances[dest!.id]! + amt).round()),
                       style: IntesharType.mono(12,
                           w: FontWeight.w700, color: ctx.status.success)),
                 ]),
@@ -708,6 +771,9 @@ class _TransfersPageState extends ConsumerState<TransfersPage> {
         ];
       },
     );
+
+    open = false; // a search still on its way has nothing left to redraw
+    debounce?.cancel();
 
     final amount = parseAmount(amountCtrl.text);
     final target = dest;
@@ -1108,8 +1174,22 @@ class TransferBalanceCard extends StatelessWidget {
   }
 }
 
+/// PROD-137: one page of possible recipients — the accounts directly under the signed-in one, of one kind or matching
+/// a search — whether there are [more] than these, and what each has left where the server said so.
+class _Recipients {
+  final List<EntitySummaryRow> rows;
+  final bool more;
+  final Map<String, num> balances;
+  const _Recipients(this.rows, this.more, this.balances);
+
+  static const none = _Recipients([], false, {});
+}
+
 /// PROD-089 (client, 9 Dec): office names repeat («مكتبة المصطفى» twice), so a transfer recipient is found by the
 /// office name, the owner's name, or the phone (with or without the leading 0). [q] is already lower-cased.
+///
+/// PROD-137: the recipient box now asks the server, which matches by the same rule (`PosSearchHelper`); this stays as
+/// the rule for rows already in memory, pinned by its tests.
 @visibleForTesting
 bool recipientMatches(EntitySummaryRow e, String q) =>
     // PROD-107: any part, with the Arabic letter variants and Arabic digits folded (أحمد = احمد, مكتبة = مكتبه).

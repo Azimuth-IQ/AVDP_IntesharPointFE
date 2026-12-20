@@ -144,6 +144,10 @@ class Endpoints {
   static const balance = '/api/balance';
   static const balanceGrant = '/api/balance/grant';
   static const balanceGrants = '/api/balance/grants';
+  /// PROD-137: what each of a list of accounts has left (the rows a page shows), and the credit of the accounts
+  /// directly under the caller in one answer — the agent's pages no longer download their whole network.
+  static const balanceBulk = '/api/balance/bulk';
+  static const balanceChildrenCredit = '/api/balance/children-credit';
   // B-034 take-back: the inverse of a grant.
   static const balanceReclaim = '/api/balance/reclaim';
 

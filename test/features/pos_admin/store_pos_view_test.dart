@@ -140,13 +140,17 @@ void main() {
     expect(find.widgetWithText(OutlinedButton, 'Reset PIN'), findsNothing);
   });
 
-  testWidgets('pre-isPos counter → resets hidden, reason given (they would 403)', (tester) async {
+  // PROD-131 (19 Dec): the server now accepts a shop's user login that carries no «POS» mark — the same rule as the
+  // sign-in — so its resets are offered. They used to be hidden with a note, because the server refused them.
+  testWidgets('a counter login without the mark → the resets are offered like any other', (tester) async {
     const legacy = EntityUser(id: 'u-2', phone: '07705555555', role: UserRole.USER);
     await _pump(tester, _store(users: [_owner, legacy]));
 
     expect(find.text('07705555555'), findsOneWidget);
-    expect(find.widgetWithText(OutlinedButton, 'Reset PIN'), findsNothing);
-    expect(find.widgetWithText(OutlinedButton, 'Reset 2FA'), findsNothing);
+    for (final action in ['Reset PIN', 'Reset password', 'Reset 2FA']) {
+      expect(find.widgetWithText(OutlinedButton, action), findsOneWidget);
+    }
+    expect(find.textContaining('not registered as a point-of-sale user'), findsNothing);
   });
 
   testWidgets('a disabled shop says so', (tester) async {

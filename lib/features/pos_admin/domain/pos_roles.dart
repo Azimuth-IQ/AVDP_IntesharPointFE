@@ -17,12 +17,17 @@ const List<EntityType> kPosPointHolderTypes = [EntityType.AGENT1, EntityType.AGE
 /// The shop's counter user — the login that actually sells at the till.
 ///
 /// Onboarding (B-052) gives a STORE exactly one operator, flagged `isPos`. The
-/// second branch covers pre-`isPos` shops, where the counter was identified by
-/// the same legacy rule the session resolver still uses (a `USER` role sitting
-/// on a STORE — see `AuthController`). A store whose only login is its ADMIN
-/// owner has no counter at all, and returns null rather than falsely offering
-/// the owner's own account: the credential endpoints all require `isPos`, so
-/// anything else here would be a guaranteed 403.
+/// second branch covers a shop with no flag — made before the flag existed, or
+/// made as an account with its user — where the counter is identified by the
+/// rule the sign-in has always used (a `USER` role sitting on a STORE — see
+/// `AuthController`). A store whose only login is its ADMIN owner has no counter
+/// at all, and returns null rather than falsely offering the owner's own account.
+///
+/// PROD-131 (Ammar, 19 Dec): this is THE rule — the shop card, the shop sheet and
+/// the shop's own page all ask here, and the server's checks behind the buttons
+/// use the same one (`PosLogins`). The card used to look for the flag only, so a
+/// shop without it — which signs in and sells — said «لا يوجد مستخدم نقطة بيع لهذا
+/// المتجر» with every button off.
 EntityUser? counterUserOf(Entity store) {
   // UX-156: liveUsers only. A retired operator is not who runs the counter,
   // and offering their account would be a guaranteed 403 on every credential

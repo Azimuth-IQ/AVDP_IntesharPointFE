@@ -58,9 +58,6 @@ class _S {
   String get noCounterBody => p(
       'Ask your agent to set up the point-of-sale login for this shop.',
       'اطلب من وكيلك إنشاء حساب نقطة البيع لهذا المتجر.');
-  String get legacyCounter => p(
-      'This login is not registered as a point-of-sale user, so its PIN and 2FA cannot be reset from here. Ask your agent.',
-      'هذا الحساب غير مسجّل كمستخدم نقطة بيع، لذلك لا يمكن إعادة تعيين رمزه أو تحققه من هنا. راجع وكيلك.');
   String get owner => p('Owner', 'المالك');
   String get governorate => p('Governorate', 'المحافظة');
   String get address => p('Address', 'العنوان');
@@ -223,25 +220,22 @@ class _StorePosViewState extends ConsumerState<StorePosView> {
         ]),
       );
     }
-    // Pre-isPos shops: the endpoints require the flag, so offering the buttons
-    // would only produce a 403. Say why instead.
-    final canManage = counter.isPos;
+    // PROD-131: the server accepts the same login this view shows ([counterUserOf]) —
+    // flagged or not — so the buttons are offered for it. (They used to be withheld
+    // from a shop without the flag, with a note, because the server refused it.)
     return InkCard(
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text(s.counter, style: IntesharType.overline(color: cs.onSurfaceVariant)),
         const SizedBox(height: 6),
         Text(counter.phone, style: IntesharType.mono(14, color: cs.onSurface)),
         const SizedBox(height: IntesharSpacing.md),
-        if (!canManage)
-          Text(s.legacyCounter, style: IntesharType.sans(12, color: cs.onSurfaceVariant))
-        else
-          Wrap(spacing: IntesharSpacing.sm, runSpacing: IntesharSpacing.sm, children: [
-            // PROD-090: HQ can hide each of these for an agent; the server refuses them too.
-            if (_shown('pos.resetPin')) _actionButton('pin', s.resetPin, () => _resetPin(s, counter.phone)),
-            if (_shown('pos.password'))
-              _actionButton('password', s.resetPassword, () => _resetPassword(s, counter.phone)),
-            if (_shown('pos.resetTotp')) _actionButton('totp', s.resetTotp, () => _resetTotp(s, counter.phone)),
-          ]),
+        Wrap(spacing: IntesharSpacing.sm, runSpacing: IntesharSpacing.sm, children: [
+          // PROD-090: HQ can hide each of these for an agent; the server refuses them too.
+          if (_shown('pos.resetPin')) _actionButton('pin', s.resetPin, () => _resetPin(s, counter.phone)),
+          if (_shown('pos.password'))
+            _actionButton('password', s.resetPassword, () => _resetPassword(s, counter.phone)),
+          if (_shown('pos.resetTotp')) _actionButton('totp', s.resetTotp, () => _resetTotp(s, counter.phone)),
+        ]),
       ]),
     );
   }

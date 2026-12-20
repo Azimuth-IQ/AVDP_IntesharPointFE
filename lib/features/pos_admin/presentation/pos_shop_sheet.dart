@@ -6,6 +6,7 @@ import 'package:inteshar/core/api/error_mapper.dart';
 import 'package:inteshar/core/geo/governorates.dart';
 import 'package:inteshar/core/utils/formatters.dart';
 import 'package:inteshar/features/entities/domain/entity.dart';
+import 'package:inteshar/features/pos_admin/domain/pos_roles.dart';
 import 'package:inteshar/features/inventory/data/product_repository.dart';
 import 'package:inteshar/features/pos_admin/data/pos_admin_repository.dart';
 import 'package:inteshar/features/pos_admin/domain/pos_stats.dart';
@@ -102,14 +103,9 @@ class _PosShopSheetState extends State<_PosShopSheet> {
   bool get _ar => Localizations.localeOf(context).languageCode == 'ar';
   String _p(String en, String ar) => _ar ? ar : en;
 
-  /// The shop's POS operator, or null. Same strict rule as the list (B-130): a
-  /// user without `isPos` is one the server refuses every operator action for.
-  EntityUser? get _operator {
-    for (final u in widget.store.liveUsers) {
-      if (u.isPos) return u;
-    }
-    return null;
-  }
+  /// The shop's POS operator, or null. The same rule as the list and the server
+  /// (PROD-131): the flagged login, or the shop's user login when none is flagged.
+  EntityUser? get _operator => counterUserOf(widget.store);
 
   /// "HH:mm → HH:mm" plus the days, or '' when no window is configured.
   String _windowText(WorkingHours w) {

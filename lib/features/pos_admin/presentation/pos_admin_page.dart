@@ -731,12 +731,11 @@ class _PosAdminPageState extends ConsumerState<PosAdminPage> {
   /// the reported "الغاء الوصول غير فعال".
   ///
   /// Strict now, so the UI only offers what the server will accept.
-  EntityUser? _operator(Entity store) {
-    for (final u in store.liveUsers) {
-      if (u.isPos) return u;
-    }
-    return null;
-  }
+  ///
+  /// PROD-131: and exactly what it accepts — the flagged login, or a shop's user
+  /// login when none carries the flag ([counterUserOf]; the server's `PosLogins`).
+  /// Never the owner's ADMIN account, which is what B-130 was about.
+  EntityUser? _operator(Entity store) => counterUserOf(store);
 
   Widget _posCard(_S s, Entity store, String loc, ColorScheme cs) {
     final op = _operator(store);

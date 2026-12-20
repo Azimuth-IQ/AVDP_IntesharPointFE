@@ -246,9 +246,18 @@ class ApiClient {
     return _dio.get('$base$path', queryParameters: params);
   }
 
+  /// PROD-130: the calls whose honest answer can take longer than the usual 15 seconds, and how long to wait for
+  /// each. Applying a price sheet to every agent is ONE request for thousands of prices; the page used to give up on
+  /// it and say «مشكلة في الاتصال» while the server went on and finished. (The load balancer waits 5 minutes.)
+  static const Map<String, Duration> patientPosts = {
+    Endpoints.pricingSetBulk: Duration(minutes: 3),
+  };
+
   Future<Response<dynamic>> post(String path, {dynamic data, Map<String, dynamic>? params}) async {
     final base = await baseUrl;
-    return _dio.post('$base$path', data: data, queryParameters: params);
+    final wait = patientPosts[path];
+    return _dio.post('$base$path',
+        data: data, queryParameters: params, options: wait == null ? null : Options(receiveTimeout: wait));
   }
 
   Future<Response<dynamic>> put(String path, {dynamic data, Map<String, dynamic>? params}) async {

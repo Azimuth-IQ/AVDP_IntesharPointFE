@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:excel/excel.dart' hide Border;
 import 'package:file_picker/file_picker.dart';
@@ -230,6 +231,13 @@ class _S {
       'Applied $applied of $total prices to ${accountsPhrase(accounts)}',
       'تم تطبيق $applied من $total سعر على ${accountsPhrase(accounts)}');
   String get nothingParsed => p('No prices found in the file', 'لا توجد أسعار في الملف');
+  // PROD-130: what the page says while a sheet is being applied, and when the answer is late.
+  String applyingPrices(int accounts) => p(
+      'Applying the prices to ${accountsPhrase(accounts)}… keep this page open',
+      'جارٍ تطبيق الأسعار على ${accountsPhrase(accounts)}… أبقِ الصفحة مفتوحة');
+  String get stillApplying => p(
+      'The prices are still being applied. Do not upload the file again — refresh this page in a minute to see them.',
+      'ما زال تطبيق الأسعار جارياً. لا ترفع الملف مرة ثانية — حدّث الصفحة بعد دقيقة لترى الأسعار.');
   // PROD-038: Asiacell / Zain may not be priced below the price from above.
   String floorHint(String amount) =>
       p('Not below $amount — the price from above', 'لا يقل عن $amount — سعر الجهة الأعلى');
@@ -345,6 +353,11 @@ class _PricingPageState extends ConsumerState<PricingPage> {
   PricingCatalog? _catalog;
   bool _loading = true;
   bool _saving = false;
+
+  /// PROD-130: «جارٍ تطبيق الأسعار على N حساب…» while a sheet is being applied (null otherwise). Applying to every
+  /// agent is one request that can take a while; a page that only greys its buttons looks stuck, and the operator
+  /// uploads the file again.
+  String? _applyingText;
   bool _unpricedOnly = false; // B-080: filter the list to categories still on defaults
   // B-114: the unpriced pill was the ONLY filter — no way to find one category in
   // a multi-company catalog, or to see just the SKUs priced for one governorate.
@@ -977,7 +990,11 @@ class _PricingPageState extends ConsumerState<PricingPage> {
     final go = await _confirmMatrix(s, plan, agents, sheet.unreadable);
     if (go != true || !mounted) return;
 
-    setState(() => _saving = true);
+    final applyingTo = agents.where((a) => plan.pricesByAgent[a.id]?.isNotEmpty ?? false).length;
+    setState(() {
+      _saving = true;
+      _applyingText = s.applyingPrices(applyingTo);
+    });
     var applied = 0;
     var sent = 0;
     var accounts = 0;
@@ -1000,9 +1017,17 @@ class _PricingPageState extends ConsumerState<PricingPage> {
       }
       await _load();
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(friendlyError(e, context))));
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(sheetAnswerIsLate(e) ? s.stillApplying : friendlyError(e, context))));
+      }
     } finally {
-      if (mounted) setState(() => _saving = false);
+      if (mounted) {
+        setState(() {
+          _saving = false;
+          _applyingText = null;
+        });
+      }
     }
     if (plan.belowFloor.isNotEmpty && mounted) await _showFloorErrors(s, plan.belowFloor);
   }
@@ -1322,7 +1347,10 @@ class _PricingPageState extends ConsumerState<PricingPage> {
       targetIds.addAll(extraAgents.keys);
     }
 
-    setState(() => _saving = true);
+    setState(() {
+      _saving = true;
+      _applyingText = s.applyingPrices(targetIds.isEmpty ? 1 : targetIds.length);
+    });
     try {
       // PROD-039: the unlock lasts 15 minutes from the last pricing call, and preparing a sheet can
       // take longer. When the server refuses (423), ask for the code and apply the SAME file — the
@@ -1362,11 +1390,16 @@ class _PricingPageState extends ConsumerState<PricingPage> {
       await _load();
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(friendlyError(e, context))));
+        ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(sheetAnswerIsLate(e) ? s.stillApplying : friendlyError(e, context))));
       }
     } finally {
-      if (mounted) setState(() => _saving = false);
+      if (mounted) {
+        setState(() {
+          _saving = false;
+          _applyingText = null;
+        });
+      }
     }
   }
 
@@ -1541,6 +1574,16 @@ class _PricingPageState extends ConsumerState<PricingPage> {
                 icon: const Icon(Icons.upload_file, size: 16),
                 label: Text(s.uploadXlsx),
               ),
+              // PROD-130: what the page is doing while a sheet is applied.
+              if (_applyingText != null)
+                Row(key: const Key('prices-applying'), mainAxisSize: MainAxisSize.min, children: [
+                  Icon(Icons.hourglass_top, size: 16, color: cs.onSurfaceVariant),
+                  const SizedBox(width: 6),
+                  Flexible(
+                    child: Text(_applyingText!,
+                        style: IntesharType.sans(12, color: cs.onSurfaceVariant, w: IntesharWeight.semibold)),
+                  ),
+                ]),
             ]),
           ],
         ),
@@ -2422,3 +2465,10 @@ class _PriceField extends StatelessWidget {
     );
   }
 }
+
+/// PROD-130: whether a failed price-sheet call is only a LATE answer — the request went out and nothing came back in
+/// time. The server goes on applying the sheet, so the page must not say «مشكلة في الاتصال» (the operator then uploads
+/// the file a second time) but that the prices are still being applied.
+@visibleForTesting
+bool sheetAnswerIsLate(Object? e) =>
+    e is DioException && (e.type == DioExceptionType.receiveTimeout || e.type == DioExceptionType.sendTimeout);

@@ -11,6 +11,7 @@ import 'package:inteshar/core/locale/locale_controller.dart';
 import 'package:inteshar/core/push/push_listener.dart';
 import 'package:inteshar/core/utils/formatters.dart';
 import 'package:inteshar/features/update/presentation/update_gate.dart';
+import 'package:inteshar/features/update/presentation/web_release_gate.dart';
 import 'package:inteshar/l10n/app_localizations.dart';
 import 'package:inteshar/shared/widgets/offline_banner.dart';
 
@@ -108,9 +109,12 @@ class IntesharApp extends ConsumerWidget {
           ),
           child: PushListener(
             child: UpdateGate(
-              child: ConnectivityGate(
-                child: SessionExpiryGate(
-                  child: child ?? const SizedBox.shrink(),
+              // PROD-139: on the website, a strip when a newer build is out. Nothing off the web.
+              child: WebReleaseGate(
+                child: ConnectivityGate(
+                  child: SessionExpiryGate(
+                    child: child ?? const SizedBox.shrink(),
+                  ),
                 ),
               ),
             ),

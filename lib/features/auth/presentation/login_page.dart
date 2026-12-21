@@ -20,6 +20,7 @@ import 'package:inteshar/shared/widgets/password_field.dart';
 import 'package:inteshar/shared/widgets/new_password_field.dart';
 import 'package:inteshar/core/auth/password_rule.dart';
 import 'package:inteshar/shared/widgets/responsive.dart';
+import 'package:inteshar/features/update/application/web_release_controller.dart';
 
 enum _TotpStep { credentials, enroll, code, changePassword }
 
@@ -55,9 +56,18 @@ class _LoginPageState extends ConsumerState<LoginPage> {
   final _phoneFocus = FocusNode(debugLabel: 'login.phone');
   final _passFocus = FocusNode(debugLabel: 'login.password');
 
+  // PROD-139: kept from initState, because `ref` cannot be used once the page is being taken down.
+  late final WebReleaseController _webRelease = ref.read(webReleaseProvider.notifier);
+
   @override
   void initState() {
     super.initState();
+    // PROD-139: the sign-in page is where the website moves to a newer build by itself — nobody is in the middle
+    // of anything here. After the first frame, so a reload never starts while the page is still being built.
+    final webRelease = _webRelease;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) webRelease.signInPage(shown: true);
+    });
     // G17: restore a remembered phone so a daily operator doesn't retype it.
     // PROD-080: and, in the installed app, its saved password — signing back in is one tap.
     sessionStorage.getRememberedPhone().then((phone) async {
@@ -86,6 +96,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
 
   @override
   void dispose() {
+    _webRelease.signInPage(shown: false);
     _phoneCtrl.dispose();
     _passCtrl.dispose();
     _totpCtrl.dispose();

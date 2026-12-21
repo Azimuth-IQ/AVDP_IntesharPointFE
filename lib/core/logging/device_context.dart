@@ -2,6 +2,7 @@ import 'dart:math';
 
 import 'package:device_info_plus/device_info_plus.dart';
 import 'package:flutter/foundation.dart';
+import 'package:inteshar/core/web/web_build.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -50,6 +51,9 @@ class DeviceContext {
       }
       final pkg = await PackageInfo.fromPlatform();
       appVersion = '${pkg.version}+${pkg.buildNumber}';
+      // PROD-139: the website's version text is the same for every build («1.0.0+1»), so the request log could
+      // not tell an old page from a new one. The build number goes after it: «1.0.0+1 web.412».
+      if (kIsWeb && kWebBuild > 0) appVersion = '$appVersion web.$kWebBuild';
     } catch (_) {
       // best-effort; leave whatever defaults resolved
     }

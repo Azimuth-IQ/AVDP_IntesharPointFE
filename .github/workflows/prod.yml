@@ -41,7 +41,22 @@ jobs:
       - run: flutter analyze
       - run: flutter test
       # The web app is served from the same origin as the API (/api through the load balancer).
-      - run: flutter build web --release --dart-define=API_BASE=${API_BASE}
+      # PROD-139: every website build carries its run number, and the server serves the same number in build.json,
+      # so a browser that has the site open can tell that a newer build is out. No service worker (--pwa-strategy
+      # none; the Dockerfile puts the self-removing worker at that address).
+      - name: Build the website (stamped with this run)
+        run: |
+          flutter build web --release --pwa-strategy=none \
+            --dart-define=API_BASE=${API_BASE} \
+            --dart-define=WEB_BUILD=${{ github.run_number }} \
+            --dart-define=WEB_COMMIT=${GITHUB_SHA::7}
+          printf '{"build":%s,"commit":"%s"}\n' "${{ github.run_number }}" "${GITHUB_SHA::7}" > build/web/build.json
+          cat build/web/build.json
+          # The site must not register a caching worker any more: the start-up file ends with a bare load().
+          grep -qx '_flutter.loader.load();' build/web/flutter_bootstrap.js
+          if grep -qE 'serviceWorkerVersion: *"' build/web/flutter_bootstrap.js; then
+            echo "the site still registers a caching worker"; exit 1
+          fi
 
       - name: Sign in to Google Cloud (Workload Identity, no key file)
         uses: google-github-actions/auth@v2

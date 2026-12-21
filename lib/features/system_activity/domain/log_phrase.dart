@@ -131,6 +131,7 @@ const Map<String, (String, String)> _routes = {
   '/supplier/simulator/stock': ('Simulator stock set', 'ضبط مخزون المحاكي'),
   '/supplier/simulator/refund': ('Simulator refund', 'إرجاع في المحاكي'),
   '/supplier/simulator/bein': ('Simulator BeIN status set', 'ضبط حالة BeIN في المحاكي'),
+  '/supplier/simulator/wallet': ('Simulator wallet set', 'ضبط محفظة المحاكي'),
   '/supplier/simulator': ('Simulator state', 'حالة المحاكي'),
   '/supplier/statement/refresh': ('Nojoom statement re-read', 'إعادة قراءة كشف نجوم'),
   '/supplier/statement': ('Nojoom monthly statement', 'كشف نجوم الشهري'),

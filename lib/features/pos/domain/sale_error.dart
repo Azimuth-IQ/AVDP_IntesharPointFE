@@ -119,6 +119,10 @@ PosSaleFailure? supplierSaleFailure(Object? e, {required bool ar}) {
     case 'SUPPLIER_FAILED':
       return answered('تعذّر على المورّد إتمام هذا البيع.', 'The supplier could not complete this sale.',
           'أعد المحاولة.', 'Try again.');
+    case 'SUPPLIER_BUSY':
+      // PROD-133: the supplier's limit of cards of one product reserved at once. Nothing is wrong with the card.
+      return answered('المورّد مشغول بهذه البطاقة الآن.', 'The supplier is busy with this card right now.',
+          'أعد المحاولة بعد دقيقة.', 'Try again in a minute.');
     case 'SUPPLIER_OFF':
       return answered('هذه البطاقة غير متاحة حالياً.', 'This card is not available right now.', '', '');
     case 'SALE_FAILED':

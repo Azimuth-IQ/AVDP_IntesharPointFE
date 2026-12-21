@@ -30,6 +30,22 @@ class _S {
   String get on => p('Switched on', 'مفعّلة');
   String get simulator => p('Simulator (test supplier)', 'محاكي (مورّد تجريبي)');
   String get live => p('Connected to Nojoom', 'متصل بنجوم الرابعة');
+  String get wallet => p('Wallet at Nojoom', 'المحفظة عند نجوم');
+  String get walletLimited => p('Limited — sales stop at zero', 'محدودة — البيع يتوقف عند الصفر');
+  String get walletOpen => p('Open — may go below zero', 'مفتوحة — تنزل تحت الصفر');
+  String get walletLow => p('Low — top it up', 'منخفضة — عبّئها');
+  String get walletNone => p('This account has no wallet at Nojoom: sales are not limited by a balance.',
+      'لا توجد محفظة لهذا الحساب عند نجوم: البيع غير مقيّد برصيد.');
+  String get walletUnread => p('Nojoom did not answer the balance question just now.', 'لم تُجب نجوم عن الرصيد الآن.');
+  String walletHeld(int cards, String amount) =>
+      p('Reserved right now: $cards card(s), $amount', 'محجوز الآن: $cards بطاقة، $amount');
+  String walletRefused(String when) => p(
+      'A sale was refused at $when because the wallet could not cover it. Supplier cards do not sell until it is topped up.',
+      'رُفض بيع في $when لأن المحفظة لا تغطيه. بطاقات المورّد لا تُباع حتى تُعبّأ.');
+  String get simWallet => p('Test wallet', 'محفظة تجريبية');
+  String get simWalletNone => p('No wallet', 'بلا محفظة');
+  String get simWalletSet => p('Set wallet', 'ضبط المحفظة');
+  String get balance => p('Balance', 'الرصيد');
   String get sync => p('Refresh catalog', 'تحديث الكتالوج');
   String get reconcile => p('Check doubtful sales now', 'افحص العمليات المعلّقة الآن');
   String get review => p('Needs your review', 'تحتاج مراجعتك');
@@ -123,6 +139,12 @@ class _SupplierDeskPageState extends ConsumerState<SupplierDeskPage> {
   void initState() {
     super.initState();
     _load();
+  }
+
+  @override
+  void dispose() {
+    _simWalletBalance.dispose();
+    super.dispose();
   }
 
   Future<void> _load() async {
@@ -249,6 +271,10 @@ class _SupplierDeskPageState extends ConsumerState<SupplierDeskPage> {
           const SizedBox(height: 8),
           Text(s.off, style: IntesharType.sans(13, color: cs.onSurfaceVariant)),
         ],
+        if (st.enabled) ...[
+          const SizedBox(height: 10),
+          _walletLine(s, st),
+        ],
         const SizedBox(height: 12),
         Wrap(spacing: 8, runSpacing: 8, children: [
           OutlinedButton.icon(
@@ -264,6 +290,44 @@ class _SupplierDeskPageState extends ConsumerState<SupplierDeskPage> {
         ]),
       ]),
     );
+  }
+
+  /// PROD-133: Inteshar's prepaid wallet at Nojoom — what the next supplier cards are bought from. The price of a
+  /// card leaves it when the card is reserved; a limited wallet that cannot cover a card refuses the sale.
+  Widget _walletLine(_S s, SupplierStatus st) {
+    final cs = Theme.of(context).colorScheme;
+    if (!st.hasWallet) {
+      return Text(st.walletUnreadable ? s.walletUnread : s.walletNone,
+          key: const Key('supplier-wallet'), style: IntesharType.sans(13, color: cs.onSurfaceVariant));
+    }
+    final alarm = st.walletLow || st.walletStopsSales;
+    final refusedAt = st.walletEmptyAt;
+    final refusedLately = refusedAt != null && DateTime.now().difference(refusedAt) < const Duration(hours: 24);
+    return Column(key: const Key('supplier-wallet'), crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Wrap(spacing: 8, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
+        Text('${s.wallet}: ${Formatters.iqdOf(context, st.walletBalance ?? 0)}',
+            style: IntesharType.sans(15, color: alarm ? context.status.danger : cs.onSurface, w: FontWeight.w800)),
+        StampPill(label: st.walletType == 'open' ? s.walletOpen : s.walletLimited, color: context.status.neutral),
+        if (alarm) StampPill(label: s.walletLow, color: context.status.danger),
+      ]),
+      if ((st.walletHeldCards ?? 0) > 0)
+        Padding(
+          padding: const EdgeInsets.only(top: 4),
+          child: Text(s.walletHeld(st.walletHeldCards!, Formatters.iqdOf(context, st.walletHeld ?? 0)),
+              style: IntesharType.sans(12, color: cs.onSurfaceVariant)),
+        ),
+      if (refusedLately)
+        Padding(
+          padding: const EdgeInsets.only(top: 4),
+          child: Text(s.walletRefused(Formatters.dateTime(refusedAt)),
+              style: IntesharType.sans(12, color: context.status.danger, w: FontWeight.w700)),
+        ),
+      if (st.walletUnreadable)
+        Padding(
+          padding: const EdgeInsets.only(top: 4),
+          child: Text(s.walletUnread, style: IntesharType.sans(12, color: context.status.warn)),
+        ),
+    ]);
   }
 
   Widget _reviewCard(_S s) {
@@ -409,7 +473,7 @@ class _SupplierDeskPageState extends ConsumerState<SupplierDeskPage> {
           ListTile(
             contentPadding: EdgeInsets.zero,
             dense: true,
-            title: Text('${o.title} · ${o.provinceName}', style: IntesharType.sans(14, color: cs.onSurface, w: FontWeight.w700)),
+            title: Text(o.label, style: IntesharType.sans(14, color: cs.onSurface, w: FontWeight.w700)),
             subtitle: Text(
               [
                 '${s.cost} ${Formatters.iqdOf(context, o.vendorPrice)}',
@@ -486,7 +550,11 @@ class _SupplierDeskPageState extends ConsumerState<SupplierDeskPage> {
     );
   }
 
-  static const _holdFaults = ['NONE', 'OUT_OF_STOCK', 'BLOCKED', 'SERVER_ERROR', 'TIMEOUT'];
+  static const _holdFaults = ['NONE', 'OUT_OF_STOCK', 'BLOCKED', 'SERVER_ERROR', 'TIMEOUT', 'WALLET_EMPTY', 'HOLD_LIMIT'];
+  // PROD-133: the test account's wallet — none, limited (refuses a card it cannot cover) or open.
+  static const _walletTypes = ['none', 'limited', 'open'];
+  String _simWalletType = 'none';
+  final _simWalletBalance = TextEditingController(text: '100000');
   static const _purchaseFaults = [
     'NONE',
     'TIMEOUT_AFTER_CHARGE',
@@ -534,7 +602,15 @@ class _SupplierDeskPageState extends ConsumerState<SupplierDeskPage> {
         const SizedBox(height: 4),
         Text(s.simHelp, style: IntesharType.sans(12, color: cs.onSurfaceVariant)),
         const SizedBox(height: 4),
-        Text(s.simState(sim.sold, sim.openHolds), style: IntesharType.sans(12, color: cs.onSurface, w: FontWeight.w700)),
+        Text(
+            [
+              s.simState(sim.sold, sim.openHolds),
+              sim.walletType == null
+                  ? s.simWalletNone
+                  : '${s.simWallet}: ${Formatters.iqdOf(context, sim.walletBalance)} (${sim.walletType})',
+            ].join(' · '),
+            key: const Key('simulator-state'),
+            style: IntesharType.sans(12, color: cs.onSurface, w: FontWeight.w700)),
         if (sim.holdFault != 'NONE' || sim.purchaseFault != 'NONE' || sim.beinFault != 'NONE')
           Text('${sim.holdFault} / ${sim.purchaseFault} / ${sim.beinFault} × ${sim.remaining < 0 ? '∞' : sim.remaining}',
               style: IntesharType.mono(12, color: context.status.warn, w: FontWeight.w700)),
@@ -586,6 +662,40 @@ class _SupplierDeskPageState extends ConsumerState<SupplierDeskPage> {
           OutlinedButton(
             onPressed: _busy ? null : () => _run(() async => _repo.resetSimulator(), ok: s.p('Reset', 'تمت إعادة الضبط')),
             child: Text(s.reset),
+          ),
+        ]),
+        const SizedBox(height: 14),
+        Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+          Expanded(
+            child: DropdownButtonFormField<String>(
+              initialValue: _simWalletType,
+              isExpanded: true,
+              decoration: InputDecoration(labelText: s.simWallet),
+              items: [
+                for (final t in _walletTypes) DropdownMenuItem(value: t, child: Text(t == 'none' ? s.simWalletNone : t)),
+              ],
+              onChanged: (v) => setState(() => _simWalletType = v ?? 'none'),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: TextField(
+              controller: _simWalletBalance,
+              enabled: _simWalletType != 'none',
+              keyboardType: TextInputType.number,
+              decoration: InputDecoration(labelText: s.balance),
+            ),
+          ),
+          const SizedBox(width: 8),
+          OutlinedButton(
+            key: const Key('simulator-wallet-set'),
+            onPressed: _busy
+                ? null
+                : () => _run(() async {
+                      await _repo.setSimulatorWallet(
+                          type: _simWalletType, balance: double.tryParse(_simWalletBalance.text.trim()) ?? 0);
+                    }, ok: s.p('Wallet set', 'تم ضبط المحفظة')),
+            child: Text(s.simWalletSet),
           ),
         ]),
       ]),

@@ -15,13 +15,36 @@ class SupplierStatus {
   final int mappedOffers;
   final Map<String, int> orders;
 
+  /// PROD-133: Inteshar's prepaid wallet at Nojoom. The price of a card is taken from it when the card is reserved;
+  /// a `limited` wallet that cannot cover a card refuses the sale. [walletType] null = the account has no wallet
+  /// (sales are then not limited by a balance) or it could not be read ([walletUnreadable]).
+  final String? walletType; // limited | open
+  final double? walletBalance;
+  final double? walletHeld; // taken by cards reserved right now; already out of the balance
+  final int? walletHeldCards;
+  final bool walletLow;
+  final bool walletUnreadable;
+  final DateTime? walletEmptyAt; // when a sale was last refused because the wallet could not cover it
+
   const SupplierStatus({
     this.enabled = false,
     this.nojoomMode = 'simulator',
     this.nojoomKeySet = false,
     this.mappedOffers = 0,
     this.orders = const {},
+    this.walletType,
+    this.walletBalance,
+    this.walletHeld,
+    this.walletHeldCards,
+    this.walletLow = false,
+    this.walletUnreadable = false,
+    this.walletEmptyAt,
   });
+
+  bool get hasWallet => walletType != null && walletType!.isNotEmpty;
+
+  /// The wallet stops sales: a limited one with nothing in it. (An open one never refuses.)
+  bool get walletStopsSales => walletType == 'limited' && (walletBalance ?? 0) <= 0;
 
   bool get simulated => nojoomMode != 'live';
   int get needsAttention => (orders['UNKNOWN'] ?? 0) + (orders['NEEDS_REVIEW'] ?? 0);
@@ -32,6 +55,13 @@ class SupplierStatus {
         nojoomKeySet: j['nojoomKeySet'] == true,
         mappedOffers: _i(j['mappedOffers']),
         orders: ((j['orders'] as Map?) ?? const {}).map((k, v) => MapEntry('$k', _i(v))),
+        walletType: j['walletType'] as String?,
+        walletBalance: j['walletBalance'] == null ? null : _d(j['walletBalance']),
+        walletHeld: j['walletHeld'] == null ? null : _d(j['walletHeld']),
+        walletHeldCards: j['walletHeldCards'] == null ? null : _i(j['walletHeldCards']),
+        walletLow: j['walletLow'] == true,
+        walletUnreadable: j['walletUnreadable'] == true,
+        walletEmptyAt: _t(j['walletEmptyAt']),
       );
 }
 
@@ -45,6 +75,7 @@ class SupplierOffer {
   final double publicPrice;
   final double vendorPrice;
   final bool inStock;
+  final String brandName; // the supplier's brand of the product (e.g. Nojoom); '' when it has none
   final String? sku;
   final String? governorate;
 
@@ -57,9 +88,13 @@ class SupplierOffer {
     this.publicPrice = 0,
     this.vendorPrice = 0,
     this.inStock = false,
+    this.brandName = '',
     this.sku,
     this.governorate,
   });
+
+  /// «Nojoom · إنترنت شهر واحد · بغداد» — brand and province only when the supplier gave them.
+  String get label => [if (brandName.isNotEmpty) brandName, title, if (provinceName.isNotEmpty) provinceName].join(' · ');
 
   bool get mapped => sku != null && sku!.isNotEmpty;
 
@@ -72,6 +107,7 @@ class SupplierOffer {
         publicPrice: _d(j['publicPrice']),
         vendorPrice: _d(j['vendorPrice']),
         inStock: j['inStock'] == true,
+        brandName: j['brandName'] as String? ?? '',
         sku: j['sku'] as String?,
         governorate: j['governorate'] as String?,
       );
@@ -340,6 +376,8 @@ class SimulatorState {
   final int latencyMs;
   final int openHolds;
   final int sold;
+  final String? walletType; // null = the test account has no wallet
+  final double walletBalance;
 
   const SimulatorState({
     this.holdFault = 'NONE',
@@ -349,6 +387,8 @@ class SimulatorState {
     this.latencyMs = 0,
     this.openHolds = 0,
     this.sold = 0,
+    this.walletType,
+    this.walletBalance = 0,
   });
 
   factory SimulatorState.fromJson(Map<String, dynamic> j) {
@@ -361,6 +401,8 @@ class SimulatorState {
       latencyMs: _i(f['latencyMs']),
       openHolds: _i(j['openHolds']),
       sold: _i(j['sold']),
+      walletType: (j['wallet'] as Map?)?['type'] as String?,
+      walletBalance: _d((j['wallet'] as Map?)?['balance']),
     );
   }
 }

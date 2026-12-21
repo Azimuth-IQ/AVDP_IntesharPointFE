@@ -164,6 +164,7 @@ class Endpoints {
   static const supplierStatementRefresh = '/api/supplier/statement/refresh';
   static const supplierSimulatorRefund = '/api/supplier/simulator/refund';
   static const supplierSimulatorBein = '/api/supplier/simulator/bein';
+  static const supplierSimulatorWallet = '/api/supplier/simulator/wallet'; // PROD-133
   // What a shop needs to sell a supplier card (any signed-in account).
   static const liveBeinProvinces = '/api/live/bein-provinces';
   static const balanceGrant = '/api/balance/grant';

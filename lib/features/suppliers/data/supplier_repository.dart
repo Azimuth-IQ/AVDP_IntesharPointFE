@@ -105,6 +105,12 @@ class SupplierRepository {
     return _api.unwrap(r, (d) => SimulatorState.fromJson((d as Map).cast<String, dynamic>()));
   }
 
+  /// Simulator (PROD-133): give the test account a prepaid wallet — `limited` | `open` — or none.
+  Future<SimulatorState> setSimulatorWallet({required String type, double balance = 0}) async {
+    final r = await _api.post(Endpoints.supplierSimulatorWallet, data: {'type': type, 'balance': balance});
+    return _api.unwrap(r, (d) => SimulatorState.fromJson((d as Map).cast<String, dynamic>()));
+  }
+
   Future<SimulatorState> resetSimulator() async {
     final r = await _api.post(Endpoints.supplierSimulatorReset);
     return _api.unwrap(r, (d) => SimulatorState.fromJson((d as Map).cast<String, dynamic>()));

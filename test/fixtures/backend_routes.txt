@@ -3,7 +3,7 @@
 #
 # Every route the backend controllers map: class @RequestMapping +
 # method @Get/@Post/@Put/@Patch/@DeleteMapping, comments stripped.
-# 164 distinct routes across 24 controllers.
+# 186 distinct routes across 27 controllers.
 #
 # The system_activity coverage test asserts each of these resolves to a
 # phrase in lib/features/system_activity/domain/log_phrase.dart, and
@@ -48,6 +48,11 @@
 /api/company/restrictions
 /api/company/template
 /api/company/update
+/api/credit
+/api/credit/children
+/api/credit/limit
+/api/credit/payment
+/api/credit/statement
 /api/entity/branding
 /api/entity/chain
 /api/entity/children
@@ -118,6 +123,7 @@
 /api/inventory/retired
 /api/inventory/transfer
 /api/inventory/withdraw
+/api/live/bein-provinces
 /api/logs
 /api/logs/client
 /api/logs/read
@@ -165,6 +171,22 @@
 /api/slider/reorder
 /api/slider/{id}
 /api/storage/upload
+/api/supplier/nojoom/sync
+/api/supplier/offers
+/api/supplier/offers/map
+/api/supplier/offers/unmap
+/api/supplier/orders
+/api/supplier/orders/{id}/resolve
+/api/supplier/reconcile
+/api/supplier/simulator
+/api/supplier/simulator/bein
+/api/supplier/simulator/faults
+/api/supplier/simulator/refund
+/api/supplier/simulator/reset
+/api/supplier/simulator/stock
+/api/supplier/statement
+/api/supplier/statement/refresh
+/api/supplier/status
 /api/transactions/create
 /api/transactions/delete
 /api/transactions/feed

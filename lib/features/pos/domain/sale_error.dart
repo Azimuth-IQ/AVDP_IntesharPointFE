@@ -44,6 +44,8 @@ PosSaleFailure posSaleFailure(
   required bool ar,
   required String friendly,
 }) {
+  final live = supplierSaleFailure(e, ar: ar);
+  if (live != null) return live;
   final status = ApiException.from(e)?.statusCode;
 
   // No status at all = a timeout, a dropped connection, or an unparsable
@@ -72,4 +74,68 @@ PosSaleFailure posSaleFailure(
         : 'Tap Retry: it re-serves the SAME sale — it cannot charge you twice. '
             'If you leave this screen, look the sale up in the التقارير (Reports) tab and reprint it from there.',
   );
+}
+
+/// Supplier (live) sales answer with a code at the start of the message
+/// (`CREDIT_LIMIT — …`). The backend text is English; the counter needs Arabic and
+/// one exact instruction, so each code gets its own words here. Null for anything
+/// that is not one of them.
+///
+/// `SALE_PROCESSING` (HTTP 202) is the one that matters most: the supplier was asked
+/// and did not answer for certain. The sale's charges are held, the card may still
+/// arrive, and selling it again could buy a second one — so it is "outcome unknown",
+/// and Retry (same clientRef) is the way to see the code once it lands.
+PosSaleFailure? supplierSaleFailure(Object? e, {required bool ar}) {
+  final api = ApiException.from(e);
+  if (api == null) return null;
+  final code = RegExp(r'^[A-Z_]+').stringMatch(api.message.trim()) ?? '';
+  const nothingSoldAr = 'لم تُبَع أي بطاقة ولم يُخصم أي مبلغ.';
+  const nothingSoldEn = 'No card was sold and nothing was charged.';
+  PosSaleFailure answered(String headAr, String headEn, String nextAr, String nextEn) => PosSaleFailure(
+        outcomeUnknown: false,
+        headline: ar ? headAr : headEn,
+        detail: ar ? '$nothingSoldAr $nextAr' : '$nothingSoldEn $nextEn',
+      );
+  switch (code) {
+    case 'SALE_PROCESSING':
+      return PosSaleFailure(
+        outcomeUnknown: true,
+        headline: ar ? 'المورّد لم يؤكد هذا البيع بعد.' : 'The supplier has not confirmed this sale yet.',
+        detail: ar
+            ? 'لا تبع البطاقة مرة ثانية. اضغط "إعادة المحاولة" بعد دقيقة لعرض الكود إن اكتمل، '
+                'أو تابعها لاحقاً من تبويب التقارير. لن تُحسب عليك مرتين.'
+            : 'Do not sell it again. Tap Retry in a minute to show the code once it completes, '
+                'or follow it up in the Reports tab. It is never charged twice.',
+      );
+    case 'CREDIT_LIMIT':
+      return answered('وصلت إلى حد الدين المسموح لك لهذه البطاقات.', 'You have reached your credit limit for these cards.',
+          'سدّد جزءاً من دينك لوكيلك ثم أعد المحاولة.', 'Pay part of your balance to your agent, then try again.');
+    case 'CREDIT_LIMIT_UPSTREAM':
+      return answered('وصل وكيلك إلى حد الدين المسموح له لهذه البطاقات.', 'Your agent has reached its credit limit for these cards.',
+          'تواصل مع وكيلك.', 'Contact your agent.');
+    case 'OUT_OF_STOCK':
+      return answered('نفدت هذه البطاقة لدى المورّد.', 'The supplier has run out of this card.',
+          'جرّب بطاقة أخرى أو أعد المحاولة لاحقاً.', 'Try another card or try again later.');
+    case 'SUPPLIER_FAILED':
+      return answered('تعذّر على المورّد إتمام هذا البيع.', 'The supplier could not complete this sale.',
+          'أعد المحاولة.', 'Try again.');
+    case 'SUPPLIER_OFF':
+      return answered('هذه البطاقة غير متاحة حالياً.', 'This card is not available right now.', '', '');
+    case 'SALE_FAILED':
+      return answered('لم تتم هذه العملية وأُعيد المبلغ.', 'This sale did not go through and was refunded.',
+          'يمكنك البيع من جديد.', 'You can sell it again.');
+    case 'SUBSCRIBER_REQUIRED':
+      return answered('بيانات مشترك BeIN ناقصة.', 'The BeIN subscriber details are incomplete.',
+          'أكمل الاسم ورقم الهاتف والمحافظة ثم أعد المحاولة.', 'Fill in the name, phone number and province, then try again.');
+    case 'SUBSCRIBER_REJECTED':
+      // BeIN's own reason, as Nojoom passed it on (English), so the operator can fix it.
+      final reason = RegExp(r'subscriber: (.+?)\. Nothing was charged').firstMatch(api.message)?.group(1)?.trim();
+      return answered('رفضت BeIN بيانات المشترك.', 'BeIN turned down the subscriber details.',
+          'تأكد من رقم هاتف الزبون ثم أعد المحاولة.${reason == null ? '' : ' ($reason)'}',
+          'Check the customer\'s phone number, then try again.${reason == null ? '' : ' ($reason)'}');
+    case 'BEIN_UNAVAILABLE':
+      return answered('خدمة BeIN لا تستجيب الآن.', 'BeIN is not answering right now.',
+          'أعد المحاولة بعد دقيقة.', 'Try again in a minute.');
+  }
+  return null;
 }

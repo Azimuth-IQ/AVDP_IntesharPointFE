@@ -80,8 +80,11 @@ void main() {
     test('the sell buttons stay on; the sheet shows no «no balance» line up front', () {
       expect(src, isNot(contains("key: const ValueKey('pos-no-balance')")));
       expect(src, isNot(contains('_revealing || _noBalance')));
-      expect(src, contains('onPressed: (_revealing || _checkingBalance)\n                      ? null\n                      : () => _startSale(copy: _saleError != null && _copyMode),'));
-      expect(src, contains('onPressed: (_revealing || _checkingBalance) ? null : () => _startSale(copy: true),'));
+      // Off only while a sale or the balance check runs — or, for a card bought for a named subscriber («الرابعة»),
+      // until he is found. Never for «no balance».
+      expect(src, contains('onPressed: (_revealing || _checkingBalance || _needsSubscriber)\n                      ? null\n                      : () => _startSale(copy: _saleError != null && _copyMode),'));
+      expect(src, contains('onPressed: (_revealing || _checkingBalance || _needsSubscriber) ? null : () => _startSale(copy: true),'));
+      expect(src, contains('bool get _needsSubscriber => widget.sku.subscriberRequired && _subscriber == null;'));
     });
 
     test('pressing «بيع» asks the server once more, then shows the box and sells nothing', () {

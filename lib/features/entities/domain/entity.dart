@@ -349,7 +349,11 @@ class Entity {
   /// PROD-107: on a shop found by a search across agents, the agent it is under (read-only; never sent back).
   final String hostName;
 
-  const Entity({required this.id, required this.meta, this.profile, this.parent = '', required this.type, this.childrenIds = const [], this.productsIds = const [], this.users = const [], this.active = true, this.allowedCapabilities, this.effectiveCapabilities, this.hiddenFeatures, this.effectiveHiddenFeatures = const [], this.pushToken = '', this.pushBaseUrl = '', this.hostName = ''});
+  /// From `/entity/me`: supplier (live) cards are switched on server-side
+  /// (SUPPLIER_ENABLED). Gates the supplier desk and the credit screens.
+  final bool suppliersEnabled;
+
+  const Entity({required this.id, required this.meta, this.profile, this.parent = '', required this.type, this.childrenIds = const [], this.productsIds = const [], this.users = const [], this.active = true, this.allowedCapabilities, this.effectiveCapabilities, this.hiddenFeatures, this.effectiveHiddenFeatures = const [], this.pushToken = '', this.pushBaseUrl = '', this.hostName = '', this.suppliersEnabled = false});
 
   /// The users still in service — [users] minus the archived ones (UX-156).
   ///
@@ -389,6 +393,7 @@ class Entity {
     pushToken: j['pushToken'] as String? ?? '',
     pushBaseUrl: j['pushBaseUrl'] as String? ?? '',
     hostName: j['hostName'] as String? ?? '',
+    suppliersEnabled: j['suppliersEnabled'] == true,
   );
 
   Map<String, dynamic> toJson({bool includeUsers = false}) {

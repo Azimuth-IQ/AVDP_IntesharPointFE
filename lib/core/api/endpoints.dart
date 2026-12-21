@@ -142,6 +142,30 @@ class Endpoints {
   static const pricingUnlock = '/api/pricing/unlock'; // PROD-026: a Main Agent opens pricing with the code
   static const pricingLock = '/api/pricing/lock';     // PROD-026: the page was left
   static const balance = '/api/balance';
+  // Post-paid credit (Nojoom): limits a parent sets, debts, payments, statements.
+  static const credit = '/api/credit';
+  static const creditChildren = '/api/credit/children';
+  static const creditLimit = '/api/credit/limit';
+  static const creditPayment = '/api/credit/payment';
+  static const creditStatement = '/api/credit/statement';
+  // HQ supplier desk (live cards bought from a supplier at the moment of sale).
+  static const supplierStatus = '/api/supplier/status';
+  static const supplierSync = '/api/supplier/nojoom/sync';
+  static const supplierOffers = '/api/supplier/offers';
+  static const supplierOfferMap = '/api/supplier/offers/map';
+  static const supplierOfferUnmap = '/api/supplier/offers/unmap';
+  static const supplierOrders = '/api/supplier/orders';
+  static const supplierReconcile = '/api/supplier/reconcile';
+  static const supplierSimulator = '/api/supplier/simulator';
+  static const supplierSimulatorFaults = '/api/supplier/simulator/faults';
+  static const supplierSimulatorReset = '/api/supplier/simulator/reset';
+  static String supplierOrderResolve(String id) => '/api/supplier/orders/$id/resolve';
+  static const supplierStatement = '/api/supplier/statement';
+  static const supplierStatementRefresh = '/api/supplier/statement/refresh';
+  static const supplierSimulatorRefund = '/api/supplier/simulator/refund';
+  static const supplierSimulatorBein = '/api/supplier/simulator/bein';
+  // What a shop needs to sell a supplier card (any signed-in account).
+  static const liveBeinProvinces = '/api/live/bein-provinces';
   static const balanceGrant = '/api/balance/grant';
   static const balanceGrants = '/api/balance/grants';
   /// PROD-137: what each of a list of accounts has left (the rows a page shows), and the credit of the accounts

@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:inteshar/app/return_to.dart';
 import 'package:inteshar/features/auth/application/auth_controller.dart';
+import 'package:inteshar/features/suppliers/presentation/credit_page.dart';
+import 'package:inteshar/features/suppliers/presentation/supplier_desk_page.dart';
 import 'package:inteshar/features/balance_transfer/presentation/transfers_page.dart';
 import 'package:inteshar/features/chat/presentation/chat_threads_page.dart';
 import 'package:inteshar/features/auth/presentation/login_page.dart';
@@ -210,6 +212,9 @@ final routerProvider = Provider<GoRouter>((ref) {
           GoRoute(path: '/hq/transfers', builder: (_, _) => const TransfersPage()), // PROD-062: HQ takes balance back
           GoRoute(path: '/hq/company-accounts', builder: (_, _) => const CompanyAccountsPage()), // PROD-037
           GoRoute(path: '/hq/price-log', builder: (_, _) => const PriceLogPage()), // PROD-040
+          // Supplier (live) cards: HQ's desk + the post-paid credit every tier manages.
+          GoRoute(path: '/hq/suppliers', builder: (_, _) => const SupplierDeskPage()),
+          GoRoute(path: '/hq/credit', builder: (_, _) => const CreditPage()),
 
           // Agent1
           GoRoute(path: '/agent1/home', builder: (_, _) => const DashboardPage()),
@@ -224,6 +229,7 @@ final routerProvider = Provider<GoRouter>((ref) {
           GoRoute(path: '/agent1/reports', builder: (_, _) => const ReportsPage()),
           GoRoute(path: '/agent1/chat', builder: (_, _) => const ChatThreadsPage()),
           GoRoute(path: '/agent1/pos-users', builder: (_, _) => const PosAdminPage()),
+          GoRoute(path: '/agent1/credit', builder: (_, _) => const CreditPage()),
           GoRoute(path: '/agent1/notifications', builder: (_, _) => const NotificationsInboxPage()),
 
           // Agent2 — no own-inventory route: a sub-agent holds no cards and draws
@@ -237,6 +243,7 @@ final routerProvider = Provider<GoRouter>((ref) {
           GoRoute(path: '/agent2/chat', builder: (_, _) => const ChatThreadsPage()),
           GoRoute(path: '/agent2/transfers', builder: (_, _) => const TransfersPage()),
           GoRoute(path: '/agent2/pos-users', builder: (_, _) => const PosAdminPage()),
+          GoRoute(path: '/agent2/credit', builder: (_, _) => const CreditPage()),
           GoRoute(path: '/agent2/notifications', builder: (_, _) => const NotificationsInboxPage()),
 
           // Store — admin console only. The legacy voucher-ownership pages
@@ -245,6 +252,7 @@ final routerProvider = Provider<GoRouter>((ref) {
           GoRoute(path: '/store/home', builder: (_, _) => const DashboardPage()),
           GoRoute(path: '/store/reports', builder: (_, _) => const ReportsPage()),
           GoRoute(path: '/store/pos-users', builder: (_, _) => const PosAdminPage()),
+          GoRoute(path: '/store/credit', builder: (_, _) => const CreditPage()),
           // UX-107: a shop was the only tier with no Conversations route, so a
           // reply from its agent had nowhere to land — even though the shell was
           // already badging chat unread counts for every tier.

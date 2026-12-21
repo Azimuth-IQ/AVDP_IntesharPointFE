@@ -5,6 +5,7 @@ import 'package:inteshar/app/theme.dart';
 import 'package:inteshar/core/api/api_client.dart';
 import 'package:inteshar/core/api/api_exception.dart';
 import 'package:inteshar/core/utils/formatters.dart';
+import 'package:inteshar/features/auth/application/auth_controller.dart';
 import 'package:inteshar/features/companies/data/company_repository.dart';
 import 'package:inteshar/features/companies/domain/company.dart';
 import 'package:inteshar/features/inventory/domain/sku_from_name.dart';
@@ -119,6 +120,11 @@ class _DefinitionsPageState extends ConsumerState<DefinitionsPage> {
     String? selectedCompanyId =
         (existing != null && existing.companyId.isNotEmpty) ? existing.companyId : null;
     String imageUrl = existing?.imageUrl ?? '';
+    // Supplier (live) category: bought from Nojoom at the moment of sale, never uploaded.
+    // Offered only while suppliers are switched on, or to switch an existing one back.
+    final auth = ref.read(authStateProvider).valueOrNull;
+    final suppliersOn = auth is AuthAuthenticated && auth.entity.suppliersEnabled;
+    bool live = existing?.isLive ?? false;
     // UX-75: the document id is generated here and never shown. It is a storage
     // key with no format rule and no uniqueness check the operator could satisfy,
     // and stock and prices hang off it — the operator-facing identity is the SKU,
@@ -157,6 +163,9 @@ class _DefinitionsPageState extends ConsumerState<DefinitionsPage> {
         onCompanyChanged: (v) => selectedCompanyId = v,
         initialImageUrl: imageUrl,
         onImageUrlChanged: (v) => imageUrl = v,
+        showLive: suppliersOn || live,
+        initialLive: live,
+        onLiveChanged: (v) => live = v,
         onSave: () async {
           final repo = DefinitionRepository(api);
           final def = ProductDefinition(
@@ -172,6 +181,10 @@ class _DefinitionsPageState extends ConsumerState<DefinitionsPage> {
             imageUrl: imageUrl,
             template: existing?.template ?? const VoucherTemplate(),
             displayOrder: int.tryParse(orderCtrl.text.trim()) ?? 0, // PROD-084
+            // Sent only when it changes something: a body without it keeps what the
+            // server has stored.
+            fulfilment: live ? 'LIVE' : ((existing?.isLive ?? false) ? 'STOCK' : ''),
+            supplierId: live ? 'NOJOOM' : '',
           );
           if (existing == null) {
             await repo.create(def);
@@ -665,6 +678,9 @@ class _DefinitionFormSheet extends StatefulWidget {
   final ValueChanged<String?> onCompanyChanged;
   final String initialImageUrl;
   final ValueChanged<String> onImageUrlChanged;
+  final bool showLive;
+  final bool initialLive;
+  final ValueChanged<bool> onLiveChanged;
   final Future<void> Function() onSave;
 
   const _DefinitionFormSheet({
@@ -680,6 +696,9 @@ class _DefinitionFormSheet extends StatefulWidget {
     required this.onCompanyChanged,
     required this.initialImageUrl,
     required this.onImageUrlChanged,
+    this.showLive = false,
+    this.initialLive = false,
+    required this.onLiveChanged,
     required this.onSave,
   });
 
@@ -691,6 +710,7 @@ class _DefinitionFormSheetState extends State<_DefinitionFormSheet> {
   bool _saving = false;
   late String? _companyId = widget.initialCompanyId;
   late String _imageUrl = widget.initialImageUrl;
+  late bool _live = widget.initialLive;
   String? _nameError;
   String? _skuError;
   /// True once the operator has typed in the code field themselves — from then
@@ -860,6 +880,21 @@ class _DefinitionFormSheetState extends State<_DefinitionFormSheet> {
                   },
                 );
               }),
+            ],
+            if (widget.showLive) ...[
+              const SizedBox(height: IntesharSpacing.sm),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                value: _live,
+                title: Text(ar ? 'تُشترى من نجوم الرابعة عند البيع' : 'Bought from Nojoom when sold'),
+                subtitle: Text(ar
+                    ? 'لا تُرفع لها بطاقات: تُشترى بطاقة من المورّد لحظة البيع وتُسجَّل ديناً على البائع. اربطها بعرض من صفحة الموردين.'
+                    : 'No cards are uploaded: one is bought from the supplier at the moment of sale and added to the seller\'s debt. Link it to an offer on the Suppliers page.'),
+                onChanged: (v) {
+                  setState(() => _live = v);
+                  widget.onLiveChanged(v);
+                },
+              ),
             ],
           ],
         ),

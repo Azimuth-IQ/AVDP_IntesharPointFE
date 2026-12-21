@@ -75,6 +75,10 @@ class _NavItem {
   /// Null means the item renders without a group header (agents' Notifications,
   /// Store items, action rows). Ignored by the bottom-bar and NavigationRail.
   final String? group;
+
+  /// Shown only while supplier (live) cards are switched on server-side
+  /// (`/entity/me` → suppliersEnabled), so a deployment without them shows nothing new.
+  final bool suppliersOnly;
   const _NavItem(
     this.icon,
     this.selectedIcon,
@@ -83,6 +87,7 @@ class _NavItem {
     this.required,
     this.orAny = const <Capability>{},
     this.group,
+    this.suppliersOnly = false,
   });
 
   /// Every capability that unlocks this destination.
@@ -277,6 +282,8 @@ class AppShell extends ConsumerWidget {
     final storePosLabel = l.localeName.startsWith('ar') ? 'نقطة البيع' : 'My POS';
     final sliderLabel = l.localeName.startsWith('ar') ? 'شريط الصور' : 'Home slider';
     final appDownloadLabel = l.localeName.startsWith('ar') ? 'تحميل التطبيق' : 'Get the app';
+    final suppliersLabel = l.localeName.startsWith('ar') ? 'الموردون' : 'Suppliers';
+    final creditLabel = l.localeName.startsWith('ar') ? 'دين نجوم' : 'Nojoom credit';
     switch (type) {
       case EntityType.INTESHAR:
         // Flat order — frequency-first; first 4 = mobile bottom-bar primaries.
@@ -413,6 +420,24 @@ class AppShell extends ConsumerWidget {
             group: 'catalog',
           ),
           _NavItem(
+            Icons.local_shipping_outlined,
+            Icons.local_shipping,
+            suppliersLabel,
+            '/hq/suppliers',
+            required: Capability.MANAGE_CATALOG,
+            group: 'catalog',
+            suppliersOnly: true,
+          ),
+          _NavItem(
+            Icons.account_balance_wallet_outlined,
+            Icons.account_balance_wallet,
+            creditLabel,
+            '/hq/credit',
+            required: Capability.CREATE_TRANSACTIONS,
+            group: 'catalog',
+            suppliersOnly: true,
+          ),
+          _NavItem(
             Icons.receipt_long_outlined,
             Icons.receipt_long,
             templatesLabel,
@@ -516,6 +541,15 @@ class AppShell extends ConsumerWidget {
             group: 'operations',
           ),
           _NavItem(
+            Icons.account_balance_wallet_outlined,
+            Icons.account_balance_wallet,
+            creditLabel,
+            '/agent1/credit',
+            required: Capability.CREATE_TRANSACTIONS,
+            group: 'operations',
+            suppliersOnly: true,
+          ),
+          _NavItem(
             Icons.warehouse_outlined,
             Icons.warehouse,
             l.navInventory,
@@ -616,6 +650,15 @@ class AppShell extends ConsumerWidget {
             group: 'operations',
           ),
           _NavItem(
+            Icons.account_balance_wallet_outlined,
+            Icons.account_balance_wallet,
+            creditLabel,
+            '/agent2/credit',
+            required: Capability.CREATE_TRANSACTIONS,
+            group: 'operations',
+            suppliersOnly: true,
+          ),
+          _NavItem(
             Icons.account_tree_outlined,
             Icons.account_tree,
             // UX-97: see the AGENT1 note — same page, same name.
@@ -682,6 +725,13 @@ class AppShell extends ConsumerWidget {
             storePosLabel,
             '/store/pos-users',
           ),
+          _NavItem(
+            Icons.account_balance_wallet_outlined,
+            Icons.account_balance_wallet,
+            creditLabel,
+            '/store/credit',
+            suppliersOnly: true,
+          ),
           // UX-107: a shop had NO Conversations destination at all — the only
           // tier without one — so a reply from its agent was unreachable from
           // the shop side even though `chatUnreadCountProvider` was already
@@ -742,12 +792,14 @@ class AppShell extends ConsumerWidget {
     // ceiling-aware (server-resolved effective set beats the ADMIN-role bypass),
     // so a section HQ hid for an agent disappears for its whole subtree. Never
     // produce an empty nav.
+    final suppliersOn = auth is AuthAuthenticated && auth.entity.suppliersEnabled;
     final filtered = base.where((it) {
       // PROD-090: HQ hid this section for this agent (or one above it).
       final hide = _hiddenKeyFor(it.route);
       if (hide != null && (type == EntityType.AGENT1 || type == EntityType.AGENT2) && !optionVisible(entity, hide)) {
         return false;
       }
+      if (it.suppliersOnly && !suppliersOn) return false;
       if (it.required == null) return true;
       if (auth is! AuthAuthenticated) return false;
       return auth.can(it.unlockedBy);

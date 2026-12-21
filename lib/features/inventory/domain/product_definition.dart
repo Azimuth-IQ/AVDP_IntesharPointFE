@@ -21,6 +21,13 @@ class ProductDefinition {
   /// PROD-084: HQ's «الترتيب» for this category on the POS and in the catalogue (lowest first; null or 0 = after
   /// the ordered ones, by name). null = not known (an old server) — never sent, so the server keeps its value.
   final int? displayOrder;
+  /// '' / STOCK = sold from uploaded cards; LIVE = bought from [supplierId] (NOJOOM)
+  /// at the moment of sale. Sent only when set: the server keeps its stored value
+  /// for a body without it, so an edit elsewhere cannot flip a supplier card to stock.
+  final String fulfilment;
+  final String supplierId;
+
+  bool get isLive => fulfilment == 'LIVE';
 
   const ProductDefinition({
     required this.id,
@@ -33,6 +40,8 @@ class ProductDefinition {
     this.template = const VoucherTemplate(),
     this.followsCompanyTemplate,
     this.displayOrder,
+    this.fulfilment = '',
+    this.supplierId = '',
   });
 
   factory ProductDefinition.fromJson(Map<String, dynamic> j) =>
@@ -49,6 +58,8 @@ class ProductDefinition {
         template: VoucherTemplate.fromJson(j['voucherTemplate'] as Map<String, dynamic>?),
         followsCompanyTemplate: j['followsCompanyTemplate'] as bool?,
         displayOrder: (j['displayOrder'] as num?)?.toInt(),
+        fulfilment: j['fulfilment'] as String? ?? '',
+        supplierId: j['supplierId'] as String? ?? '',
       );
 
   Map<String, dynamic> toJson() => {
@@ -62,6 +73,8 @@ class ProductDefinition {
         'voucherTemplate': template.toJson(),
         if (followsCompanyTemplate != null) 'followsCompanyTemplate': followsCompanyTemplate,
         if (displayOrder != null) 'displayOrder': displayOrder,
+        if (fulfilment.isNotEmpty) 'fulfilment': fulfilment,
+        if (supplierId.isNotEmpty) 'supplierId': supplierId,
       };
 
   ProductDefinition copyWith({
@@ -75,6 +88,8 @@ class ProductDefinition {
     VoucherTemplate? template,
     bool? followsCompanyTemplate,
     int? displayOrder,
+    String? fulfilment,
+    String? supplierId,
   }) =>
       ProductDefinition(
         id: id ?? this.id,
@@ -87,6 +102,8 @@ class ProductDefinition {
         template: template ?? this.template,
         followsCompanyTemplate: followsCompanyTemplate ?? this.followsCompanyTemplate,
         displayOrder: displayOrder ?? this.displayOrder,
+        fulfilment: fulfilment ?? this.fulfilment,
+        supplierId: supplierId ?? this.supplierId,
       );
 }
 

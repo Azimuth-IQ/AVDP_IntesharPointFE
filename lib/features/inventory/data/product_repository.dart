@@ -1,6 +1,9 @@
 import 'dart:typed_data';
 
+import 'package:dio/dio.dart';
+
 import 'package:inteshar/core/api/api_client.dart';
+import 'package:inteshar/core/api/api_exception.dart';
 import 'package:inteshar/core/api/endpoints.dart';
 import 'package:inteshar/features/inventory/domain/print_operation.dart';
 import 'package:inteshar/features/inventory/domain/product.dart';
@@ -96,6 +99,10 @@ class RevealResult {
 
   /// Human-readable category name (the ProductDefinition.name).
   final String? categoryName;
+
+  /// A BeIN Premium card: whether the subscription went through (success | failed |
+  /// pending); null for every other card.
+  final String? beinStatus;
   const RevealResult({
     required this.product,
     this.receiptNo = 0,
@@ -104,7 +111,40 @@ class RevealResult {
     this.companyLogoUrl,
     this.companyName,
     this.categoryName,
+    this.beinStatus,
   });
+}
+
+/// Who a BeIN Premium card is for. Sent in the request BODY (the query string is
+/// logged server-side); the phone may be typed the local way (07…).
+class SubscriberDetails {
+  final String firstName;
+  final String lastName;
+  final String phone;
+  final String beinProvinceId;
+  const SubscriberDetails({
+    required this.firstName,
+    required this.lastName,
+    required this.phone,
+    required this.beinProvinceId,
+  });
+
+  Map<String, dynamic> toJson() => {
+        'firstName': firstName,
+        'lastName': lastName,
+        'phone': phone,
+        'beinProvinceId': beinProvinceId,
+      };
+}
+
+/// A BeIN Connect province for the subscriber form ([id] goes back as beinProvinceId).
+class BeinProvince {
+  final String id;
+  final String name;
+  const BeinProvince({required this.id, required this.name});
+
+  factory BeinProvince.fromJson(Map<String, dynamic> m) =>
+      BeinProvince(id: '${m['id'] ?? ''}', name: m['name'] as String? ?? '');
 }
 
 /// One sellable (SKU × governorate) option on the POS draw-on-print screen: a voucher kind
@@ -125,6 +165,13 @@ class SellableSku {
   final num price;
   final int available;
   final int affordable;
+
+  /// Bought from a supplier (Nojoom) at the moment of sale: there is no stock count,
+  /// [affordable] is what the credit limits along the chain still allow.
+  final bool live;
+
+  /// A BeIN Premium card: the sale needs the subscriber's name, phone and BeIN province.
+  final bool subscriberRequired;
   const SellableSku({
     required this.sku,
     required this.name,
@@ -137,6 +184,8 @@ class SellableSku {
     this.price = 0,
     this.available = 0,
     this.affordable = 0,
+    this.live = false,
+    this.subscriberRequired = false,
   });
 
   factory SellableSku.fromJson(Map<String, dynamic> m) => SellableSku(
@@ -151,6 +200,8 @@ class SellableSku {
         price: (m['price'] as num?) ?? 0,
         available: (m['available'] as num?)?.toInt() ?? 0,
         affordable: (m['affordable'] as num?)?.toInt() ?? 0,
+        live: m['live'] == true,
+        subscriberRequired: m['subscriberRequired'] == true,
       );
 }
 
@@ -311,17 +362,32 @@ class ProductRepository {
   /// (same shape as a reveal). [clientRef] is a per-attempt idempotency key so a retry over
   /// a flaky link returns the SAME sale instead of burning a second card.
   /// Calls `POST /api/inventory/product/draw`.
+  /// A BeIN Premium card also needs [subscriber].
   Future<RevealResult> draw({
     required String sku,
     String? governorate,
     String? clientRef,
+    SubscriberDetails? subscriber,
   }) async {
-    final response = await _api.post(Endpoints.productDraw, params: {
+    final response = await _api.post(Endpoints.productDraw, data: subscriber?.toJson(), params: {
       'sku': sku,
       if (governorate != null && governorate.isNotEmpty) 'governorate': governorate,
       if (clientRef != null && clientRef.isNotEmpty) 'clientRef': clientRef,
     });
+    _throwIfProcessing(response);
     return _api.unwrap(response, _revealFromJson);
+  }
+
+  /// A supplier (live) sale the supplier has not confirmed comes back 202 with no card.
+  /// It is NOT a sale to print: surface it as an error the sheet explains, so the
+  /// operator neither sells the card again nor treats it as failed (see posSaleFailure).
+  static void _throwIfProcessing(Response<dynamic> response) {
+    final body = response.data;
+    final status = body is Map ? (body['status'] as num?)?.toInt() : null;
+    if (response.statusCode == 202 || status == 202) {
+      final message = body is Map ? body['message'] as String? : null;
+      throw ApiException(message ?? 'SALE_PROCESSING', 202, body);
+    }
   }
 
   /// Recover a drawn voucher whose response was lost: re-returns the SAME PIN + receipt for
@@ -333,6 +399,7 @@ class ProductRepository {
       if (clientRef != null && clientRef.isNotEmpty) 'clientRef': clientRef,
       if (productId != null && productId.isNotEmpty) 'productId': productId,
     });
+    _throwIfProcessing(response);
     return _api.unwrap(response, _revealFromJson);
   }
 
@@ -399,7 +466,17 @@ class ProductRepository {
       companyLogoUrl: m['companyLogoUrl'] as String?,
       companyName: m['companyName'] as String?,
       categoryName: m['categoryName'] as String?,
+      beinStatus: m['beinStatus'] as String?,
     );
+  }
+
+  /// BeIN Connect provinces for a premium card's subscriber form.
+  /// Calls `GET /api/live/bein-provinces`.
+  Future<List<BeinProvince>> beinProvinces() async {
+    final response = await _api.get(Endpoints.liveBeinProvinces);
+    return _api.unwrap(response, (d) => ((d as List?) ?? const [])
+        .map((e) => BeinProvince.fromJson((e as Map).cast<String, dynamic>()))
+        .toList());
   }
 
   /// Print-operations (sales) for the inspection screen. HQ may pass [storeId] to

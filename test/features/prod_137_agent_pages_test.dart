@@ -51,6 +51,9 @@ class _FakeApi extends ApiClient {
         'ownerPhone': '0770000${i.toString().padLeft(4, '0')}',
       };
 
+  // PROD-144: an agent the same search finds — on the other tab.
+  static const _roseAgent = {'id': 'sub-rose', 'name': 'وكيل الورود', 'type': 'AGENT2', 'parentId': 'me'};
+
   static const _rose = {
     'id': 'shop-rose',
     'name': 'مكتب الورود',
@@ -83,7 +86,14 @@ class _FakeApi extends ApiClient {
       final q = p['q'] as String?;
       final type = p['type'] as String?;
       if (q != null) {
-        return _ok(path, {'items': q.contains('ورود') ? [_rose] : [], 'hasMore': false});
+        // PROD-144: a search is asked per kind (`type`), and the server answers within it.
+        final kinds = type?.split(',');
+        final matches = [
+          _rose,
+          _roseAgent,
+          for (var i = 0; i < subAgentCount; i++) {'id': 'sub-$i', 'name': 'وكيل $i', 'type': 'AGENT2', 'parentId': 'me'},
+        ].where((r) => (r['name'] as String).contains(q) && (kinds == null || kinds.contains(r['type'])));
+        return _ok(path, {'items': matches.toList(), 'hasMore': false});
       }
       if (type == 'STORE') {
         return _ok(path, {'items': [for (var i = 0; i < size; i++) _shopRow(i)], 'hasMore': true});
@@ -262,7 +272,8 @@ void main() {
       expect(find.byKey(const Key('transfer-search')), findsOneWidget);
     });
 
-    testWidgets('a search is answered by the server, across both kinds, and shows what the recipient has', (tester) async {
+    testWidgets('PROD-144: a search asks the server once per kind; a tab lists its own matches, each tab says how many',
+        (tester) async {
       final api = await _open(tester, const TransfersPage());
       await tester.tap(find.byKey(const Key('transfer-new')));
       await tester.pumpAndSettle();
@@ -275,17 +286,43 @@ void main() {
       await tester.pumpAndSettle();
 
       final asked = api.callsTo('/api/entity/children').toList();
-      expect(asked, hasLength(1));
-      expect(asked.single, contains('q=ورود'));
-      expect(asked.single, isNot(contains('type=')), reason: 'B-128: a search spans agents and POS points');
+      expect(asked, hasLength(2), reason: 'one search per kind: $asked');
+      expect(asked.every((c) => c.contains('q=ورود')), isTrue);
+      expect(asked.where((c) => c.contains('type=STORE')), hasLength(1));
+      expect(asked.where((c) => c.contains('type=AGENT1,AGENT2')), hasLength(1));
+      // The POS tab is selected: its own match only; the agent the search found is counted on its tab.
+      expect(find.text('POS (1)'), findsOneWidget);
+      expect(find.text('Agents (1)'), findsOneWidget);
       expect(find.text('مكتب الورود'), findsOneWidget);
+      expect(find.text('وكيل الورود'), findsNothing, reason: 'Ammar: the tabs must separate the two kinds');
       expect(find.text('محل 0000'), findsNothing, reason: 'the list is the answer to the search');
 
+      await tester.tap(find.text('Agents (1)'));
+      await tester.pumpAndSettle();
+      expect(find.text('وكيل الورود'), findsOneWidget);
+      expect(find.text('مكتب الورود'), findsNothing);
+      expect(api.callsTo('/api/entity/children'), hasLength(2), reason: 'a tab change asks nothing more');
+
+      await tester.tap(find.text('POS (1)'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('مكتب الورود'));
       await tester.pumpAndSettle();
       expect(find.text('Recipient balance'), findsOneWidget);
       // What it has, and what it will have (nothing typed yet): the same figure twice.
       expect(find.textContaining('7,500'), findsNWidgets(2), reason: 'read for the rows on screen');
+    });
+
+    testWidgets('PROD-144: a tab with no match says how many the other tab has', (tester) async {
+      await _open(tester, const TransfersPage());
+      await tester.tap(find.byKey(const Key('transfer-new')));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(find.byKey(const Key('transfer-search')), 'وكيل');
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pumpAndSettle();
+      expect(find.text('POS (0)'), findsOneWidget);
+      expect(find.text('Agents (3)'), findsOneWidget);
+      expect(find.text('No matches here — 3 under Agents'), findsOneWidget);
     });
 
     testWidgets('a search nothing matches says so; clearing it brings the first rows back', (tester) async {

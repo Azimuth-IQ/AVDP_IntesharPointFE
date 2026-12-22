@@ -161,6 +161,17 @@ void main() {
       expect(plan.pricesByAgent, isEmpty);
     });
 
+    test('PROD-147: a calculated cell\'s binary tail is read as whole dinars', () {
+      // 7000 × 1.1 is 7700.000000000001 in binary numbers; Excel shows 7700 and keeps the tail.
+      final edited = _edit(bytes, {(3, 2): DoubleCellValue(7000 * 1.1)});
+      final plan = planAgentPriceMatrix(
+          sheet: parseAgentPriceMatrix(edited)!, agents: {'s1': _green, 's2': _roots}, enforceFloor: true);
+      expect(plan.changes.map((c) => '${c.agentId} ${c.sku} ${c.before}→${c.after}'), ['s1 ASIA-5 5100→7700']);
+      expect(plan.pricesByAgent['s1'], [
+        {'sku': 'ASIA-5', 'governorate': '', 'price': 7700},
+      ]);
+    });
+
     test('zero, words and a category the agent does not have are skipped, not sent', () {
       final edited = _edit(bytes, {
         (3, 2): IntCellValue(0),
@@ -172,6 +183,23 @@ void main() {
       final plan = planAgentPriceMatrix(sheet: sheet, agents: {'s1': _green, 's2': _roots}, enforceFloor: true);
       expect(plan.skipped, 2);
       expect(plan.pricesByAgent, isEmpty);
+    });
+  });
+
+  group('PROD-147: a price read from a sheet cell', () {
+    test('is whole dinars, with thousands commas and spaces allowed', () {
+      expect(sheetPrice('${7000 * 1.1}'), 7700); // '7700.000000000001'
+      expect(sheetPrice('3850.0000000000005'), 3850);
+      expect(sheetPrice('7,700'), 7700);
+      expect(sheetPrice(' 67375 '), 67375);
+      expect(sheetPrice('7699.6'), 7700);
+    });
+
+    test('is null when the cell is not a number', () {
+      expect(sheetPrice(''), isNull);
+      expect(sheetPrice('غالي'), isNull);
+      expect(sheetPrice('NaN'), isNull);
+      expect(sheetPrice('Infinity'), isNull);
     });
   });
 }

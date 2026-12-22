@@ -283,7 +283,7 @@ class AppShell extends ConsumerWidget {
     final sliderLabel = l.localeName.startsWith('ar') ? 'شريط الصور' : 'Home slider';
     final appDownloadLabel = l.localeName.startsWith('ar') ? 'تحميل التطبيق' : 'Get the app';
     final suppliersLabel = l.localeName.startsWith('ar') ? 'الموردون' : 'Suppliers';
-    final creditLabel = l.localeName.startsWith('ar') ? 'دين نجوم' : 'Nojoom credit';
+    final nojoomLabel = l.localeName.startsWith('ar') ? 'رصيد نجوم' : 'Nojoom balance';
     switch (type) {
       case EntityType.INTESHAR:
         // Flat order — frequency-first; first 4 = mobile bottom-bar primaries.
@@ -431,8 +431,8 @@ class AppShell extends ConsumerWidget {
           _NavItem(
             Icons.account_balance_wallet_outlined,
             Icons.account_balance_wallet,
-            creditLabel,
-            '/hq/credit',
+            nojoomLabel,
+            '/hq/nojoom',
             required: Capability.CREATE_TRANSACTIONS,
             group: 'catalog',
             suppliersOnly: true,
@@ -543,8 +543,8 @@ class AppShell extends ConsumerWidget {
           _NavItem(
             Icons.account_balance_wallet_outlined,
             Icons.account_balance_wallet,
-            creditLabel,
-            '/agent1/credit',
+            nojoomLabel,
+            '/agent1/nojoom',
             required: Capability.CREATE_TRANSACTIONS,
             group: 'operations',
             suppliersOnly: true,
@@ -652,8 +652,8 @@ class AppShell extends ConsumerWidget {
           _NavItem(
             Icons.account_balance_wallet_outlined,
             Icons.account_balance_wallet,
-            creditLabel,
-            '/agent2/credit',
+            nojoomLabel,
+            '/agent2/nojoom',
             required: Capability.CREATE_TRANSACTIONS,
             group: 'operations',
             suppliersOnly: true,
@@ -728,8 +728,8 @@ class AppShell extends ConsumerWidget {
           _NavItem(
             Icons.account_balance_wallet_outlined,
             Icons.account_balance_wallet,
-            creditLabel,
-            '/store/credit',
+            nojoomLabel,
+            '/store/nojoom',
             suppliersOnly: true,
           ),
           // UX-107: a shop had NO Conversations destination at all — the only

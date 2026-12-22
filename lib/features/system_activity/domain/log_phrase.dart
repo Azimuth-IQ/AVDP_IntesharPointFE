@@ -44,6 +44,21 @@ String _norm(String path) {
 /// MORE SPECIFIC key must come first: `/product/draw/recover-batch` before
 /// `/product/draw/recover` before `/product/draw`.
 const Map<String, (String, String)> _routes = {
+  // ── Nojoom balance, prices, cards, report (PROD-133) — first: '/balance', '/me', '/children' … below would
+  // otherwise claim these paths (matching is first-entry-wins on the path's end).
+  '/nojoom/me': ('Nojoom balance (own)', 'رصيد نجوم (الحساب نفسه)'),
+  '/nojoom/balance': ('Nojoom balance check', 'استعلام رصيد نجوم'),
+  '/nojoom/children': ('Nojoom balances of sub-accounts', 'أرصدة نجوم للحسابات التابعة'),
+  '/nojoom/grant': ('Nojoom balance given', 'تحويل رصيد نجوم'),
+  '/nojoom/take-back': ('Nojoom balance taken back', 'استرجاع رصيد نجوم'),
+  '/nojoom/ceiling': ('Nojoom ceiling set', 'تحديد سقف نجوم'),
+  '/nojoom/moves': ('Nojoom balance moves', 'حركات رصيد نجوم'),
+  '/nojoom/prices/sync': ('Nojoom prices back to following', 'إرجاع أسعار نجوم للمتابعة'),
+  '/nojoom/prices': ('Nojoom prices', 'أسعار نجوم'),
+  '/nojoom/cards/publish': ('Nojoom card put on sale or taken off sale', 'عرض بطاقة نجوم للبيع أو إيقافها'),
+  '/nojoom/cards': ('Nojoom card list', 'قائمة بطاقات نجوم'),
+  '/nojoom/report': ('Nojoom sales report', 'تقرير مبيعات نجوم'),
+
   // ── auth ────────────────────────────────────────────────────────────────
   '/auth/login': ('Login request', 'طلب تسجيل دخول'),
   '/auth/logout': ('Signed out', 'تسجيل خروج'),
@@ -112,12 +127,7 @@ const Map<String, (String, String)> _routes = {
   '/balance/grants': ('Transfer history', 'سجل التحويلات'),
   '/balance': ('Balance check', 'استعلام رصيد'),
 
-  // ── supplier (live) cards + post-paid credit ────────────────────────────
-  '/credit/children': ('Credit of sub-accounts', 'ديون الحسابات التابعة'),
-  '/credit/limit': ('Credit limit set', 'تحديد حد الدين'),
-  '/credit/payment': ('Credit payment recorded', 'تسجيل دفعة دين'),
-  '/credit/statement': ('Credit statement', 'كشف الدين'),
-  '/credit': ('Credit check', 'استعلام الدين'),
+  // ── supplier (live) cards ───────────────────────────────────────────────
   '/supplier/nojoom/sync': ('Supplier catalog refreshed', 'تحديث كتالوج المورّد'),
   '/supplier/offers/unmap': ('Supplier offer unlinked', 'إلغاء ربط عرض المورّد'),
   '/supplier/offers/map': ('Supplier offer linked', 'ربط عرض المورّد'),

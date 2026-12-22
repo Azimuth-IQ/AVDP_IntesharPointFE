@@ -1,5 +1,5 @@
-/// Wire models for the supplier desk (`/api/supplier/**`, HQ) and post-paid credit
-/// (`/api/credit/**`). Hand-written like the rest of the app; amounts are numbers on
+/// Wire models for the supplier desk (`/api/supplier/**`, HQ). The Nojoom balance, prices, card list and reports
+/// (`/api/nojoom/**`) are in `nojoom_models.dart`. Hand-written like the rest of the app; amounts are numbers on
 /// these endpoints.
 library;
 
@@ -405,87 +405,4 @@ class SimulatorState {
       walletBalance: _d((j['wallet'] as Map?)?['balance']),
     );
   }
-}
-
-/// An account's position in a post-paid pocket.
-class CreditAccount {
-  final String entityId;
-  final String entityName;
-  final String entityType;
-  final double limit;
-  final double owed;
-  final double available;
-
-  const CreditAccount({
-    required this.entityId,
-    this.entityName = '',
-    this.entityType = '',
-    this.limit = 0,
-    this.owed = 0,
-    this.available = 0,
-  });
-
-  factory CreditAccount.fromJson(Map<String, dynamic> j) => CreditAccount(
-        entityId: j['entityId'] as String? ?? '',
-        entityName: j['entityName'] as String? ?? '',
-        entityType: j['entityType'] as String? ?? '',
-        limit: _d(j['limit']),
-        owed: _d(j['owed']),
-        available: _d(j['available']),
-      );
-}
-
-/// One ledger row: SALE (+), REFUND (−), PAYMENT (−), LIMIT (the new limit).
-class CreditEntry {
-  final String type;
-  final double amount;
-  final String? sku;
-  final String? note;
-  final DateTime? at;
-
-  const CreditEntry({required this.type, this.amount = 0, this.sku, this.note, this.at});
-
-  factory CreditEntry.fromJson(Map<String, dynamic> j) => CreditEntry(
-        type: j['type'] as String? ?? '',
-        amount: _d(j['amount']),
-        sku: j['sku'] as String?,
-        note: j['note'] as String?,
-        at: _t(j['at']),
-      );
-}
-
-class CreditStatement {
-  final CreditAccount account;
-  final List<CreditEntry> rows;
-  final double sales;
-  final double refunds;
-  final double payments;
-
-  /// An agent's side: what its sub-accounts owe it for the period's sales, and what it
-  /// keeps after paying its own parent for them. Null for a shop; HQ has no [margin] here
-  /// (its cost is Nojoom's price, on the supplier statement).
-  final double? earned;
-  final double? margin;
-
-  const CreditStatement({
-    required this.account,
-    this.rows = const [],
-    this.sales = 0,
-    this.refunds = 0,
-    this.payments = 0,
-    this.earned,
-    this.margin,
-  });
-
-  factory CreditStatement.fromJson(Map<String, dynamic> j) => CreditStatement(
-        account: CreditAccount.fromJson(((j['account'] as Map?) ?? const {}).cast<String, dynamic>()),
-        rows: ((j['rows'] as List?) ?? const [])
-            .map((r) => CreditEntry.fromJson((r as Map).cast<String, dynamic>()))
-            .toList(),
-        sales: _d(j['sales']),
-        refunds: _d(j['refunds']),
-        payments: _d(j['payments']),
-        earned: j['earned'] == null ? null : _d(j['earned']),
-        margin: j['margin'] == null ? null : _d(j['margin']),
-      );
 }

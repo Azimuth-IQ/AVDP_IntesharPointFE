@@ -142,12 +142,19 @@ class Endpoints {
   static const pricingUnlock = '/api/pricing/unlock'; // PROD-026: a Main Agent opens pricing with the code
   static const pricingLock = '/api/pricing/lock';     // PROD-026: the page was left
   static const balance = '/api/balance';
-  // Post-paid credit (Nojoom): limits a parent sets, debts, payments, statements.
-  static const credit = '/api/credit';
-  static const creditChildren = '/api/credit/children';
-  static const creditLimit = '/api/credit/limit';
-  static const creditPayment = '/api/credit/payment';
-  static const creditStatement = '/api/credit/statement';
+  // Nojoom balance (PROD-133, 22 Dec 2026): handed down the network; HQ's prices, card list and every account's report.
+  static const nojoomMe = '/api/nojoom/me';
+  static const nojoomBalance = '/api/nojoom/balance';
+  static const nojoomChildren = '/api/nojoom/children';
+  static const nojoomGrant = '/api/nojoom/grant';
+  static const nojoomTakeBack = '/api/nojoom/take-back';
+  static const nojoomCeiling = '/api/nojoom/ceiling';
+  static const nojoomMoves = '/api/nojoom/moves';
+  static const nojoomPrices = '/api/nojoom/prices';
+  static const nojoomPricesSync = '/api/nojoom/prices/sync';
+  static const nojoomCards = '/api/nojoom/cards';
+  static const nojoomPublish = '/api/nojoom/cards/publish';
+  static const nojoomReport = '/api/nojoom/report';
   // HQ supplier desk (live cards bought from a supplier at the moment of sale).
   static const supplierStatus = '/api/supplier/status';
   static const supplierSync = '/api/supplier/nojoom/sync';

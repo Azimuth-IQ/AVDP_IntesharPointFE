@@ -32,21 +32,6 @@ void main() {
     expect(s.needsAttention, 3);
   });
 
-  test('a credit statement parses its totals and rows', () {
-    final st = CreditStatement.fromJson({
-      'account': {'entityId': 's1', 'limit': 300000, 'owed': 52000, 'available': 248000},
-      'rows': [
-        {'type': 'SALE', 'amount': 26000, 'at': '2026-10-25T10:00:00Z'},
-        {'type': 'PAYMENT', 'amount': -10000, 'note': 'cash'},
-      ],
-      'sales': 52000,
-      'payments': 10000,
-    });
-    expect(st.account.available, 248000);
-    expect(st.rows.first.type, 'SALE');
-    expect(st.payments, 10000);
-  });
-
   test('a category sends its fulfilment only when set, so the server keeps what it has', () {
     const plain = ProductDefinition(id: 'd', name: 'n', defaultPrice: '1', sku: 'S');
     expect(plain.toJson().containsKey('fulfilment'), isFalse);
@@ -106,15 +91,6 @@ void main() {
     final partial = SupplierStatement.fromJson({'daysMissing': ['2026-10-01'], 'owedToSupplier': 100, 'supplierNet': 0});
     expect(partial.complete, isFalse);
     expect(partial.gap, 100);
-  });
-
-  test('a credit statement reads what an agent earned and kept, null when it does not apply', () {
-    final a2 = CreditStatement.fromJson({'account': {'entityId': 'a2'}, 'earned': 52000, 'margin': 2000});
-    expect(a2.earned, 52000);
-    expect(a2.margin, 2000);
-    final shop = CreditStatement.fromJson({'account': {'entityId': 's1'}});
-    expect(shop.earned, isNull);
-    expect(shop.margin, isNull);
   });
 
   test('the simulator state reads the BeIN fault', () {

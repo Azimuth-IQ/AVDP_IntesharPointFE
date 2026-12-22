@@ -51,6 +51,7 @@ import 'package:inteshar/features/pos/presentation/pos_tiles.dart';
 import 'package:inteshar/features/pos/presentation/print_queue_indicator.dart';
 import 'package:inteshar/features/pos/presentation/printer_picker_page.dart';
 import 'package:inteshar/features/pos/presentation/printer_status_chip.dart';
+import 'package:inteshar/features/suppliers/data/nojoom_repository.dart';
 import 'package:inteshar/shared/widgets/map_location_picker.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:inteshar/l10n/app_localizations.dart';
@@ -1253,6 +1254,19 @@ class _VoucherSheetState extends ConsumerState<_VoucherSheet> {
   /// the balance, or null when it could not be read. Moves no money, claims no card, never throws.
   Future<num?> _balanceNow() async {
     final api = ref.read(apiClientProvider);
+    // PROD-133: a Nojoom card is paid from the shop's Nojoom balance, not its card balance, and has no bulk quote.
+    if (widget.sku.live) {
+      try {
+        final me = await NojoomRepository(api).me().timeout(const Duration(seconds: 6));
+        final available = me.account?.available;
+        if (available != null && mounted) {
+          setState(() => _covered = widget.sku.price > 0 && available >= widget.sku.price);
+        }
+        return available;
+      } catch (_) {
+        return null;
+      }
+    }
     final entityId = ref.read(authStateProvider).signedIn?.entity.id;
     num? balance;
     await Future.wait([
@@ -1596,7 +1610,7 @@ class _VoucherSheetState extends ConsumerState<_VoucherSheet> {
       setState(() => _checkingBalance = false);
       if (_noBalance) {
         await showPosNoBalanceDialog(context,
-            price: _quote?.unitPrice ?? widget.sku.price, balance: balance);
+            price: _quote?.unitPrice ?? widget.sku.price, balance: balance, nojoom: widget.sku.live);
         return;
       }
     }

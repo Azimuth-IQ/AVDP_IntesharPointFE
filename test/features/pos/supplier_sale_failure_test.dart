@@ -12,14 +12,18 @@ void main() {
     expect(f.detail, contains('لا تبع البطاقة مرة ثانية'));
   });
 
-  test('credit limits say nothing was sold, and who to talk to', () {
-    final own = classify('CREDIT_LIMIT — this account has used its credit limit', 402);
-    expect(own.outcomeUnknown, isFalse);
-    expect(own.headline, contains('حد الدين'));
-    expect(own.detail, contains('لم تُبَع أي بطاقة'));
+  test('a Nojoom balance too low says nothing was sold, and who to ask', () {
+    final low = classify("NOJOOM_BALANCE_LOW — this account's Nojoom balance cannot cover this card. Ask your agent for more.", 402);
+    expect(low.outcomeUnknown, isFalse);
+    expect(low.headline, contains('رصيد نجوم'));
+    expect(low.detail, contains('لم تُبَع أي بطاقة'));
+    expect(low.detail, contains('وكيلك'));
+  });
 
-    final upstream = classify('CREDIT_LIMIT_UPSTREAM — your agent has used its credit limit', 402);
-    expect(upstream.headline, contains('وكيلك'));
+  test('a card HQ has not put on sale is a definite no', () {
+    final f = classify('NOT_ON_SALE — this card is not on sale yet', 409);
+    expect(f.outcomeUnknown, isFalse);
+    expect(f.headline, contains('غير معروضة'));
   });
 
   test('definite supplier answers are never "maybe sold"', () {

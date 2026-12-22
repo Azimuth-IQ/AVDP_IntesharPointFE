@@ -3,7 +3,7 @@
 #
 # Every route the backend controllers map: class @RequestMapping +
 # method @Get/@Post/@Put/@Patch/@DeleteMapping, comments stripped.
-# 187 distinct routes across 27 controllers.
+# 194 distinct routes across 27 controllers.
 #
 # The system_activity coverage test asserts each of these resolves to a
 # phrase in lib/features/system_activity/domain/log_phrase.dart, and
@@ -48,11 +48,6 @@
 /api/company/restrictions
 /api/company/template
 /api/company/update
-/api/credit
-/api/credit/children
-/api/credit/limit
-/api/credit/payment
-/api/credit/statement
 /api/entity/branding
 /api/entity/chain
 /api/entity/children
@@ -127,6 +122,18 @@
 /api/logs
 /api/logs/client
 /api/logs/read
+/api/nojoom/balance
+/api/nojoom/cards
+/api/nojoom/cards/publish
+/api/nojoom/ceiling
+/api/nojoom/children
+/api/nojoom/grant
+/api/nojoom/me
+/api/nojoom/moves
+/api/nojoom/prices
+/api/nojoom/prices/sync
+/api/nojoom/report
+/api/nojoom/take-back
 /api/notifications
 /api/notifications/{id}/read
 /api/pos-quota

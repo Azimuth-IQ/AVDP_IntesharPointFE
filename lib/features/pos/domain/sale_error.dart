@@ -77,7 +77,7 @@ PosSaleFailure posSaleFailure(
 }
 
 /// Supplier (live) sales answer with a code at the start of the message
-/// (`CREDIT_LIMIT — …`). The backend text is English; the counter needs Arabic and
+/// (`NOJOOM_BALANCE_LOW — …`). The backend text is English; the counter needs Arabic and
 /// one exact instruction, so each code gets its own words here. Null for anything
 /// that is not one of them.
 ///
@@ -107,12 +107,14 @@ PosSaleFailure? supplierSaleFailure(Object? e, {required bool ar}) {
             : 'Do not sell it again. Tap Retry in a minute to show the code once it completes, '
                 'or follow it up in the Reports tab. It is never charged twice.',
       );
-    case 'CREDIT_LIMIT':
-      return answered('وصلت إلى حد الدين المسموح لك لهذه البطاقات.', 'You have reached your credit limit for these cards.',
-          'سدّد جزءاً من دينك لوكيلك ثم أعد المحاولة.', 'Pay part of your balance to your agent, then try again.');
-    case 'CREDIT_LIMIT_UPSTREAM':
-      return answered('وصل وكيلك إلى حد الدين المسموح له لهذه البطاقات.', 'Your agent has reached its credit limit for these cards.',
-          'تواصل مع وكيلك.', 'Contact your agent.');
+    case 'NOJOOM_BALANCE_LOW':
+      // PROD-133: Nojoom cards are paid from the shop's own Nojoom balance, which its agent hands down.
+      return answered('رصيد نجوم لديك لا يكفي لهذه البطاقة.', 'Your Nojoom balance does not cover this card.',
+          'اطلب رصيد نجوم من وكيلك ثم أعد المحاولة.', 'Ask your agent for Nojoom balance, then try again.');
+    case 'NOT_ON_SALE':
+      // PROD-133: a card Nojoom added that HQ has not put on sale yet (or took off sale since the list was loaded).
+      return answered('هذه البطاقة غير معروضة للبيع حالياً.', 'This card is not on sale right now.',
+          'اسحب القائمة للأسفل لتحديثها.', 'Pull the list down to refresh it.');
     case 'OUT_OF_STOCK':
       return answered('نفدت هذه البطاقة لدى المورّد.', 'The supplier has run out of this card.',
           'جرّب بطاقة أخرى أو أعد المحاولة لاحقاً.', 'Try another card or try again later.');

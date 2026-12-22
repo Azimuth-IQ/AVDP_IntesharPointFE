@@ -717,7 +717,8 @@ class _PricingPageState extends ConsumerState<PricingPage> {
     _ctrls[key] = TextEditingController(text: text)..addListener(_recountDirty);
   }
 
-  String _fmt(num v) => v % 1 == 0 ? v.toInt().toString() : v.toString();
+  // PROD-147: a price is whole dinars; a stored 7700.000000000001 shows as 7700.
+  String _fmt(num v) => v.isFinite ? v.round().toString() : v.toString();
 
   /// UX-09: the rows the bottom Save is about to write, in exactly the shape
   /// `/api/pricing/set-bulk` takes.
@@ -1164,8 +1165,7 @@ class _PricingPageState extends ConsumerState<PricingPage> {
           // Anything unrecognised (incl. the "all governorates" marker and older
           // sheets' blanks) means SKU-wide, which is what '' encodes.
           final gov = governorateFromAnything(cell(2)) ?? '';
-          final priceStr = cell(4).replaceAll(',', '');
-          final price = num.tryParse(priceStr);
+          final price = sheetPrice(cell(4)); // PROD-147: whole dinars
           if (sku.isEmpty || price == null) continue;
           parsed.add({'sku': sku, 'governorate': gov, 'price': price});
         }

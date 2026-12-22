@@ -147,6 +147,14 @@ String _sheetName(String name, String fallback) {
   return safe.length > 31 ? safe.substring(0, 31) : safe;
 }
 
+/// PROD-147 (Ammar, 22 Dec): a price read from a sheet cell, in whole dinars; null when it is not a number. A
+/// calculated cell (7000 × 1.1) arrives as the binary number 7700.000000000001: Excel shows 7700 but keeps and exports
+/// the whole number, and the price box showed it.
+int? sheetPrice(String raw) {
+  final v = num.tryParse(raw.replaceAll(',', '').trim());
+  return v == null || !v.isFinite ? null : v.round();
+}
+
 /// One price read back from the sheet.
 class MatrixPrice {
   final String agentId;
@@ -197,7 +205,7 @@ ParsedMatrix? parseAgentPriceMatrix(Uint8List bytes) {
       for (final e in columns.entries) {
         final raw = cell(row, e.key).replaceAll(',', '');
         if (raw.isEmpty) continue; // empty = no change
-        final v = num.tryParse(raw);
+        final v = sheetPrice(raw); // PROD-147: whole dinars
         if (v == null) {
           unreadable++;
           continue;

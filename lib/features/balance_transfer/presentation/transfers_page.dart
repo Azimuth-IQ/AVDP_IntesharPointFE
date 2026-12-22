@@ -207,6 +207,10 @@ class _TransfersPageState extends ConsumerState<TransfersPage> {
   /// left for the "recipient has / will have" readout.
   ///
   /// The balances are best-effort: the transfer does not need them, so a failure there costs the readout only.
+  // The two kinds of recipient, as the server's `type` filter names them (PROD-137, PROD-144).
+  static const List<EntityType> _posTypes = [EntityType.STORE];
+  static const List<EntityType> _agentTypes = [EntityType.AGENT1, EntityType.AGENT2];
+
   Future<_Recipients> _recipients(dynamic api, {List<EntityType>? types, String q = ''}) async {
     final page = await EntityRepository(api).children(_myId, size: _recipientPage, q: q, types: types);
     var balances = const <String, num>{};
@@ -239,10 +243,8 @@ class _TransfersPageState extends ConsumerState<TransfersPage> {
       final results = await Future.wait([
         PricingRepository(api).balance(),
         PricingRepository(api).grants(),
-        hq ? Future.value(_Recipients.none) : _recipients(api, types: const [EntityType.STORE]),
-        hq
-            ? Future.value(_Recipients.none)
-            : _recipients(api, types: const [EntityType.AGENT1, EntityType.AGENT2]),
+        hq ? Future.value(_Recipients.none) : _recipients(api, types: _posTypes),
+        hq ? Future.value(_Recipients.none) : _recipients(api, types: _agentTypes),
       ]);
       final grants = (results[1] as List<GrantRow>).toList()
         ..sort((a, b) => '${b.date} ${b.time}'.compareTo('${a.date} ${a.time}'));
@@ -505,8 +507,10 @@ class _TransfersPageState extends ConsumerState<TransfersPage> {
     String? fieldError;
 
     // PROD-137: the search is answered by the server — the rows in hand are only the first of each kind.
+    // PROD-144: it is asked once per kind, so each tab lists its own matches and says how many it has.
     final balances = <String, num>{...agents.balances, ...pos.balances};
-    var found = _Recipients.none; // the server's answer to [query]
+    var foundPos = _Recipients.none; // the server's answer to [query] among the POS points
+    var foundAgents = _Recipients.none; // … and among the agents
     var searching = false;
     var searchFailed = false;
     var searchSeq = 0;
@@ -521,15 +525,21 @@ class _TransfersPageState extends ConsumerState<TransfersPage> {
       searchFailed = false;
       if (q.isEmpty) {
         searching = false;
-        found = _Recipients.none;
+        foundPos = _Recipients.none;
+        foundAgents = _Recipients.none;
         return;
       }
       searching = true;
       debounce = Timer(const Duration(milliseconds: 350), () async {
         if (!mounted || !open) return;
-        _Recipients? res;
+        final api = ref.read(apiClientProvider);
+        List<_Recipients>? res;
         try {
-          res = await _recipients(ref.read(apiClientProvider), q: q);
+          // A kind the account has none of is not asked about.
+          res = await Future.wait([
+            pos.rows.isEmpty ? Future.value(_Recipients.none) : _recipients(api, q: q, types: _posTypes),
+            agents.rows.isEmpty ? Future.value(_Recipients.none) : _recipients(api, q: q, types: _agentTypes),
+          ]);
         } catch (_) {
           res = null;
         }
@@ -537,8 +547,11 @@ class _TransfersPageState extends ConsumerState<TransfersPage> {
         redraw?.call(() {
           searching = false;
           searchFailed = res == null;
-          found = res ?? _Recipients.none;
-          balances.addAll(found.balances);
+          foundPos = res?[0] ?? _Recipients.none;
+          foundAgents = res?[1] ?? _Recipients.none;
+          balances
+            ..addAll(foundPos.balances)
+            ..addAll(foundAgents.balances);
         });
       });
     }
@@ -554,14 +567,19 @@ class _TransfersPageState extends ConsumerState<TransfersPage> {
         redraw = setD;
         final cs = Theme.of(ctx).colorScheme;
         final q = query.trim();
-        final byKind = kind == _DestKind.pos ? pos : agents;
-        // B-128: a search spans BOTH kinds. Scoped to the selected segment, you
-        // could not find an agent while POS was active — you had to guess which
-        // tab a recipient lived on before you could look for it, which defeats
-        // searching. The tier is on every row, so a mixed result stays readable.
+        // PROD-144 (Ammar, 21 Dec: «الاختيار بين الوكلاء ونقاط البيع غير فعال»): while searching, the selected tab
+        // lists only its own matches and each tab says how many it has. B-128 had a search span both kinds, so a
+        // recipient could be found without guessing its tab. The count on the other tab keeps that (it is one tap
+        // away), and the tabs separate the two kinds again, as the client expects.
         // PROD-089 / PROD-107: by any part of the name, the owner's name or the phone — matched on the server now.
-        final shownSet = q.isEmpty ? byKind : found;
+        final posSet = q.isEmpty ? pos : foundPos;
+        final agentSet = q.isEmpty ? agents : foundAgents;
+        final shownSet = kind == _DestKind.pos ? posSet : agentSet;
+        final otherSet = kind == _DestKind.pos ? agentSet : posSet;
+        final otherName = kind == _DestKind.pos ? (ar ? 'الوكلاء' : 'Agents') : (ar ? 'نقاط البيع' : 'POS');
         final rows = shownSet.rows;
+        // A count still being looked for is not shown as the last search's.
+        String tabCount(_Recipients r) => q.isNotEmpty && searching ? '…' : countOf(r);
         final avail = _balance?.available ?? 0;
         final amt = parseAmount(amountCtrl.text) ?? 0;
         final after = avail - amt;
@@ -589,10 +607,10 @@ class _TransfersPageState extends ConsumerState<TransfersPage> {
                   segments: [
                     ButtonSegment(
                         value: _DestKind.subAgents,
-                        label: Text(ar ? 'الوكلاء (${countOf(agents)})' : 'Agents (${countOf(agents)})')),
+                        label: Text(ar ? 'الوكلاء (${tabCount(agentSet)})' : 'Agents (${tabCount(agentSet)})')),
                     ButtonSegment(
                         value: _DestKind.pos,
-                        label: Text(ar ? 'نقاط البيع (${countOf(pos)})' : 'POS (${countOf(pos)})')),
+                        label: Text(ar ? 'نقاط البيع (${tabCount(posSet)})' : 'POS (${tabCount(posSet)})')),
                   ],
                   selected: {kind},
                   onSelectionChanged: (sel) => setD(() {
@@ -645,7 +663,13 @@ class _TransfersPageState extends ConsumerState<TransfersPage> {
                               child: Text(
                                   searchFailed
                                       ? (ar ? 'تعذّر البحث — حاول مرة ثانية' : 'The search failed — try again')
-                                      : (ar ? 'لا توجد حسابات مطابقة' : 'No matching accounts'),
+                                      // PROD-144: the matches are under the other tab — say where.
+                                      : q.isNotEmpty && showKind && otherSet.rows.isNotEmpty
+                                          ? (ar
+                                              ? 'لا نتائج هنا — ${countOf(otherSet)} في «$otherName»'
+                                              : 'No matches here — ${countOf(otherSet)} under $otherName')
+                                          : (ar ? 'لا توجد حسابات مطابقة' : 'No matching accounts'),
+                                  textAlign: TextAlign.center,
                                   style: IntesharType.sans(12, color: cs.onSurfaceVariant))),
                         )
                       // PROD-137: at most one request's worth of rows (50), so they are simply laid out and

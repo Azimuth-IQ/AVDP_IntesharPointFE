@@ -7,6 +7,26 @@ import 'package:latlong2/latlong.dart';
 /// when an entity has no location yet.
 const LatLng _iraqCentre = LatLng(33.3152, 44.3661);
 
+// PROD-142: the zoom limits. Without them the map library clamps the zoom to ±∞. A zoom-out pinch could then push it
+// so low that the library's own maths gave "not a number" (the log of 0, the log of a negative). From then on the tile
+// layer failed on every redraw, and the app reported each failure: hundreds of error reports from one phone in seconds
+// on 21 and 22 Dec, which set off the firewall alarm. 3 still shows the whole region; the map tiles stop at 19.
+@visibleForTesting
+const double locationMapMinZoom = 3;
+@visibleForTesting
+const double locationMapMaxZoom = 19;
+
+/// The location map's options: opens on [picked] (else the centre of Iraq), zoom kept within
+/// [locationMapMinZoom]…[locationMapMaxZoom] (PROD-142).
+@visibleForTesting
+MapOptions locationMapOptions({LatLng? picked, TapCallback? onTap}) => MapOptions(
+      initialCenter: picked ?? _iraqCentre,
+      initialZoom: picked != null ? 15 : 6,
+      minZoom: locationMapMinZoom,
+      maxZoom: locationMapMaxZoom,
+      onTap: onTap,
+    );
+
 /// Open a full-screen OpenStreetMap picker and return the chosen point, or null
 /// if cancelled. Tap anywhere on the map to drop/move the pin (B-037 — pick a
 /// location on a map instead of typing raw latitude/longitude).
@@ -68,9 +88,8 @@ class _MapLocationPickerState extends State<_MapLocationPicker> {
         children: [
           FlutterMap(
             mapController: _controller,
-            options: MapOptions(
-              initialCenter: picked ?? _iraqCentre,
-              initialZoom: picked != null ? 15 : 6,
+            options: locationMapOptions(
+              picked: picked,
               onTap: (_, point) => setState(() => _picked = point),
             ),
             children: [

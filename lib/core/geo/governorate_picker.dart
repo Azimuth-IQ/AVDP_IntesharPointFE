@@ -44,9 +44,10 @@ class GovernorateDropdown extends StatelessWidget {
 /// Baghdad, then the other governorates ([kGovernorates] order, which starts with Baghdad). It
 /// replaces a two-button choice followed by a second governorate list.
 ///
-/// Nothing is pre-selected: an unanswered scope stays visibly unanswered (the import is blocked
-/// until it is answered), because a silent "all governorates" would let every shop sell cards that
-/// were meant for one region.
+/// The page decides the starting answer. HQ's upload starts on "all governorates" since PROD-128
+/// (the client, 22 Dec: he changes it only for a one-governorate batch); the words under the field
+/// still say where the cards will sell (C-08). null stays visibly unanswered and blocks the import —
+/// what a one-governorate choice becomes when the receiving agent no longer covers it.
 class SaleScopeDropdown extends StatelessWidget {
   /// The value standing for "all governorates" (region-free).
   static const all = '*';

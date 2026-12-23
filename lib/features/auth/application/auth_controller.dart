@@ -319,12 +319,19 @@ class AuthController extends AsyncNotifier<AuthState> {
   /// report ("الشعار الرئيسي لم يتغير عند الوكيل") was a POS that had not
   /// re-read branding for eight hours while happily polling everything else.
   /// Pull-to-refresh is the gesture users already reach for, so it resolves both.
+  ///
+  /// PROD-152: it also renews the saved copy of the account (`last_me_v1`) that the app opens from when the
+  /// network is down at start-up. That copy used to be written only at sign-in and at start-up, so a shop that
+  /// confirmed its location after signing in kept a copy without it: the next start without the network showed
+  /// the location screen again (4 shops on 22–23 Dec).
   Future<void> refresh() async {
     final auth = state.valueOrNull;
     if (auth is! AuthAuthenticated) return;
     try {
       final api = ref.read(apiClientProvider);
-      final entity = await EntityRepository(api).me();
+      final json = await EntityRepository(api).meJson();
+      final entity = Entity.fromJson(json);
+      unawaited(sessionStorage.setLastMe(json).catchError((_) {}));
       final brand = await _loadBrand(api, fallback: auth.brand);
       state = AsyncValue.data(AuthAuthenticated(
         entity: entity,

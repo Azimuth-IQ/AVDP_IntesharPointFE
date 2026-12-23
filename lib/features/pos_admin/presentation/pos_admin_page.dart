@@ -737,11 +737,29 @@ class _PosAdminPageState extends ConsumerState<PosAdminPage> {
   /// Never the owner's ADMIN account, which is what B-130 was about.
   EntityUser? _operator(Entity store) => counterUserOf(store);
 
+  /// PROD-122: the agent a shop sits under. A search across the agents names it ([Entity.hostName]); otherwise
+  /// the list is one agent's own shops — the agent this page shows. Empty rather than a wrong name.
+  String _agentOf(Entity store) {
+    if (store.hostName.isNotEmpty) return store.hostName;
+    final host = _effectiveId;
+    if (host == null || (store.parent.isNotEmpty && store.parent != host)) return '';
+    if (widget.targetEntityId != null) return widget.targetName ?? '';
+    final sub = _subAgentId;
+    if (sub != null) {
+      for (final a in _subAgents) {
+        if (a.id == sub) return a.name;
+      }
+      return '';
+    }
+    return ref.read(authStateProvider).signedIn?.entity.meta.name ?? '';
+  }
+
   Widget _posCard(_S s, Entity store, String loc, ColorScheme cs) {
     final op = _operator(store);
     final phone = op?.phone ?? '';
     final name = store.meta.name.isNotEmpty ? store.meta.name : phone;
     final owner = store.profile?.ownerName ?? '';
+    final agent = _agentOf(store);
     final gov = store.meta.governorates.isNotEmpty ? store.meta.governorates.first : '';
     final active = store.active;
     // UX-07: a hard gate on selling (`pos_home_page` refuses every sale until it
@@ -800,9 +818,10 @@ class _PosAdminPageState extends ConsumerState<PosAdminPage> {
         const SizedBox(height: IntesharSpacing.xs),
         Text(phone, style: IntesharType.mono(12, color: cs.onSurfaceVariant)),
         if (owner.isNotEmpty) Text(owner, style: IntesharType.sans(12, color: cs.onSurface)),
-        // PROD-107: a search result from across the agents says whose shop it is.
-        if (store.hostName.isNotEmpty)
-          Text(s.ar ? 'تحت ${store.hostName}' : 'Under ${store.hostName}',
+        // PROD-122 (Ammar, 17 Dec): every card names the agent the shop sits under, not only a search result
+        // from across the agents (PROD-107).
+        if (agent.isNotEmpty)
+          Text(s.ar ? 'الوكيل: $agent' : 'Agent: $agent',
               style: IntesharType.sans(12, color: cs.onSurfaceVariant, w: IntesharWeight.semibold)),
         if (gov.isNotEmpty) Text(governorateLabel(gov, loc), style: IntesharType.sans(12, color: cs.onSurfaceVariant)),
         // UX-24: three surfaces listed an agent's shops and none showed money, so

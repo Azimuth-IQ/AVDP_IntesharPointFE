@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:package_info_plus/package_info_plus.dart';
@@ -5,6 +7,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:inteshar/core/utils/hand_off.dart';
 import 'package:inteshar/core/api/api_client.dart';
 import 'package:inteshar/features/update/data/apk_installer.dart';
+import 'package:inteshar/features/update/application/update_report.dart';
 import 'package:inteshar/features/update/data/release_repository.dart';
 import 'package:inteshar/features/update/domain/app_release.dart';
 
@@ -61,6 +64,15 @@ bool shouldRecheckOnResume(DateTime? lastCheck, DateTime now) =>
 class UpdateController extends Notifier<UpdateState> {
   bool _inFlight = false;
   DateTime? _lastCheck;
+  int _running = 0;
+  bool _tidied = false;
+
+  /// PROD-143: free space when the last update started (null = unknown).
+  int? freeBytes;
+
+  /// PROD-143: under [updateLowStorageBytes] the update screen says how to free space — Android's own «App not
+  /// installed» does not say why. The update still goes ahead: a wrong guess must never hold a shop back.
+  bool get lowStorage => freeBytes != null && freeBytes! < updateLowStorageBytes;
 
   /// When the backend last answered a check (null before the first answer).
   DateTime? get lastCheck => _lastCheck;
@@ -87,6 +99,11 @@ class UpdateController extends Notifier<UpdateState> {
     try {
       final pkg = await PackageInfo.fromPlatform();
       final versionCode = int.tryParse(pkg.buildNumber) ?? 0;
+      _running = versionCode;
+      if (!_tidied) {
+        _tidied = true;
+        unawaited(_tidy(versionCode));
+      }
       final result = await ref.read(releaseRepositoryProvider).check(versionCode: versionCode);
       _lastCheck = DateTime.now();
       if (state is UpdateDownloading) return; // the cashier started the download meanwhile
@@ -114,6 +131,15 @@ class UpdateController extends Notifier<UpdateState> {
     if (release == null || state is UpdateDownloading) return;
 
     state = UpdateDownloading(release, mandatory, 0);
+    // PROD-143: room first — the files earlier updates left behind go, then the free space is read and reported.
+    final from = _running, to = release.versionCode;
+    final freed = await removeOldUpdateFiles(keep: to);
+    freeBytes = await freeBytesForUpdate();
+    if (lowStorage) {
+      unawaited(UpdateReport.send(
+          from: from, to: to, result: 'low-storage', freeBytes: freeBytes, freedBytes: freed, level: 'WARN'));
+      state = UpdateDownloading(release, mandatory, 0); // shows the note about freeing space
+    }
     try {
       await downloadAndInstallApk(
         ref.read(dioProvider),
@@ -123,12 +149,28 @@ class UpdateController extends Notifier<UpdateState> {
       // The system installer is now in front. Installing restarts the app; if the cashier
       // cancels it instead, the "Update now" button is back (PROD-018) — the verified file
       // is kept, so a second tap does not download it again.
+      unawaited(UpdateReport.installerOpened(from, to));
+      unawaited(UpdateReport.send(
+          from: from, to: to, result: 'installer-opened', freeBytes: freeBytes, freedBytes: freed));
       state = UpdateAvailableState(release, mandatory);
     } on InstallPermissionDenied {
+      unawaited(UpdateReport.send(
+          from: from, to: to, result: 'permission-refused', freeBytes: freeBytes, freedBytes: freed, level: 'WARN'));
       state = UpdateFailed(release, mandatory, 'permission', permissionDenied: true);
     } catch (e) {
+      unawaited(UpdateReport.send(
+          from: from, to: to, result: UpdateReport.failure(e), freeBytes: freeBytes, freedBytes: freed, level: 'WARN'));
       state = UpdateFailed(release, mandatory, e.toString());
     }
+  }
+
+  /// PROD-143, once per app start: deletes the update files of this build and older (they are installed or
+  /// superseded), and reports whether the last installer hand-off actually installed.
+  Future<void> _tidy(int running) async {
+    try {
+      await removeOldUpdateFiles(upTo: running);
+      await UpdateReport.settle(running, freeBytes: await freeBytesForUpdate());
+    } catch (_) {}
   }
 
   /// Put off an optional prompt until the next check (no-op for forced updates, and while

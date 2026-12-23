@@ -9,3 +9,9 @@ Future<void> installApk(
 }) async {
   throw UnsupportedError('In-app APK install is only available on Android');
 }
+
+/// PROD-143: nothing to measure off Android.
+Future<int?> updateFreeBytes() async => null;
+
+/// PROD-143: nothing to delete off Android.
+Future<int> removeUpdateFiles({int? keep, int? upTo}) async => 0;

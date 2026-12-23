@@ -334,6 +334,7 @@ class _ActionArea extends ConsumerWidget {
       return Column(
         mainAxisSize: MainAxisSize.min,
         children: [
+          if (notifier.lowStorage) _LowStorageNote(notifier.freeBytes),
           ClipRRect(
             borderRadius: BorderRadius.circular(4),
             child: LinearProgressIndicator(
@@ -394,12 +395,44 @@ class _ActionArea extends ConsumerWidget {
     }
 
     final isFailed = state is UpdateFailed;
-    return SizedBox(
+    final button = SizedBox(
       width: double.infinity,
       child: ElevatedButton.icon(
         onPressed: notifier.install,
         icon: const Icon(Icons.download_outlined, size: 18),
         label: Text(isFailed ? l.updateRetry : l.updateNow),
+      ),
+    );
+    if (!notifier.lowStorage) return button;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [_LowStorageNote(notifier.freeBytes), button],
+    );
+  }
+}
+
+/// PROD-143: the phone is short of space. Android then refuses the update with a bare «App not installed» that
+/// does not say why; this says why and what to do, before the cashier meets it.
+class _LowStorageNote extends StatelessWidget {
+  final int? freeBytes;
+  const _LowStorageNote(this.freeBytes);
+
+  @override
+  Widget build(BuildContext context) {
+    final ar = Localizations.localeOf(context).languageCode == 'ar';
+    final free = ((freeBytes ?? 0) / (1024 * 1024)).round();
+    return Padding(
+      padding: const EdgeInsets.only(bottom: IntesharSpacing.sm),
+      child: Text(
+        ar
+            ? 'مساحة الجهاز قليلة (المتبقي $free ميغا). التحديث يحتاج 200 ميغا فارغة على الأقل، وإذا ظهر '
+                '«App not installed» فهذا هو السبب. احذف تطبيقات أو صوراً أو فيديوهات أو ملفات واتساب لا تحتاجها، '
+                'ثم اضغط التحديث مرة ثانية.'
+            : 'Storage is low ($free MB free). The update needs at least 200 MB free; if Android says '
+                '"App not installed", this is why. Delete apps, photos, videos or WhatsApp files you do not need, '
+                'then tap Update again.',
+        textAlign: TextAlign.center,
+        style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Theme.of(context).colorScheme.error),
       ),
     );
   }

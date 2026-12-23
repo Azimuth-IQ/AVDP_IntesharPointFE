@@ -2,6 +2,8 @@ import 'dart:io';
 
 import 'package:crypto/crypto.dart';
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
+import 'package:flutter/services.dart';
 import 'package:open_filex/open_filex.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:permission_handler/permission_handler.dart';
@@ -35,6 +37,8 @@ Future<void> installApk(
     throw Exception('No external storage directory available');
   }
   final file = File('${dir.path}/inteshar-${release.versionCode}.apk');
+  // PROD-143: before anything else, the update files earlier releases left behind (≈50 MB each).
+  await removeUpdateFiles(keep: release.versionCode);
   final expected = release.sha256;
   // PROD-018: the cashier may cancel the installer and tap "Update now" again. A file that
   // already matches the published hash is reused instead of downloading ~50 MB again.
@@ -78,4 +82,56 @@ Future<void> installApk(
   if (result.type != ResultType.done) {
     throw Exception('Could not open installer: ${result.message}');
   }
+}
+
+const _deviceInfo = MethodChannel('inteshar/device_info');
+
+/// PROD-143: the free space an update can use (`MainActivity` `freeBytes`), or null when it cannot be read.
+Future<int?> updateFreeBytes() async {
+  if (!Platform.isAndroid) return null;
+  try {
+    return (await _deviceInfo.invokeMethod<num>('freeBytes'))?.toInt();
+  } catch (_) {
+    return null;
+  }
+}
+
+final _updateFileName = RegExp(r'^inteshar-(\d+)\.apk$');
+
+/// PROD-143: deletes the update files the app left behind. Every release kept its own ≈50 MB
+/// `inteshar-<versionCode>.apk` and nothing ever deleted one — up to ≈1.3 GB on a phone that updated since
+/// November, on devices whose full storage then made Android answer «App not installed».
+///
+/// Deletes every update file except [keep]'s; with [upTo], only those of that build or older (at start-up a newer
+/// file the cashier has not installed yet stays for the next tap, PROD-018). Returns the bytes freed; never throws.
+Future<int> removeUpdateFiles({int? keep, int? upTo}) async {
+  if (!Platform.isAndroid) return 0;
+  try {
+    final dir = await getExternalStorageDirectory();
+    return dir == null ? 0 : await removeUpdateFilesIn(dir, keep: keep, upTo: upTo);
+  } catch (_) {
+    return 0;
+  }
+}
+
+/// [removeUpdateFiles] on a given folder — the rule itself, tested on a temporary folder.
+@visibleForTesting
+Future<int> removeUpdateFilesIn(Directory dir, {int? keep, int? upTo}) async {
+  var freed = 0;
+  try {
+    if (!await dir.exists()) return 0;
+    await for (final entry in dir.list(followLinks: false)) {
+      if (entry is! File) continue;
+      final match = _updateFileName.firstMatch(entry.uri.pathSegments.last);
+      if (match == null) continue;
+      final code = int.parse(match.group(1)!);
+      if (code == keep || (upTo != null && code > upTo)) continue;
+      try {
+        final size = await entry.length();
+        await entry.delete();
+        freed += size;
+      } catch (_) {}
+    }
+  } catch (_) {}
+  return freed;
 }

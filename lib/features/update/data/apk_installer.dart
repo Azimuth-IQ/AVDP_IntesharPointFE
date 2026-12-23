@@ -19,3 +19,10 @@ Future<void> downloadAndInstallApk(
   ApkProgress? onProgress,
 }) =>
     installApk(dio, release, onProgress: onProgress);
+
+/// PROD-143: the free space an update can use, or null when unknown (always null off Android).
+Future<int?> freeBytesForUpdate() => updateFreeBytes();
+
+/// PROD-143: deletes the update files earlier releases left behind — all but [keep]'s, or with [upTo] only those of
+/// that build or older. Returns the bytes freed. See `apk_installer_io.dart`.
+Future<int> removeOldUpdateFiles({int? keep, int? upTo}) => removeUpdateFiles(keep: keep, upTo: upTo);

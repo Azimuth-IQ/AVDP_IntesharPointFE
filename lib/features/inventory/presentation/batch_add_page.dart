@@ -52,10 +52,33 @@ class _BatchFocus {
   /// Batches tab even when the ids match — and so the tab can tell an event it
   /// has already applied from a new one after the state was cleared.
   final int tick;
-  const _BatchFocus(this.batchIds, this.tick);
+
+  /// PROD-128: true = open the Batches tab on these batches (something needs a look, or the operator asked);
+  /// false = a clean upload — the page stays on the upload tab for the next file, and the Batches tab only
+  /// reloads, so the new batch is there when he goes to it.
+  final bool open;
+  const _BatchFocus(this.batchIds, this.tick, {this.open = true});
 }
 
 final _batchFocusProvider = StateProvider<_BatchFocus?>((_) => null);
+
+/// PROD-128 (the client, 22 Dec): a new upload starts on «كل المحافظات»; he picks a governorate only for a
+/// one-governorate batch. The words under the field say where the cards will sell (C-08).
+const bool initialSaleScopeRegionLocked = false;
+
+/// PROD-128: whether an upload needs the operator's eye on «الدفعات» — an expired card, a duplicate, an invalid
+/// or unreadable row, or a row not accounted for. A clean upload keeps him on the upload page, ready for the next
+/// file (he used to land on «الدفعات» every time and wait for the upload page to load again). An upload that
+/// stopped part-way is not decided here: it stays on the upload page with its «إكمال المتبقي» button.
+bool uploadNeedsReview({
+  required int rows,
+  required int imported,
+  required int duplicates,
+  required int invalid,
+  required int unreadable,
+  required int expired,
+}) =>
+    duplicates > 0 || invalid > 0 || unreadable > 0 || expired > 0 || imported < rows;
 
 // ── Batch-import row decision (pure, testable) ─────────────────────────────
 
@@ -190,7 +213,7 @@ class _BatchAddPageState extends ConsumerState<BatchAddPage>
     final cs = Theme.of(context).colorScheme;
     // "Open this batch" on the import result lands on the Batches tab.
     ref.listen<_BatchFocus?>(_batchFocusProvider, (_, next) {
-      if (next != null && next.batchIds.isNotEmpty) _tabs.animateTo(1);
+      if (next != null && next.open && next.batchIds.isNotEmpty) _tabs.animateTo(1);
     });
     return MaxWidthBox(
       child: Column(
@@ -273,8 +296,8 @@ class _UploadTabState extends ConsumerState<_UploadTab> {
   EntitySummaryRow? _target; // who receives the vouchers (the agent/warehouse)
   String? _selectedGovernorate;
   /// null = not answered yet (blocks the import), true = one governorate,
-  /// false = deliberately region-free.
-  bool? _regionLockedScope; // sale scope — asked for every format
+  /// false = region-free — where a new upload starts (PROD-128).
+  bool? _regionLockedScope = initialSaleScopeRegionLocked; // sale scope — asked for every format
   bool _loading = true;
   Object? _loadError;
 
@@ -705,6 +728,14 @@ class _UploadTabState extends ConsumerState<_UploadTab> {
       );
       if (carried != null) res = carried.merge(res);
       if (!mounted) return;
+      final needsReview = uploadNeedsReview(
+        rows: rows.length,
+        imported: res.imported,
+        duplicates: res.skipped,
+        invalid: res.invalid,
+        unreadable: rejected.length,
+        expired: rows.where((r) => isPastExpiry(r.expiry)).length,
+      );
       setState(() {
         _importing = false;
         _result = res;
@@ -716,11 +747,16 @@ class _UploadTabState extends ConsumerState<_UploadTab> {
         _pickedBytes = null;
         _fileName = null;
       });
+      // PROD-128: a clean upload leaves the page ready for the next file — the pasted rows go too (picking a
+      // file or pasting again clears the result banner).
+      if (!needsReview) _pasteCtrl.clear();
       // UX-05: the Batches tab used not to refresh at all, so the batch just
       // created was invisible until the operator navigated away and back.
+      // PROD-128: it opens only when the upload needs a look; a clean one just reloads it.
       if (res.batchIds.isNotEmpty) {
-        ref.read(_batchFocusProvider.notifier).state =
-            _BatchFocus(res.batchIds, DateTime.now().microsecondsSinceEpoch);
+        ref.read(_batchFocusProvider.notifier).state = _BatchFocus(
+            res.batchIds, DateTime.now().microsecondsSinceEpoch,
+            open: needsReview);
       }
     } on PartialImportException catch (e) {
       // UX-85: everything before `sentRows` IS on the server, owned and
@@ -1137,7 +1173,7 @@ class _UploadTabState extends ConsumerState<_UploadTab> {
             // picks the COLUMNS, not who may sell the cards.
             SectionLabel(_tr(context, 'نطاق البيع', 'Where these can be sold')),
             // PROD-015: one dropdown — all governorates, Baghdad, then the rest — instead of
-            // two buttons and a second list. Still unanswered until chosen (see the widget).
+            // two buttons and a second list. Starts on all governorates (PROD-128).
             SaleScopeDropdown(
               regionLocked: _regionLockedScope,
               governorate: _selectedGovernorate,
@@ -1809,6 +1845,11 @@ class _BatchesTabState extends ConsumerState<_BatchesTab> {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
         setState(() {
+          if (!focus.open) {
+            // PROD-128: a clean upload — reload only, and drop an older pin so the new batch is not hidden.
+            _focusIds = const {};
+            return;
+          }
           _focusIds = focus.batchIds.toSet();
           _searchCtrl.clear();
           _query = '';

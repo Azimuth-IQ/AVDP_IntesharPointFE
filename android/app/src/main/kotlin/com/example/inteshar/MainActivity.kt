@@ -211,14 +211,23 @@ class MainActivity : FlutterActivity() {
         // and two units of one model can run different system builds and print-service versions.
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "inteshar/device_info")
             .setMethodCallHandler { call, result ->
-                if (call.method == "printerContext") {
-                    try {
+                when (call.method) {
+                    "printerContext" -> try {
                         result.success(printerContext())
                     } catch (e: Exception) {
                         result.success(hashMapOf("error" to "${e.javaClass.simpleName}: ${e.message}"))
                     }
-                } else {
-                    result.notImplemented()
+                    // PROD-143: free space for an app update — the smaller of the folder the update file is saved in
+                    // and the app partition the installer unpacks into (one partition on most phones). Null if unknown.
+                    "freeBytes" -> try {
+                        val folder = applicationContext.getExternalFilesDir(null) ?: applicationContext.filesDir
+                        val data = android.os.Environment.getDataDirectory()
+                        result.success(minOf(android.os.StatFs(folder.path).availableBytes,
+                                android.os.StatFs(data.path).availableBytes))
+                    } catch (e: Exception) {
+                        result.success(null)
+                    }
+                    else -> result.notImplemented()
                 }
             }
 

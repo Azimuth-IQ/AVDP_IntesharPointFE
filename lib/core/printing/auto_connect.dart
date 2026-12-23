@@ -26,6 +26,9 @@ enum AutoConnectReason {
   /// The transport+address that printed last time is available again.
   remembered,
 
+  /// PROD-153: the printer the operator picked last — it outranks a built-in head (see [decideAutoConnect]).
+  chosen,
+
   /// Exactly one plausible printer is attached; no other device could be meant.
   soleCandidate,
 
@@ -66,6 +69,12 @@ class AutoConnectDecision {
 /// policy can be tested without a printer in hand.
 ///
 /// Priority, and the reasoning for it:
+/// 0. **The printer the operator picked** (PROD-153, owner 22 Dec: «اخير طابعة مستخدمة تكون هية الافتراضية»), when
+///    it is still there. A shop picks another printer because the built-in one does not print for it (the ROVOO
+///    units of PROD-079); starting on the built-in head again after every restart sent the cashier back through
+///    the print check. Only a pick by the operator counts ([rememberedChosen]): a printer the app adopted by itself
+///    (rule 4) never outranks a built-in head, so a ROVOO MTHD-M1, whose only paired device is the silent
+///    `VirtualBT`, keeps its head.
 /// 1. **Sunmi inner printer.** It is inside the terminal, there is exactly one,
 ///    and it takes our raw bytes. Confirmed on hardware.
 /// 2. **Centerm/Rovo inner head.** Same standing as Sunmi, and it outranks
@@ -89,9 +98,24 @@ AutoConnectDecision decideAutoConnect({
   required bool intentAvailable,
   bool centermAvailable = false,
   required PrinterTarget? remembered,
+  bool rememberedChosen = false,
   required List<PrinterTarget> available,
   required List<PrinterTarget> candidates,
 }) {
+  if (remembered != null &&
+      rememberedChosen &&
+      _rememberedIsWorthTrying(
+        remembered,
+        available: available,
+        intentAvailable: intentAvailable,
+      )) {
+    return AutoConnectDecision(
+      action: AutoConnectAction.connect,
+      target: remembered,
+      reason: AutoConnectReason.chosen,
+    );
+  }
+
   if (sunmiAvailable) {
     return const AutoConnectDecision(
       action: AutoConnectAction.connect,

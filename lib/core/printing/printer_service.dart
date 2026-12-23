@@ -30,6 +30,9 @@ class PrinterInventory {
   final List<UsbPrinterDevice> usbDevices;
   final PrinterTarget? remembered;
 
+  /// PROD-153: [remembered] was the operator's own pick, so it outranks a built-in head at start-up.
+  final bool rememberedChosen;
+
   /// Whether [bondedClassic] could be read at all — when it is not
   /// [BluetoothAccess.ready], an empty list means "can't look", not "none" (B-150).
   final BluetoothAccess bluetooth;
@@ -41,6 +44,7 @@ class PrinterInventory {
     this.bondedClassic = const [],
     this.usbDevices = const [],
     this.remembered,
+    this.rememberedChosen = false,
     this.bluetooth = BluetoothAccess.ready,
   });
 
@@ -97,6 +101,9 @@ class PrinterService extends Notifier<PrinterState> {
   PrinterTarget? _target;
 
   static const _prefTarget = 'last_printer_target';
+  /// PROD-153: whether [_prefTarget] was picked by the operator (the printer screen) — only then does it outrank a
+  /// built-in head at start-up. A printer auto-connect adopted by itself leaves it false.
+  static const _prefChosen = 'last_printer_chosen';
   // Pre-CR-06 keys: a bare BLE MAC + name. Still read (so an existing shop keeps
   // its printer across the upgrade) and still written for the MAC prefill.
   static const _prefLegacyId = 'last_printer_id';
@@ -156,6 +163,7 @@ class PrinterService extends Notifier<PrinterState> {
       bondedClassic: classic,
       usbDevices: usb,
       remembered: await rememberedTarget(),
+      rememberedChosen: await rememberedIsChosen(),
       bluetooth: bluetooth,
     );
   }
@@ -215,6 +223,7 @@ class PrinterService extends Notifier<PrinterState> {
           remembered: (remembered == null || failed.contains(remembered))
               ? null
               : remembered,
+          rememberedChosen: inv.rememberedChosen,
           available: inv.all,
           candidates: inv.candidates.where((c) => !failed.contains(c)).toList(),
         );
@@ -311,7 +320,8 @@ class PrinterService extends Notifier<PrinterState> {
           }
       }
       _target = target;
-      if (remember) await _remember(target);
+      // PROD-153: [interactive] is the operator's own pick in the printer screen; auto-connect passes false.
+      if (remember) await _remember(target, chosen: interactive);
       state = PrinterState(
         status: PrinterStatus.connected,
         deviceName: target.label,
@@ -1000,9 +1010,10 @@ class PrinterService extends Notifier<PrinterState> {
     return true;
   }
 
-  Future<void> _remember(PrinterTarget target) async {
+  Future<void> _remember(PrinterTarget target, {bool chosen = false}) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_prefTarget, target.encode());
+    await prefs.setBool(_prefChosen, chosen);
     // Keep the legacy keys in step so the picker's MAC prefill still works.
     if (target.transport == PrinterTransport.ble ||
         target.transport == PrinterTransport.spp) {
@@ -1030,6 +1041,17 @@ class PrinterService extends Notifier<PrinterState> {
       );
     } catch (_) {
       return null;
+    }
+  }
+
+  /// PROD-153: whether the remembered printer was the operator's own pick (see [decideAutoConnect] rule 0). False
+  /// for a printer auto-connect adopted, and for one remembered by a version from before this rule.
+  Future<bool> rememberedIsChosen() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      return prefs.getBool(_prefChosen) ?? false;
+    } catch (_) {
+      return false;
     }
   }
 

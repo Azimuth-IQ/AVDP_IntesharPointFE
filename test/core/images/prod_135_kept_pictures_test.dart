@@ -54,19 +54,31 @@ void main() {
       ? Directory('${tmp.path}/${PictureStore.folderName}').listSync().whereType<File>().toList()
       : <File>[];
 
+  /// Waits for the write that follows a download (it does not hold the picture up) to reach the disk. On a busy
+  /// machine that takes longer than any fixed pause — an Android build failed on it on 24 Dec — so this looks until
+  /// the whole file is there. If it never comes, the test's own expectation says so.
+  Future<void> untilKept([bool Function(File)? and]) async {
+    final giveUp = DateTime.now().add(const Duration(seconds: 15));
+    while (DateTime.now().isBefore(giveUp)) {
+      final files = keptFiles();
+      if (files.length == 1 && !files.single.path.endsWith('.part') && (and == null || and(files.single))) return;
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+    }
+  }
+
   group('a picture is downloaded once', () {
     test('the first showing downloads it and keeps it', () async {
       final image = await _show(const KeptNetworkImage(logo));
       expect((image.width, image.height), (4, 3));
       expect(http.requests, [logo]);
-      await _settle();
+      await untilKept();
       expect(keptFiles(), hasLength(1));
       expect(keptFiles().single.readAsBytesSync(), png, reason: 'the bytes as they came, not a re-encoding');
     });
 
     test('the next run of the app reads it from the device — no request', () async {
       await _show(const KeptNetworkImage(logo));
-      await _settle();
+      await untilKept();
       restartApp();
 
       final image = await _show(const KeptNetworkImage(logo));
@@ -76,7 +88,7 @@ void main() {
 
     test('it shows with no connection at all', () async {
       await _show(const KeptNetworkImage(logo));
-      await _settle();
+      await untilKept();
       restartApp();
       http.offline = true;
 
@@ -91,7 +103,7 @@ void main() {
       expect((provider as ResizeImage).imageProvider, const KeptNetworkImage(logo));
       final image = await _show(provider);
       expect(image.width, 2, reason: 'decoded at the size asked for');
-      await _settle();
+      await untilKept();
       expect(keptFiles().single.readAsBytesSync(), png, reason: 'kept at full size, whatever size it was shown at');
     });
   });
@@ -136,14 +148,14 @@ void main() {
   group('when the folder lets it down, the picture is downloaded as before', () {
     test('a damaged file is thrown away and fetched again', () async {
       await _show(const KeptNetworkImage(logo));
-      await _settle();
+      await untilKept();
       keptFiles().single.writeAsBytesSync('half a pic'.codeUnits);
       restartApp();
 
       final image = await _show(const KeptNetworkImage(logo));
       expect(image.width, 4);
       expect(http.requests, [logo, logo]);
-      await _settle();
+      await untilKept((f) => f.lengthSync() == png.length);
       expect(keptFiles().single.readAsBytesSync(), png, reason: 'and the good one is kept in its place');
     });
 
@@ -201,11 +213,11 @@ void main() {
 
     test('showing a kept picture marks it as shown today', () async {
       await _show(const KeptNetworkImage(logo));
-      await _settle();
+      await untilKept();
       final file = keptFiles().single..setLastModifiedSync(DateTime.now().subtract(const Duration(days: 30)));
       restartApp();
       await _show(const KeptNetworkImage(logo));
-      await _settle();
+      await untilKept((f) => DateTime.now().difference(f.lastModifiedSync()).inHours < 1);
       expect(DateTime.now().difference(file.lastModifiedSync()).inHours, lessThan(1));
     });
   });
@@ -236,7 +248,7 @@ Future<ui.Image> _show(ImageProvider provider) {
   return done.future;
 }
 
-/// Lets the write that follows a download (it does not hold the picture up) reach the disk.
+/// A pause in which a picture that must NOT be kept would have been written.
 Future<void> _settle() => Future<void>.delayed(const Duration(milliseconds: 150));
 
 class _NoContext implements BuildContext {

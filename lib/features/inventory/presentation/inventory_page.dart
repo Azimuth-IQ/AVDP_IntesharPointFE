@@ -1787,18 +1787,6 @@ class _ProductRow extends StatelessWidget {
                     ],
                   ),
                 ],
-                // PIN is encrypted at rest and stripped from list reads — only
-                // shown if a value is actually present (e.g. legacy plaintext).
-                if (product.pin.isNotEmpty) ...[
-                  const SizedBox(height: IntesharSpacing.xs),
-                  Row(
-                    children: [
-                      Text(l.posPin, style: IntesharType.overline(color: cs.onSurfaceVariant, size: 9)),
-                      const SizedBox(width: IntesharSpacing.sm),
-                      monoText(product.pin, size: 12, color: IntesharColors.lichen, letterSpacing: 1.2),
-                    ],
-                  ),
-                ],
               ],
             ),
           ),

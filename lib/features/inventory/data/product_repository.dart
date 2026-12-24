@@ -720,7 +720,7 @@ class ProductRepository {
     );
   }
 
-  /// Downloads the original serial/pin TXT for a batch (raw bytes, not JSON).
+  /// Downloads the TXT list of a batch's unsold cards (raw bytes, not JSON). It carries no PINs (PROD-167).
   /// Uses [ApiClient.getBytes] with ResponseType.bytes. HQ-only.
   Future<Uint8List> exportBatchTxt(String batchId) async {
     return _api

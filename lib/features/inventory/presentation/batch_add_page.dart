@@ -567,7 +567,7 @@ class _UploadTabState extends ConsumerState<_UploadTab> {
         // PIN is a supplier mistake the operator has to go and fix.
         rejected.add(RejectedRow(
           line: r + 1,
-          text: serial.isEmpty ? pin : serial,
+          serial: serial,
           reason: serial.isEmpty ? 'serial' : 'pin',
         ));
         continue;
@@ -1417,7 +1417,7 @@ class _PreviewTable extends StatelessWidget {
                   Expanded(
                       flex: 2,
                       child:
-                          monoText(v.pin, size: 12, color: IntesharColors.lichen)),
+                          monoText(maskedPin(v.pin), size: 12, color: IntesharColors.lichen)), // PROD-167
                   Expanded(
                       flex: 2,
                       child: monoText(v.expiry ?? '—',
@@ -2246,10 +2246,14 @@ class _BatchCard extends StatelessWidget {
               spacing: IntesharSpacing.sm,
               runSpacing: 6,
               children: [
-                OutlinedButton.icon(
-                  onPressed: onExport,
-                  icon: const Icon(Icons.file_download_outlined, size: 16),
-                  label: Text(_tr(context, 'تصدير TXT', 'Export TXT')),
+                // PROD-167: the server's file lists the unsold cards without their PINs.
+                Tooltip(
+                  message: _tr(context, 'قائمة البطاقات غير المباعة (بدون الرموز)', 'The unsold cards, without their codes'),
+                  child: OutlinedButton.icon(
+                    onPressed: onExport,
+                    icon: const Icon(Icons.file_download_outlined, size: 16),
+                    label: Text(_tr(context, 'تصدير TXT', 'Export TXT')),
+                  ),
                 ),
                 // Withdraw: always enabled — reclaims AVAILABLE vouchers to HQ even if
                 // some are already PRINTED (used). Result snackbar reports both counts.

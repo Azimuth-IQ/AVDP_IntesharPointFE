@@ -21,7 +21,8 @@ void main() {
       // A wholly blank line is formatting, not a lost voucher.
       expect(parsed.rejected.map((r) => r.line), [2, 3, 4]);
       expect(parsed.rejected.map((r) => r.reason), ['columns', 'serial', 'pin']);
-      expect(parsed.rejected.first.text, 'SERIALONLY');
+      // PROD-167: a row's text may BE the PIN (a lone value, or a row with no serial), so it is not kept.
+      expect(parsed.rejected.map((r) => r.serial), ['', '', 'S3']);
     });
 
     test('parseVoucherFile still returns exactly the readable rows', () {
@@ -41,18 +42,18 @@ void main() {
         ],
         duplicateSerials: {'S2'},
         rejected: const [
-          RejectedRow(line: 9, text: 'JUNK', reason: 'columns'),
+          RejectedRow(line: 9, serial: '', reason: 'columns'),
         ],
         // The upload died after two rows — S3 never reached the server.
         sentRows: 2,
       );
 
       expect(csv, '''
-line,serial,pin,outcome,reason
-,S1,P1,imported,imported
-,S2,P2,duplicate,duplicate
-,S3,P3,notsent,notsent
-9,JUNK,,unreadable,columns
+line,serial,outcome,reason
+,S1,imported,imported
+,S2,duplicate,duplicate
+,S3,notsent,notsent
+9,,unreadable,columns
 ''');
     });
 
@@ -62,7 +63,7 @@ line,serial,pin,outcome,reason
         duplicateSerials: const {},
       );
       expect(csv.contains('notsent'), isFalse);
-      expect(csv.trim().split('\n').last, ',S1,P1,imported,imported');
+      expect(csv.trim().split('\n').last, ',S1,imported,imported');
     });
 
     test('quotes a field containing a comma so the columns survive Excel', () {
@@ -70,10 +71,10 @@ line,serial,pin,outcome,reason
         attempted: const [],
         duplicateSerials: const {},
         rejected: const [
-          RejectedRow(line: 3, text: 'A,B', reason: 'columns'),
+          RejectedRow(line: 3, serial: 'A,B', reason: 'pin'),
         ],
       );
-      expect(csv.contains('3,"A,B",,unreadable,columns'), isTrue);
+      expect(csv.contains('3,"A,B",unreadable,pin'), isTrue);
     });
 
     test('uses the supplied labels for the reason column', () {
@@ -82,7 +83,7 @@ line,serial,pin,outcome,reason
         duplicateSerials: {'S1'},
         label: (k) => k == 'duplicate' ? 'مكرر' : k,
       );
-      expect(csv.contains(',S1,P1,duplicate,مكرر'), isTrue);
+      expect(csv.contains(',S1,duplicate,مكرر'), isTrue);
     });
   });
 

@@ -52,6 +52,10 @@ class ParsedVoucher {
   });
 }
 
+/// PROD-167: how a PIN that is being uploaded is shown: one dot per character (16 at most), so the admin can still
+/// see that the column was read, never the PIN itself.
+String maskedPin(String pin) => pin.isEmpty ? '' : '•' * pin.length.clamp(1, 16);
+
 /// Normalize a supplier expiry string (DD/MM/YYYY or D/M/YYYY, also `-`/`.` separators,
 /// optional surrounding spaces, 2-digit years) to ISO `yyyy-MM-dd`. Day-first (Iraq).
 /// Returns null when blank or unparseable.
@@ -98,15 +102,16 @@ class RejectedRow {
   /// 1-based line number in the pasted text / file.
   final int line;
 
-  /// The raw line, trimmed.
-  final String text;
+  /// The row's serial number, or '' when it could not be told from the PIN. Never the PIN: the result file
+  /// prints this, and no file may carry the PIN of an unsold card (PROD-167). The line number finds the row.
+  final String serial;
 
   /// Why it was dropped: `columns` | `serial` | `pin`.
   final String reason;
 
   const RejectedRow({
     required this.line,
-    required this.text,
+    required this.serial,
     required this.reason,
   });
 }
@@ -138,7 +143,7 @@ ParsedImport parseVoucherFileDetailed(String content, ImportFormat format) {
     final reason = cols.length < 2
         ? 'columns'
         : (cols[0].trim().isEmpty ? 'serial' : 'pin');
-    rejected.add(RejectedRow(line: i + 1, text: trimmed, reason: reason));
+    rejected.add(RejectedRow(line: i + 1, serial: reason == 'pin' ? cols[0].trim() : '', reason: reason));
   }
   return ParsedImport(rows: rows, rejected: rejected);
 }
@@ -276,6 +281,9 @@ class PartialImportException implements Exception {
 /// of [attempted] was actually POSTed — rows past it are reported as not sent,
 /// which is what a partial failure leaves behind.
 ///
+/// The file carries no PIN (PROD-167): these cards are on sale from the moment they are uploaded, and it is
+/// saved and sent around. The serial number is what the supplier's list is checked against.
+///
 /// [label] maps an outcome key (`imported`, `duplicate`, `notsent`, `columns`,
 /// `serial`, `pin`) to display text; it defaults to the key so the function
 /// stays pure and testable.
@@ -288,7 +296,7 @@ String buildReconciliationCsv({
 }) {
   final text = label ?? (k) => k;
   final sent = sentRows ?? attempted.length;
-  final buf = StringBuffer('line,serial,pin,outcome,reason\n');
+  final buf = StringBuffer('line,serial,outcome,reason\n');
   for (var i = 0; i < attempted.length; i++) {
     final v = attempted[i];
     final key = i >= sent
@@ -297,7 +305,6 @@ String buildReconciliationCsv({
     buf.writeln([
       '',
       _csv(v.serial),
-      _csv(v.pin),
       _csv(key),
       _csv(text(key)),
     ].join(','));
@@ -305,8 +312,7 @@ String buildReconciliationCsv({
   for (final r in rejected) {
     buf.writeln([
       '${r.line}',
-      _csv(r.text),
-      '',
+      _csv(r.serial),
       'unreadable',
       _csv(text(r.reason)),
     ].join(','));

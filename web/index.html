@@ -42,6 +42,12 @@
   <link rel="icon" type="image/png" href="favicon.png"/>
 
   <title>Inteshar Platform</title>
+  <!--
+    Flutter counts from the LEFT edge when it places a real web element inside the page (a picture that another site
+    lets us show but not read, such as Nojoom's cards). `dir="rtl"` above pushed that element a page's width to the
+    right, off the screen. This layer alone goes back to left-to-right; the app draws Arabic from the right by itself.
+  -->
+  <style>flt-glass-pane { direction: ltr; }</style>
   <link rel="manifest" href="manifest.json">
 </head>
 <body>

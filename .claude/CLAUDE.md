@@ -136,6 +136,9 @@ MongoDB dev URI: `mongodb://admin:password@localhost:27017/avdp?authSource=admin
 - **The icon font has its checksum in its address (PROD-155).** Each build makes a new `MaterialIcons-Regular.otf` with
   only the icons it uses, under the same name; browsers kept the old one for 7 days and drew new icons blank. The
   `Dockerfile` runs `tool/stamp_web_fonts.sh`, and `/assets/` is served `no-cache`.
+- **A picture from another site** is read first and, when that site refuses, shown as a web element
+  (`net_picture_provider_web.dart`). Flutter places web elements from the left edge, so `web/index.html` keeps
+  `flt-glass-pane` left-to-right although the page is `dir="rtl"`.
 - **Every website build is stamped** by CI (`uat.yml`, `prod.yml`): `--dart-define=WEB_BUILD=<run number>` and the
   same number in `build/web/build.json`. `lib/features/update/` (`web_release_controller.dart`, `web_release_gate.dart`)
   compares the two: at the sign-in page the site reloads by itself; on any other page it shows a strip with «تحديث»

@@ -5,9 +5,11 @@ import 'package:inteshar/core/api/api_client.dart';
 import 'package:inteshar/core/geo/governorates.dart';
 import 'package:inteshar/core/utils/formatters.dart';
 import 'package:inteshar/features/inventory/data/definition_repository.dart';
-import 'package:inteshar/features/inventory/domain/product_definition.dart';
+import 'package:inteshar/features/suppliers/data/nojoom_repository.dart';
 import 'package:inteshar/features/suppliers/data/supplier_repository.dart';
+import 'package:inteshar/features/suppliers/domain/nojoom_models.dart';
 import 'package:inteshar/features/suppliers/domain/supplier_models.dart';
+import 'package:inteshar/features/suppliers/presentation/nojoom_catalogue_card.dart';
 import 'package:inteshar/features/suppliers/presentation/supplier_statement_card.dart';
 import 'package:inteshar/shared/widgets/app_snackbar.dart';
 import 'package:inteshar/shared/widgets/confirm_dialog.dart';
@@ -46,38 +48,34 @@ class _S {
   String get simWalletNone => p('No wallet', 'بلا محفظة');
   String get simWalletSet => p('Set wallet', 'ضبط المحفظة');
   String get balance => p('Balance', 'الرصيد');
-  String get sync => p('Refresh catalog', 'تحديث الكتالوج');
-  String get reconcile => p('Check doubtful sales now', 'افحص العمليات المعلّقة الآن');
-  String get review => p('Needs your review', 'تحتاج مراجعتك');
-  String get reviewNone => p('Nothing waiting.', 'لا شيء بانتظارك.');
-  String get reviewHelp => p(
-      'UNKNOWN: the supplier did not answer for certain; the system checks their records every minute. '
-          'NEEDS REVIEW: the supplier charged us but the code never arrived — ask them for it and enter it, '
-          'or refund once they refund Inteshar.',
-      'غير مؤكد: لم يرد المورّد بشكل قاطع، والنظام يراجع سجلاته كل دقيقة. '
-          'بحاجة مراجعة: المورّد سجّل البيع على حسابنا ولم يصلنا الكود — اطلبه منهم وأدخله، '
-          'أو أرجع المبلغ بعد أن يرجعوه لانتشار.');
+  // Sales Nojoom never gave us an answer for.
+  String get unconfirmed => p('Unconfirmed sales', 'مبيعات غير مؤكدة');
+  String get unconfirmedHelp => p(
+      'If Nojoom\'s answer to a sale does not reach us, the sale waits here. The system asks Nojoom again every minute, until the shop gets its code or its money back.',
+      'إذا لم يصلنا رد نجوم على عملية بيع، تنتظر العملية هنا. يسأل النظام نجوم كل دقيقة حتى يصل الكود إلى المتجر أو يعود إليه المبلغ.');
+  String get unconfirmedNone => p('None. Every sale is confirmed.', 'لا توجد. كل المبيعات مؤكدة.');
+  String get askNow => p('Ask Nojoom now', 'اسأل نجوم الآن');
+  String get askNowHelp => p('Asks right away instead of waiting for the next minute. It never buys a second card.',
+      'يسأل فوراً دون انتظار الدقيقة التالية. لا يشتري بطاقة ثانية أبداً.');
+  String get stillWaiting => p('Nojoom has not answered yet. The system asks again every minute.',
+      'لم تُجب نجوم بعد. يعيد النظام السؤال كل دقيقة.');
+  String asked(SupplierCheck r) => [
+        if (r.completed > 0) p('Completed, the shop has its code: ${r.completed}', 'اكتملت ووصل الكود إلى المتجر: ${r.completed}'),
+        if (r.refunded > 0) p('Money back to the shop: ${r.refunded}', 'أُعيد المبلغ إلى المتجر: ${r.refunded}'),
+        if (r.needsHq > 0) p('Needs you: ${r.needsHq}', 'تحتاج قرارك: ${r.needsHq}'),
+      ].join(' · ');
+  String get waitingHelp => p('Waiting for Nojoom\'s answer. Settle it yourself only if Nojoom told you what happened.',
+      'بانتظار رد نجوم. لا تحسمها بنفسك إلا إذا أخبرتك نجوم بما حدث.');
+  String get needsYouHelp => p(
+      'Nojoom charged us, but the code never arrived. Ask Nojoom for the code and enter it here, or refund the shop once Nojoom has refunded us.',
+      'احتسبت نجوم البطاقة علينا ولم يصلنا الكود. اطلب الكود من نجوم وأدخله هنا، أو أعد المبلغ إلى المتجر بعد أن تعيده نجوم إلينا.');
   String get deliver => p('Enter code', 'إدخال الكود');
   String get refund => p('Refund', 'إرجاع المبلغ');
-  String get codeLabel => p('Code from the supplier', 'الكود من المورّد');
+  String get codeLabel => p('Code from Nojoom', 'الكود من نجوم');
   String get refundTitle => p('Refund this sale?', 'إرجاع مبلغ هذه العملية؟');
-  String get refundBody => p('Every level is credited back and the sale is removed. Only do this once the supplier has refunded Inteshar.',
-      'يُعاد المبلغ لكل المستويات وتُحذف العملية. افعل ذلك فقط بعد أن يرجع المورّد المبلغ لانتشار.');
-  String get offers => p('Supplier offers', 'عروض المورّد');
-  String get offersHelp => p(
-      'Nojoom prices each card per province. Link an offer to a category set to "bought from Nojoom" and a governorate to sell it.',
-      'نجوم تسعّر كل بطاقة حسب المحافظة. اربط العرض بفئة مضبوطة على "تُشترى من نجوم" وبمحافظة لتبدأ بيعه.');
-  String get notSold => p('Not sold', 'غير مُباع');
-  String get link => p('Link', 'ربط');
-  String get unlink => p('Unlink', 'إلغاء الربط');
-  String get category => p('Category', 'الفئة');
-  String get governorate => p('Governorate', 'المحافظة');
-  String get anyGov => p('Any governorate (region-free)', 'كل المحافظات');
-  String get noLiveCategory => p('No category is set to "bought from Nojoom" yet. Edit one in the catalog first.',
-      'لا توجد فئة مضبوطة على "تُشترى من نجوم" بعد. عدّل فئة من الكتالوج أولاً.');
-  String get outOfStock => p('Out of stock', 'نفدت');
-  String get cost => p('Inteshar pays', 'تدفع انتشار');
-  String get recent => p('Recent supplier sales', 'آخر عمليات المورّد');
+  String get refundBody => p('The shop gets its money back and the sale is removed. Only do this once Nojoom has refunded us.',
+      'يُعاد المبلغ إلى المتجر وتُحذف العملية. افعل ذلك فقط بعد أن تعيد نجوم المبلغ إلينا.');
+  String get recent => p('Recent Nojoom sales', 'آخر مبيعات نجوم');
   String get sim => p('Simulator faults', 'أعطال المحاكي');
   String get simHelp => p('Make the next supplier calls fail on purpose, to see how the POS and the review list behave.',
       'اجعل الطلبات القادمة للمورّد تفشل عمداً لتجربة سلوك نقطة البيع وقائمة المراجعة.');
@@ -103,8 +101,8 @@ class _S {
   String status(String s) => switch (s) {
         'SUCCEEDED' => p('Sold', 'تم البيع'),
         'FAILED' => p('Failed · refunded', 'فشل · أُعيد المبلغ'),
-        'UNKNOWN' => p('Unconfirmed', 'غير مؤكد'),
-        'NEEDS_REVIEW' => p('Needs review', 'بحاجة مراجعة'),
+        'UNKNOWN' => p('Waiting for Nojoom', 'بانتظار نجوم'),
+        'NEEDS_REVIEW' => p('Needs you', 'تحتاج قرارك'),
         'REFUNDED' => p('Sold · refunded by supplier', 'مُباعة · أرجعها المورّد'),
         'SENT' || 'HELD' || 'CREATED' => p('In progress', 'قيد التنفيذ'),
         _ => s,
@@ -125,8 +123,8 @@ class _SupplierDeskPageState extends ConsumerState<SupplierDeskPage> {
   List<SupplierOrder> _review = const [];
   List<SupplierOrder> _recent = const [];
   List<SupplierOrder> _bein = const [];
-  List<SupplierOffer> _offers = const [];
-  List<ProductDefinition> _liveDefs = const [];
+  NojoomCards? _catalogue; // null while Nojoom is switched off
+  Map<String, String> _names = const {}; // sku → the card's name
   SimulatorState? _sim;
   Object? _error;
   bool _loading = true;
@@ -158,8 +156,10 @@ class _SupplierDeskPageState extends ConsumerState<SupplierDeskPage> {
       final review = await _repo.orders(status: 'REVIEW');
       final recent = await _repo.orders();
       final bein = await _repo.orders(status: 'BEIN');
-      final offers = await _repo.offers();
-      final defs = await DefinitionRepository(api).readAll();
+      final catalogue = status.enabled ? await NojoomRepository(api).cards() : null;
+      final names = catalogue != null
+          ? {for (final c in catalogue.cards) c.sku: c.title}
+          : {for (final d in await DefinitionRepository(api).readAll()) if (d.isLive) d.sku: d.name};
       SimulatorState? sim;
       if (status.simulated) {
         try {
@@ -171,11 +171,11 @@ class _SupplierDeskPageState extends ConsumerState<SupplierDeskPage> {
       if (!mounted) return;
       setState(() {
         _status = status;
-        _review = review;
+        _review = [...review.where((o) => !o.waiting), ...review.where((o) => o.waiting)];
         _recent = recent.take(30).toList();
         _bein = bein;
-        _offers = offers;
-        _liveDefs = defs.where((d) => d.isLive).toList();
+        _catalogue = catalogue;
+        _names = names;
         _sim = sim;
         _loading = false;
       });
@@ -202,11 +202,27 @@ class _SupplierDeskPageState extends ConsumerState<SupplierDeskPage> {
     }
   }
 
-  String _defName(String? sku) =>
-      _liveDefs.where((d) => d.sku == sku).map((d) => d.name).firstOrNull ?? (sku ?? '');
+  /// Asks Nojoom again about the unconfirmed sales and says what came of it.
+  Future<void> _askNow(_S s) async {
+    setState(() => _busy = true);
+    try {
+      final r = await _repo.reconcile();
+      await _load();
+      if (!mounted) return;
+      final came = s.asked(r);
+      showOk(context, came.isNotEmpty ? came : _review.any((o) => o.waiting) ? s.stillWaiting : s.unconfirmedNone);
+    } catch (e) {
+      if (mounted) showError(context, e);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
 
-  String _govName(String? code) =>
-      code == null ? _S.of(context).anyGov : governorateLabel(code, Localizations.localeOf(context).languageCode);
+  /// «1 month · Basra»; the card alone when it is sold without a governorate.
+  String _what(SupplierOrder o) => [
+        _names[o.sku] ?? o.sku,
+        if (o.governorate != null) governorateLabel(o.governorate!, Localizations.localeOf(context).languageCode),
+      ].join(' · ');
 
   @override
   Widget build(BuildContext context) {
@@ -226,7 +242,7 @@ class _SupplierDeskPageState extends ConsumerState<SupplierDeskPage> {
                         children: [
                           _statusCard(s),
                           const SizedBox(height: 16),
-                          _reviewCard(s),
+                          _unconfirmedCard(s),
                           if (_bein.isNotEmpty) ...[
                             const SizedBox(height: 16),
                             _beinCard(s),
@@ -234,8 +250,10 @@ class _SupplierDeskPageState extends ConsumerState<SupplierDeskPage> {
                           const SizedBox(height: 16),
                           SupplierStatementCard(onChanged: _load),
                           const SizedBox(height: 16),
-                          _offersCard(s),
-                          const SizedBox(height: 16),
+                          if (_catalogue != null) ...[
+                            NojoomCatalogueCard(catalogue: _catalogue!, onChanged: _load),
+                            const SizedBox(height: 16),
+                          ],
                           _recentCard(s),
                           if (_sim != null) ...[
                             const SizedBox(height: 16),
@@ -264,8 +282,8 @@ class _SupplierDeskPageState extends ConsumerState<SupplierDeskPage> {
             label: st.simulated ? s.simulator : s.live,
             color: st.simulated ? context.status.warn : context.tones.brand,
           ),
-          if (st.needsAttention > 0)
-            StampPill(label: '${s.review}: ${st.needsAttention}', color: context.status.danger),
+          if (st.needsHq > 0) StampPill(label: '${s.status('NEEDS_REVIEW')}: ${st.needsHq}', color: context.status.danger),
+          if (st.waiting > 0) StampPill(label: '${s.status('UNKNOWN')}: ${st.waiting}', color: context.status.inFlight),
         ]),
         if (!st.enabled) ...[
           const SizedBox(height: 8),
@@ -275,19 +293,6 @@ class _SupplierDeskPageState extends ConsumerState<SupplierDeskPage> {
           const SizedBox(height: 10),
           _walletLine(s, st),
         ],
-        const SizedBox(height: 12),
-        Wrap(spacing: 8, runSpacing: 8, children: [
-          OutlinedButton.icon(
-            onPressed: _busy ? null : () => _run(() async => _repo.sync(), ok: s.p('Catalog refreshed', 'تم تحديث الكتالوج')),
-            icon: const Icon(Icons.sync, size: 18),
-            label: Text(s.sync),
-          ),
-          OutlinedButton.icon(
-            onPressed: _busy ? null : () => _run(_repo.reconcile, ok: s.p('Checked', 'تم الفحص')),
-            icon: const Icon(Icons.fact_check_outlined, size: 18),
-            label: Text(s.reconcile),
-          ),
-        ]),
       ]),
     );
   }
@@ -330,19 +335,34 @@ class _SupplierDeskPageState extends ConsumerState<SupplierDeskPage> {
     ]);
   }
 
-  Widget _reviewCard(_S s) {
+  Widget _unconfirmedCard(_S s) {
     final cs = Theme.of(context).colorScheme;
+    final help = IntesharType.sans(12, color: cs.onSurfaceVariant);
+    final waiting = _review.any((o) => o.waiting);
     return InkCard(
-      ruleColor: _review.isEmpty ? cs.outlineVariant : context.status.danger,
+      ruleColor: _review.any((o) => !o.waiting)
+          ? context.status.danger
+          : waiting
+              ? context.status.inFlight
+              : cs.outlineVariant,
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        SectionLabel(s.review),
-        const SizedBox(height: 4),
-        Text(s.reviewHelp, style: IntesharType.sans(12, color: cs.onSurfaceVariant)),
+        SectionLabel(s.unconfirmed, padding: const EdgeInsets.only(bottom: 4)),
+        Text(s.unconfirmedHelp, style: help),
         const SizedBox(height: 8),
         if (_review.isEmpty)
-          Text(s.reviewNone, style: IntesharType.sans(14, color: cs.onSurface))
-        else
-          for (final o in _review) _orderTile(s, o, actions: true),
+          Text(s.unconfirmedNone, style: IntesharType.sans(14, color: cs.onSurface, w: FontWeight.w700)),
+        for (final o in _review) _orderTile(s, o, settle: true),
+        // The button is here only while a sale is waiting: with none, there is nothing to ask about.
+        if (waiting) ...[
+          const SizedBox(height: 8),
+          FilledButton.tonal(
+            key: const ValueKey('supplier-ask-now'),
+            onPressed: _busy ? null : () => _askNow(s),
+            child: Text(s.askNow),
+          ),
+          const SizedBox(height: 4),
+          Text(s.askNowHelp, style: help),
+        ],
       ]),
     );
   }
@@ -361,7 +381,7 @@ class _SupplierDeskPageState extends ConsumerState<SupplierDeskPage> {
     );
   }
 
-  Widget _orderTile(_S s, SupplierOrder o, {bool actions = false}) {
+  Widget _orderTile(_S s, SupplierOrder o, {bool settle = false}) {
     final cs = Theme.of(context).colorScheme;
     final color = switch (o.status) {
       'SUCCEEDED' => context.status.success,
@@ -375,7 +395,7 @@ class _SupplierDeskPageState extends ConsumerState<SupplierDeskPage> {
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
           Expanded(
-            child: Text('${_defName(o.sku)} · ${_govName(o.governorate)}',
+            child: Text(_what(o),
                 style: IntesharType.sans(14, color: cs.onSurface, w: FontWeight.w700)),
           ),
           StampPill(label: s.status(o.status), color: color),
@@ -402,20 +422,23 @@ class _SupplierDeskPageState extends ConsumerState<SupplierDeskPage> {
               },
             ),
           ),
-        if (o.resolution != null || o.responseMessage != null)
+        if (settle)
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Text(o.waiting ? s.waitingHelp : s.needsYouHelp, style: IntesharType.sans(13, color: cs.onSurface)),
+          )
+        else if (o.resolution != null || o.responseMessage != null)
           Text(o.resolution ?? o.responseMessage!, style: IntesharType.sans(12, color: cs.onSurfaceVariant)),
-        if (actions && o.needsHq)
+        if (settle && o.needsHq)
           Padding(
             padding: const EdgeInsets.only(top: 6),
+            // A waiting sale settles itself, so its two buttons stay quiet.
             child: Wrap(spacing: 8, children: [
-              FilledButton.tonal(
-                onPressed: _acting.contains(o.id) ? null : () => _deliver(s, o),
-                child: Text(s.deliver),
-              ),
-              OutlinedButton(
-                onPressed: _acting.contains(o.id) ? null : () => _refund(s, o),
-                child: Text(s.refund),
-              ),
+              for (final (label, act) in [(s.deliver, _deliver), (s.refund, _refund)])
+                if (o.waiting)
+                  TextButton(onPressed: _acting.contains(o.id) ? null : () => act(s, o), child: Text(label))
+                else
+                  OutlinedButton(onPressed: _acting.contains(o.id) ? null : () => act(s, o), child: Text(label)),
             ]),
           ),
       ]),
@@ -454,88 +477,6 @@ class _SupplierDeskPageState extends ConsumerState<SupplierDeskPage> {
     if (mounted) setState(() => _acting.remove(o.id));
   }
 
-  Widget _offersCard(_S s) {
-    final cs = Theme.of(context).colorScheme;
-    return InkCard(
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        SectionLabel(s.offers),
-        const SizedBox(height: 4),
-        Text(s.offersHelp, style: IntesharType.sans(12, color: cs.onSurfaceVariant)),
-        if (_liveDefs.isEmpty) ...[
-          const SizedBox(height: 6),
-          Text(s.noLiveCategory, style: IntesharType.sans(12, color: context.status.warn, w: FontWeight.w700)),
-        ],
-        const SizedBox(height: 8),
-        if (_offers.isEmpty)
-          Text(s.p('Refresh the catalog to load the offers.', 'حدّث الكتالوج لتحميل العروض.'),
-              style: IntesharType.sans(14, color: cs.onSurface)),
-        for (final o in _offers)
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            dense: true,
-            title: Text(o.label, style: IntesharType.sans(14, color: cs.onSurface, w: FontWeight.w700)),
-            subtitle: Text(
-              [
-                '${s.cost} ${Formatters.iqdOf(context, o.vendorPrice)}',
-                if (!o.inStock) s.outOfStock,
-                o.mapped ? '→ ${_defName(o.sku)} · ${_govName(o.governorate)}' : s.notSold,
-              ].join(' · '),
-              style: IntesharType.sans(12, color: o.mapped ? context.tones.brandInk : cs.onSurfaceVariant),
-            ),
-            trailing: o.mapped
-                ? TextButton(
-                    onPressed: _busy ? null : () => _run(() => _repo.unmap(o.id)),
-                    child: Text(s.unlink),
-                  )
-                : TextButton(
-                    onPressed: _busy || _liveDefs.isEmpty ? null : () => _map(s, o),
-                    child: Text(s.link),
-                  ),
-          ),
-      ]),
-    );
-  }
-
-  Future<void> _map(_S s, SupplierOffer o) async {
-    String sku = _liveDefs.first.sku;
-    String? gov = kGovernorates.any((g) => g.ar == o.provinceName) ? kGovernorates.firstWhere((g) => g.ar == o.provinceName).code : null;
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setLocal) => AlertDialog(
-          title: Text('${o.title} · ${o.provinceName}'),
-          content: Column(mainAxisSize: MainAxisSize.min, children: [
-            DropdownButtonFormField<String>(
-              initialValue: sku,
-              isExpanded: true,
-              decoration: InputDecoration(labelText: s.category),
-              items: [for (final d in _liveDefs) DropdownMenuItem(value: d.sku, child: Text(d.name))],
-              onChanged: (v) => setLocal(() => sku = v ?? sku),
-            ),
-            const SizedBox(height: 12),
-            DropdownButtonFormField<String?>(
-              initialValue: gov,
-              isExpanded: true,
-              decoration: InputDecoration(labelText: s.governorate),
-              items: [
-                DropdownMenuItem<String?>(value: null, child: Text(s.anyGov)),
-                for (final g in kGovernorates)
-                  DropdownMenuItem<String?>(value: g.code, child: Text(g.label(Localizations.localeOf(context).languageCode))),
-              ],
-              onChanged: (v) => setLocal(() => gov = v),
-            ),
-          ]),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(s.p('Cancel', 'إلغاء'))),
-            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(s.link)),
-          ],
-        ),
-      ),
-    );
-    if (ok != true || !mounted) return;
-    await _run(() => _repo.map(o.id, sku, gov), ok: s.p('Linked', 'تم الربط'));
-  }
-
   Widget _recentCard(_S s) {
     final cs = Theme.of(context).colorScheme;
     return InkCard(
@@ -543,7 +484,7 @@ class _SupplierDeskPageState extends ConsumerState<SupplierDeskPage> {
         SectionLabel(s.recent),
         const SizedBox(height: 6),
         if (_recent.isEmpty)
-          Text(s.p('No supplier sales yet.', 'لا توجد عمليات بعد.'), style: IntesharType.sans(14, color: cs.onSurface))
+          Text(s.p('No Nojoom sales yet.', 'لا توجد مبيعات نجوم بعد.'), style: IntesharType.sans(14, color: cs.onSurface))
         else
           for (final o in _recent) _orderTile(s, o),
       ]),

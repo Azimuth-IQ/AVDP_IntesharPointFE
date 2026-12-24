@@ -888,8 +888,8 @@ class _DefinitionFormSheetState extends State<_DefinitionFormSheet> {
                 value: _live,
                 title: Text(ar ? 'تُشترى من نجوم الرابعة عند البيع' : 'Bought from Nojoom when sold'),
                 subtitle: Text(ar
-                    ? 'لا تُرفع لها بطاقات: تُشترى بطاقة من المورّد لحظة البيع وتُسجَّل ديناً على البائع. اربطها بعرض من صفحة الموردين.'
-                    : 'No cards are uploaded: one is bought from the supplier at the moment of sale and added to the seller\'s debt. Link it to an offer on the Suppliers page.'),
+                    ? 'لا تُرفع لها بطاقات: تُشترى بطاقة من المورّد لحظة البيع وتُدفع من رصيد نجوم للبائع. اربطها بعرض من صفحة الموردين.'
+                    : 'No cards are uploaded: one is bought from the supplier at the moment of sale and paid from the seller\'s Nojoom balance. Link it to an offer on the Suppliers page.'),
                 onChanged: (v) {
                   setState(() => _live = v);
                   widget.onLiveChanged(v);

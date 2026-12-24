@@ -18,13 +18,7 @@ class SupplierRepository {
     return _api.unwrap(r, (d) => (d as num?)?.toInt() ?? 0);
   }
 
-  Future<List<SupplierOffer>> offers() async {
-    final r = await _api.get(Endpoints.supplierOffers);
-    return _api.unwrap(r, (d) => ((d as List?) ?? const [])
-        .map((e) => SupplierOffer.fromJson((e as Map).cast<String, dynamic>()))
-        .toList());
-  }
-
+  /// Sells one of Nojoom's offers as our card [sku] in [governorate] (null = in every governorate).
   Future<void> map(String offerId, String sku, String? governorate) async {
     final r = await _api.post(Endpoints.supplierOfferMap, data: {
       'offerId': offerId,
@@ -34,6 +28,7 @@ class SupplierRepository {
     _api.unwrap(r, (_) => null);
   }
 
+  /// Our shops stop selling this offer; the catalog sync does not put it back.
   Future<void> unmap(String offerId) async {
     final r = await _api.post(Endpoints.supplierOfferUnmap, data: {'offerId': offerId});
     _api.unwrap(r, (_) => null);
@@ -72,9 +67,10 @@ class SupplierRepository {
     return _api.unwrap(r, (d) => SupplierStatement.fromJson((d as Map).cast<String, dynamic>()));
   }
 
-  Future<void> reconcile() async {
+  /// Asks Nojoom again about every unconfirmed sale. The server does the same by itself every minute.
+  Future<SupplierCheck> reconcile() async {
     final r = await _api.post(Endpoints.supplierReconcile);
-    _api.unwrap(r, (_) => null);
+    return _api.unwrap(r, (d) => SupplierCheck.fromJson(((d as Map?) ?? const {}).cast<String, dynamic>()));
   }
 
   Future<SimulatorState> simulator() async {

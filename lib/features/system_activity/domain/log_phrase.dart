@@ -53,6 +53,7 @@ const Map<String, (String, String)> _routes = {
   '/nojoom/take-back': ('Nojoom balance taken back', 'استرجاع رصيد نجوم'),
   '/nojoom/ceiling': ('Nojoom ceiling set', 'تحديد سقف نجوم'),
   '/nojoom/moves': ('Nojoom balance moves', 'حركات رصيد نجوم'),
+  '/nojoom/prices/accounts': ('Nojoom prices by agent', 'أسعار نجوم حسب الوكيل'),
   '/nojoom/prices/sync': ('Nojoom prices back to following', 'إرجاع أسعار نجوم للمتابعة'),
   '/nojoom/prices': ('Nojoom prices', 'أسعار نجوم'),
   '/nojoom/cards/publish': ('Nojoom card put on sale or taken off sale', 'عرض بطاقة نجوم للبيع أو إيقافها'),

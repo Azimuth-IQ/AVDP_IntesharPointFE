@@ -151,6 +151,7 @@ class Endpoints {
   static const nojoomCeiling = '/api/nojoom/ceiling';
   static const nojoomMoves = '/api/nojoom/moves';
   static const nojoomPrices = '/api/nojoom/prices';
+  static const nojoomPriceAccounts = '/api/nojoom/prices/accounts';
   static const nojoomPricesSync = '/api/nojoom/prices/sync';
   static const nojoomCards = '/api/nojoom/cards';
   static const nojoomPublish = '/api/nojoom/cards/publish';
@@ -158,7 +159,6 @@ class Endpoints {
   // HQ supplier desk (live cards bought from a supplier at the moment of sale).
   static const supplierStatus = '/api/supplier/status';
   static const supplierSync = '/api/supplier/nojoom/sync';
-  static const supplierOffers = '/api/supplier/offers';
   static const supplierOfferMap = '/api/supplier/offers/map';
   static const supplierOfferUnmap = '/api/supplier/offers/unmap';
   static const supplierOrders = '/api/supplier/orders';

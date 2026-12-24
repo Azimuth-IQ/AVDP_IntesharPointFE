@@ -11,16 +11,14 @@ import 'package:inteshar/features/suppliers/presentation/supplier_desk_page.dart
 import 'package:inteshar/l10n/app_localizations.dart';
 
 /// PROD-133 (21 Dec): Nojoom's document changed after our supplier build. Their account now has a prepaid wallet
-/// that is charged when a card is reserved (a wallet that cannot cover a card refuses the sale), a limit on cards
-/// reserved at once, and a brand on every offer. HQ's supplier page shows the wallet; the POS gets its own words for
-/// «busy».
+/// that is charged when a card is reserved (a wallet that cannot cover a card refuses the sale) and a limit on cards
+/// reserved at once. HQ's supplier page shows the wallet; the POS gets its own words for «busy».
 class _FakeApi extends ApiClient {
-  _FakeApi({required this.status, this.offers = const [], Map<String, dynamic>? simulator})
+  _FakeApi({required this.status, Map<String, dynamic>? simulator})
       : simulator = simulator ?? {'faults': {'hold': 'NONE', 'purchase': 'NONE', 'bein': 'NONE', 'remaining': -1}, 'openHolds': 0, 'sold': 0},
         super(Dio());
 
   final Map<String, dynamic> status;
-  final List<Map<String, dynamic>> offers;
   Map<String, dynamic> simulator;
   final posted = <({String path, dynamic data})>[];
 
@@ -30,7 +28,6 @@ class _FakeApi extends ApiClient {
   @override
   Future<Response<dynamic>> get(String path, {Map<String, dynamic>? params}) async {
     if (path == Endpoints.supplierStatus) return _ok(path, status);
-    if (path == Endpoints.supplierOffers) return _ok(path, offers);
     if (path == Endpoints.supplierOrders) return _ok(path, const []);
     if (path == Endpoints.supplierSimulator) return _ok(path, simulator);
     if (path == Endpoints.supplierStatement) return _ok(path, {'month': '2026-12'});
@@ -112,13 +109,6 @@ void main() {
         expect(s.walletUnreadable, isFalse);
       }
       expect(SupplierStatus.fromJson({'walletUnreadable': true}).walletUnreadable, isTrue);
-    });
-
-    test('an offer names its brand, and a card sold without a province has none in its label', () {
-      expect(SupplierOffer.fromJson({'id': 'o', 'title': 'إنترنت شهر واحد', 'provinceName': 'بغداد', 'brandName': 'Nojoom'}).label,
-          'Nojoom · إنترنت شهر واحد · بغداد');
-      expect(SupplierOffer.fromJson({'id': 'o', 'title': 'إنترنت شهر واحد', 'provinceName': 'بغداد'}).label, 'إنترنت شهر واحد · بغداد');
-      expect(SupplierOffer.fromJson({'id': 'o', 'title': 'BeIN 1 Month', 'provinceName': '', 'brandName': 'BeIN'}).label, 'BeIN · BeIN 1 Month');
     });
 
     test('the test panel reads the test wallet', () {
@@ -216,20 +206,6 @@ void main() {
     testWidgets('when Nojoom does not answer the balance question, the page says so', (tester) async {
       await _open(tester, _FakeApi(status: {'enabled': true, 'nojoomMode': 'live', 'walletUnreadable': true}));
       expect(_walletText(tester), contains('لم تُجب نجوم عن الرصيد الآن'));
-    });
-
-    testWidgets('lists each offer with its brand', (tester) async {
-      await _open(
-          tester,
-          _FakeApi(status: {
-            'enabled': true,
-            'nojoomMode': 'live'
-          }, offers: [
-            {'id': 'o1', 'externalRef': '21', 'title': 'إنترنت شهر واحد', 'provinceName': 'بغداد', 'brandName': 'Nojoom', 'vendorPrice': 23500, 'inStock': true},
-            {'id': 'o2', 'externalRef': '23', 'title': 'BeIN Sport Premium 1 Month', 'provinceName': 'بغداد', 'brandName': 'BeIN', 'vendorPrice': 18500, 'inStock': true},
-          ]));
-      expect(find.text('Nojoom · إنترنت شهر واحد · بغداد'), findsOneWidget);
-      expect(find.text('BeIN · BeIN Sport Premium 1 Month · بغداد'), findsOneWidget);
     });
 
     testWidgets('the test panel gives the test account a wallet', (tester) async {

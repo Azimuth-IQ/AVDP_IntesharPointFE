@@ -132,7 +132,9 @@ class NojoomMoveRow {
       );
 }
 
-/// One card × province on an account's price page. [own] null = follows the level above ([inherited]).
+/// One card × province on an account's price page. [ownAll] = the account's price for the card in every governorate it
+/// sells in, [own] = its price for this governorate alone (it wins); with neither it follows the level above:
+/// [inherited], the price of the agent named [inheritedFrom] (null = HQ's).
 class NojoomPriceRow {
   final String sku;
   final String name;
@@ -140,7 +142,9 @@ class NojoomPriceRow {
   final double? publicPrice;
   final double? vendorPrice;
   final double? inherited;
+  final String? inheritedFrom;
   final double? own;
+  final double? ownAll;
   final double? price;
   final bool belowVendorPrice;
   final bool published;
@@ -152,7 +156,9 @@ class NojoomPriceRow {
     this.publicPrice,
     this.vendorPrice,
     this.inherited,
+    this.inheritedFrom,
     this.own,
+    this.ownAll,
     this.price,
     this.belowVendorPrice = false,
     this.published = true,
@@ -165,7 +171,9 @@ class NojoomPriceRow {
         publicPrice: _dn(j['publicPrice']),
         vendorPrice: _dn(j['vendorPrice']),
         inherited: _dn(j['inherited']),
+        inheritedFrom: j['inheritedFrom'] as String?,
         own: _dn(j['own']),
+        ownAll: _dn(j['ownAll']),
         price: _dn(j['price']),
         belowVendorPrice: j['belowVendorPrice'] == true,
         published: j['published'] != false,
@@ -188,8 +196,47 @@ class NojoomPricePage {
       );
 }
 
-/// One price HQ types; [price] null = back to following the level above.
+/// A price HQ gave one agent. [governorate] null = everywhere it sells.
+class NojoomOwnPrice {
+  final String sku;
+  final String name;
+  final String? governorate;
+  final double price;
+
+  const NojoomOwnPrice({required this.sku, this.name = '', this.governorate, this.price = 0});
+
+  factory NojoomOwnPrice.fromJson(Map<String, dynamic> j) => NojoomOwnPrice(
+        sku: j['sku'] as String? ?? '',
+        name: j['name'] as String? ?? '',
+        governorate: j['governorate'] as String?,
+        price: _d(j['price']),
+      );
+}
+
+/// A main agent or sub-agent on HQ's price list. No [own] prices = it follows the level above.
+class NojoomPricedAccount {
+  final String entityId;
+  final String name;
+  final String type;
+  final String? parentId;
+  final List<NojoomOwnPrice> own;
+
+  const NojoomPricedAccount({required this.entityId, this.name = '', this.type = '', this.parentId, this.own = const []});
+
+  factory NojoomPricedAccount.fromJson(Map<String, dynamic> j) => NojoomPricedAccount(
+        entityId: j['entityId'] as String? ?? '',
+        name: j['name'] as String? ?? '',
+        type: j['type'] as String? ?? '',
+        parentId: j['parentId'] as String?,
+        own: _l(j['own'], NojoomOwnPrice.fromJson),
+      );
+}
+
+/// One price HQ types; [price] null = back to following the level above. For an agent, [governorate] [everywhere] is
+/// the card's price in every governorate it sells in.
 class NojoomPriceIn {
+  static const everywhere = '*';
+
   final String sku;
   final String? governorate;
   final double? price;
@@ -247,6 +294,8 @@ class NojoomCard {
 
   const NojoomCard({required this.sku, this.name = '', this.imageUrl, this.published = true, this.addedBySync = false, this.offers = const []});
 
+  String get title => name.isEmpty ? sku : name;
+
   factory NojoomCard.fromJson(Map<String, dynamic> j) => NojoomCard(
         sku: j['sku'] as String? ?? '',
         name: j['name'] as String? ?? '',
@@ -257,14 +306,18 @@ class NojoomCard {
       );
 }
 
-/// An offer the sync did not place on the list ([hqTookOff]: HQ unmapped it).
+/// An offer of Nojoom's that our shops do not sell ([hqTookOff]: HQ took it off).
 class NojoomUnfiled {
   final String offerId;
   final String title;
   final String? provinceName;
+
+  /// Ours for [provinceName], when the server can tell.
+  final String? governorate;
   final String? category;
   final String? packageType;
   final double? publicPrice;
+  final double? vendorPrice;
   final bool inStock;
   final bool hqTookOff;
 
@@ -272,20 +325,28 @@ class NojoomUnfiled {
     required this.offerId,
     this.title = '',
     this.provinceName,
+    this.governorate,
     this.category,
     this.packageType,
     this.publicPrice,
+    this.vendorPrice,
     this.inStock = false,
     this.hqTookOff = false,
   });
+
+  /// A satellite receiver: nothing a POS could print.
+  bool get isReceiver => (category ?? '').toLowerCase() == 'device';
+  bool get isPremium => (packageType ?? '').toLowerCase() == 'premium';
 
   factory NojoomUnfiled.fromJson(Map<String, dynamic> j) => NojoomUnfiled(
         offerId: j['offerId'] as String? ?? '',
         title: (j['title'] as String? ?? '').trim(),
         provinceName: j['provinceName'] as String?,
+        governorate: j['governorate'] as String?,
         category: j['category'] as String?,
         packageType: j['packageType'] as String?,
         publicPrice: _dn(j['publicPrice']),
+        vendorPrice: _dn(j['vendorPrice']),
         inStock: j['inStock'] == true,
         hqTookOff: j['hqTookOff'] == true,
       );

@@ -22,14 +22,14 @@ void main() {
     expect(SupplierOrder.fromJson({'id': 'o2', 'status': 'SUCCEEDED'}).needsHq, isFalse);
   });
 
-  test('status counts what needs attention', () {
+  test('status tells the sales Nojoom still has to answer from those only HQ can settle', () {
     final s = SupplierStatus.fromJson({
       'enabled': true,
       'nojoomMode': 'simulator',
       'orders': {'UNKNOWN': 2, 'NEEDS_REVIEW': 1, 'SUCCEEDED': 9},
     });
     expect(s.simulated, isTrue);
-    expect(s.needsAttention, 3);
+    expect((s.waiting, s.needsHq), (2, 1));
   });
 
   test('a category sends its fulfilment only when set, so the server keeps what it has', () {

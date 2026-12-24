@@ -47,7 +47,12 @@ class SupplierStatus {
   bool get walletStopsSales => walletType == 'limited' && (walletBalance ?? 0) <= 0;
 
   bool get simulated => nojoomMode != 'live';
-  int get needsAttention => (orders['UNKNOWN'] ?? 0) + (orders['NEEDS_REVIEW'] ?? 0);
+
+  /// Sales Nojoom has not answered about: the server asks again every minute, HQ need not act.
+  int get waiting => orders['UNKNOWN'] ?? 0;
+
+  /// Sales only HQ can settle: Nojoom charged us and the code never arrived.
+  int get needsHq => orders['NEEDS_REVIEW'] ?? 0;
 
   factory SupplierStatus.fromJson(Map<String, dynamic> j) => SupplierStatus(
         enabled: j['enabled'] == true,
@@ -65,51 +70,23 @@ class SupplierStatus {
       );
 }
 
-/// One supplier catalog item and HQ's mapping of it onto a category (sku + governorate).
-class SupplierOffer {
-  final String id;
-  final String externalRef;
-  final String provinceName;
-  final String title;
-  final String packageType;
-  final double publicPrice;
-  final double vendorPrice;
-  final bool inStock;
-  final String brandName; // the supplier's brand of the product (e.g. Nojoom); '' when it has none
-  final String? sku;
-  final String? governorate;
+/// What asking Nojoom again about the unconfirmed sales led to (`POST /api/supplier/reconcile`).
+class SupplierCheck {
+  /// The shop has its code now.
+  final int completed;
 
-  const SupplierOffer({
-    required this.id,
-    this.externalRef = '',
-    this.provinceName = '',
-    this.title = '',
-    this.packageType = '',
-    this.publicPrice = 0,
-    this.vendorPrice = 0,
-    this.inStock = false,
-    this.brandName = '',
-    this.sku,
-    this.governorate,
-  });
+  /// Not sold after all: the shop has its money back.
+  final int refunded;
 
-  /// «Nojoom · إنترنت شهر واحد · بغداد» — brand and province only when the supplier gave them.
-  String get label => [if (brandName.isNotEmpty) brandName, title, if (provinceName.isNotEmpty) provinceName].join(' · ');
+  /// Nojoom charged us but the code never arrived: HQ settles these.
+  final int needsHq;
 
-  bool get mapped => sku != null && sku!.isNotEmpty;
+  const SupplierCheck({this.completed = 0, this.refunded = 0, this.needsHq = 0});
 
-  factory SupplierOffer.fromJson(Map<String, dynamic> j) => SupplierOffer(
-        id: j['id'] as String? ?? '',
-        externalRef: j['externalRef'] as String? ?? '',
-        provinceName: j['provinceName'] as String? ?? '',
-        title: j['title'] as String? ?? '',
-        packageType: j['packageType'] as String? ?? '',
-        publicPrice: _d(j['publicPrice']),
-        vendorPrice: _d(j['vendorPrice']),
-        inStock: j['inStock'] == true,
-        brandName: j['brandName'] as String? ?? '',
-        sku: j['sku'] as String?,
-        governorate: j['governorate'] as String?,
+  factory SupplierCheck.fromJson(Map<String, dynamic> j) => SupplierCheck(
+        completed: _i(j['recovered']),
+        refunded: _i(j['refunded']) + _i(j['unsentFailed']),
+        needsHq: _i(j['needsReview']),
       );
 }
 
@@ -157,6 +134,9 @@ class SupplierOrder {
 
   /// UNKNOWN and NEEDS_REVIEW are the two HQ can settle.
   bool get needsHq => status == 'UNKNOWN' || status == 'NEEDS_REVIEW';
+
+  /// Nojoom has not answered about it yet; the server asks again every minute.
+  bool get waiting => status == 'UNKNOWN';
 
   /// A sold card HQ can still refund down the chain once the supplier refunded it.
   bool get canPassRefundDown => status == 'SUCCEEDED';

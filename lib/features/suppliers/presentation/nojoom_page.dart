@@ -9,6 +9,7 @@ import 'package:inteshar/features/suppliers/data/nojoom_repository.dart';
 import 'package:inteshar/features/suppliers/domain/nojoom_models.dart';
 import 'package:inteshar/features/suppliers/presentation/nojoom_cards_view.dart';
 import 'package:inteshar/features/suppliers/presentation/nojoom_prices_editor.dart';
+import 'package:inteshar/features/suppliers/presentation/nojoom_prices_view.dart';
 import 'package:inteshar/features/suppliers/presentation/nojoom_report_view.dart';
 import 'package:inteshar/features/suppliers/presentation/nojoom_strings.dart';
 import 'package:inteshar/shared/widgets/app_snackbar.dart';
@@ -21,7 +22,11 @@ import 'package:inteshar/shared/widgets/responsive.dart';
 /// 22 Dec 2026. Every account sees its own Nojoom balance and its report; every level above a shop also gives its own
 /// accounts balance. HQ alone takes balance back, sets the ceiling, prices the cards and puts new ones on sale.
 class NojoomPage extends ConsumerStatefulWidget {
-  const NojoomPage({super.key});
+  /// The tab a link opens (`/hq/nojoom?tab=cards`): balance, cards, prices or report. One the account does not have,
+  /// or none, opens the balance.
+  final String? tab;
+
+  const NojoomPage({super.key, this.tab});
 
   @override
   ConsumerState<NojoomPage> createState() => _NojoomPageState();
@@ -31,7 +36,7 @@ class _NojoomPageState extends ConsumerState<NojoomPage> {
   NojoomMe? _me;
   Object? _error;
   bool _loading = true;
-  int _tab = 0;
+  late String? _tab = widget.tab;
 
   NojoomRepository get _repo => NojoomRepository(ref.read(apiClientProvider));
 
@@ -74,8 +79,13 @@ class _NojoomPageState extends ConsumerState<NojoomPage> {
   Widget build(BuildContext context) {
     final s = NojoomStrings.of(context);
     final me = _me;
-    final tabs = <String>[s.tabBalance, if (_isHq) s.tabCards, if (_isHq) s.tabPrices, s.tabReport];
-    final tab = _tab.clamp(0, tabs.length - 1);
+    final tabs = <(String, String)>[
+      ('balance', s.tabBalance),
+      if (_isHq) ('cards', s.tabCards),
+      if (_isHq) ('prices', s.tabPrices),
+      ('report', s.tabReport),
+    ];
+    final tab = tabs.any((t) => t.$1 == _tab) ? _tab : 'balance';
     Widget body;
     if (_loading && me == null) {
       body = const Center(child: CircularProgressIndicator());
@@ -84,14 +94,12 @@ class _NojoomPageState extends ConsumerState<NojoomPage> {
     } else if (me == null || !me.enabled) {
       body = EmptyState(message: s.off, icon: Icons.power_off_outlined);
     } else {
-      final name = tabs[tab];
-      body = name == s.tabBalance
-          ? _BalanceTab(me: me, isHq: _isHq, isStore: _type == EntityType.STORE, onChanged: _load)
-          : name == s.tabCards
-              ? const NojoomCardsView()
-              : name == s.tabPrices
-                  ? const NojoomPricesEditor()
-                  : NojoomReportView(entityId: me.entityId);
+      body = switch (tab) {
+        'cards' => const NojoomCardsView(),
+        'prices' => const NojoomPricesView(),
+        'report' => NojoomReportView(entityId: me.entityId),
+        _ => _BalanceTab(me: me, isHq: _isHq, isStore: _type == EntityType.STORE, onChanged: _load),
+      };
     }
     return MaxWidthBox(
       child: Column(children: [
@@ -102,12 +110,12 @@ class _NojoomPageState extends ConsumerState<NojoomPage> {
             child: Align(
               alignment: AlignmentDirectional.centerStart,
               child: Wrap(spacing: 8, runSpacing: 8, children: [
-                for (var i = 0; i < tabs.length; i++)
+                for (final (i, (name, label)) in tabs.indexed)
                   ChoiceChip(
                     key: ValueKey('nojoom-tab-$i'),
-                    label: Text(tabs[i]),
-                    selected: i == tab,
-                    onSelected: (_) => setState(() => _tab = i),
+                    label: Text(label),
+                    selected: name == tab,
+                    onSelected: (_) => setState(() => _tab = name),
                   ),
               ]),
             ),
@@ -293,7 +301,15 @@ class _BalanceTabState extends ConsumerState<_BalanceTab> {
         ]),
         const SizedBox(height: 8),
         if (h.walletUnreadable)
-          StampPill(label: s.walletUnreadable, color: context.status.danger, icon: Icons.cloud_off_outlined)
+          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Icon(Icons.cloud_off_outlined, size: 18, color: context.status.danger),
+            const SizedBox(width: 6),
+            Expanded(
+              child: Text(s.walletUnreadable,
+                  key: const ValueKey('nojoom-not-answering'),
+                  style: IntesharType.sans(13, color: context.status.danger, w: FontWeight.w700)),
+            ),
+          ])
         else
           Text(h.usesWallet ? s.walletHelp : s.ceilingHelp, style: IntesharType.sans(12, color: cs.onSurfaceVariant)),
         Wrap(alignment: WrapAlignment.end, spacing: 4, children: [
@@ -385,7 +401,7 @@ class _BalanceTabState extends ConsumerState<_BalanceTab> {
           TextButton(onPressed: () => _showMoves(s, c.entityId, name), child: Text(s.moves)),
           TextButton(onPressed: () => _showReport(c.entityId, name), child: Text(s.report)),
           if (widget.isHq && (c.type == 'AGENT1' || c.type == 'AGENT2'))
-            TextButton(onPressed: () => _showPrices(c.entityId, name), child: Text(s.prices)),
+            TextButton(onPressed: () => showNojoomPrices(context, entityId: c.entityId, title: '${s.prices} · $name'), child: Text(s.prices)),
         ]),
       ]),
     );
@@ -442,16 +458,6 @@ class _BalanceTabState extends ConsumerState<_BalanceTab> {
     );
   }
 
-  Future<void> _showPrices(String entityId, String name) async {
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      builder: (ctx) => FractionallySizedBox(
-        heightFactor: 0.92,
-        child: SafeArea(child: NojoomPricesEditor(entityId: entityId, name: name)),
-      ),
-    );
-  }
 }
 
 class _MovesSheet extends StatefulWidget {

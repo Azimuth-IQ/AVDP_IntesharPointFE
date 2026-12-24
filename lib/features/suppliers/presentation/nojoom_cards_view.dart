@@ -7,6 +7,7 @@ import 'package:inteshar/core/utils/formatters.dart';
 import 'package:inteshar/features/suppliers/data/nojoom_repository.dart';
 import 'package:inteshar/features/suppliers/data/supplier_repository.dart';
 import 'package:inteshar/features/suppliers/domain/nojoom_models.dart';
+import 'package:inteshar/features/suppliers/presentation/nojoom_catalogue_card.dart';
 import 'package:inteshar/features/suppliers/presentation/nojoom_strings.dart';
 import 'package:inteshar/shared/widgets/app_snackbar.dart';
 import 'package:inteshar/shared/widgets/confirm_dialog.dart';
@@ -76,11 +77,10 @@ class _NojoomCardsViewState extends ConsumerState<NojoomCardsView> {
   }
 
   Future<void> _publish(NojoomStrings s, NojoomCard c, bool on) async {
-    final name = c.name.isEmpty ? c.sku : c.name;
     final ok = await showConfirm(
       context,
       title: on ? s.publish : s.unpublish,
-      body: on ? s.publishConfirm(name) : s.unpublishConfirm(name),
+      body: on ? s.publishConfirm(c.title) : s.unpublishConfirm(c.title),
       confirmLabel: on ? s.publish : s.unpublish,
       destructive: !on,
     );
@@ -145,26 +145,11 @@ class _NojoomCardsViewState extends ConsumerState<NojoomCardsView> {
     return InkCard(
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          ClipRRect(
-            borderRadius: BorderRadius.circular(6),
-            child: SizedBox(
-              width: 64,
-              height: 48,
-              child: (c.imageUrl ?? '').isEmpty
-                  ? ColoredBox(color: cs.surfaceContainerHighest, child: const Icon(Icons.credit_card))
-                  : Image.network(
-                      c.imageUrl!,
-                      fit: BoxFit.cover,
-                      cacheWidth: 128,
-                      errorBuilder: (_, _, _) =>
-                          ColoredBox(color: cs.surfaceContainerHighest, child: const Icon(Icons.credit_card)),
-                    ),
-            ),
-          ),
+          NojoomCardPicture(c.imageUrl),
           const SizedBox(width: 12),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(c.name.isEmpty ? c.sku : c.name,
+              Text(c.title,
                   style: IntesharType.sans(15, color: cs.onSurface, w: FontWeight.w800)),
               Text(c.sku, style: IntesharType.mono(11, color: cs.onSurfaceVariant)),
               const SizedBox(height: 6),
@@ -202,7 +187,7 @@ class _NojoomCardsViewState extends ConsumerState<NojoomCardsView> {
                   if (o.hqPrice != null) _money(s.hqPrice, o.hqPrice!),
                   Text(o.inStock ? s.inStock : s.outOfStock,
                       style: IntesharType.sans(12,
-                          color: o.inStock ? context.status.success : context.status.danger, w: FontWeight.w700)),
+                          color: o.inStock ? context.status.success : context.status.warn, w: FontWeight.w700)),
                 ]),
               ),
             ]),
@@ -218,13 +203,6 @@ class _NojoomCardsViewState extends ConsumerState<NojoomCardsView> {
 
   Widget _unfiled(NojoomStrings s, List<NojoomUnfiled> list) {
     final cs = Theme.of(context).colorScheme;
-    String reason(NojoomUnfiled u) {
-      if (u.hqTookOff) return s.reasonTookOff;
-      if ((u.category ?? '').toLowerCase() == 'device') return s.reasonDevice;
-      if ((u.packageType ?? '').toLowerCase() == 'premium') return s.reasonPremium;
-      return s.reasonProvince;
-    }
-
     return InkCard(
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         SectionLabel(s.unfiled),
@@ -247,7 +225,7 @@ class _NojoomCardsViewState extends ConsumerState<NojoomCardsView> {
                   ),
                 ]),
               ),
-              StampPill(label: reason(u), color: context.status.neutral, filled: false),
+              StampPill(label: s.notSoldBecause(u), color: context.status.neutral, filled: false),
             ]),
           ),
       ]),

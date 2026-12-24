@@ -28,7 +28,7 @@ class _S {
   String asOf(String t) => p('as of $t', 'حتى $t');
   String get cards => p('Cards sold', 'بطاقات مُباعة');
   String get cost => p('Nojoom charged', 'كلفة نجوم');
-  String get income => p('Owed by main agents', 'مستحق على الوكلاء');
+  String get income => p('Paid by the shops', 'دفعته المتاجر');
   String get margin => p('Margin', 'الربح');
   String direct(int n, String cost) => p('Sold by HQ itself: $n · $cost', 'باعتها الإدارة مباشرة: $n · $cost');
   String refunded(int n) => p('Refunded: $n', 'مُرجَعة: $n');
@@ -46,8 +46,8 @@ class _S {
   String get passDown => p('Pass refund down', 'تمرير الإرجاع');
   String get passDownTitle => p('Pass Nojoom\'s refund down?', 'تمرير إرجاع نجوم للأسفل؟');
   String get passDownBody => p(
-      'Every level is credited back for this card, down to the shop that sold it. The sale stays in the records.',
-      'يُعاد مبلغ هذه البطاقة لكل المستويات حتى المحل الذي باعها. تبقى العملية في السجلات.');
+      'The shop that sold this card gets its price back on its Nojoom balance. The sale stays in the records.',
+      'يُعاد مبلغ هذه البطاقة إلى رصيد نجوم للمحل الذي باعها. تبقى العملية في السجلات.');
   String kind(String k) => switch (k) {
         'CHARGED_BUT_REFUNDED' => p('Charged by Nojoom, refunded by us', 'سجّلتها نجوم علينا وأرجعنا مبلغها'),
         'NOT_OURS' => p('Not one of our sales', 'ليست من عملياتنا'),
@@ -68,13 +68,13 @@ class _S {
             'سجّلنا هذا الشراء لكنه غير ظاهر في كشف نجوم.'),
         'SUPPLIER_REFUND' => p('Nojoom refunded this card. Pass it down so the shop that sold it is credited.',
             'أرجعت نجوم هذه البطاقة. مرّر الإرجاع ليُعاد المبلغ للمحل الذي باعها.'),
-        'REFUND_NOT_AT_SUPPLIER' => p('We credited the chain back, but Nojoom shows no refund for this card.',
-            'أعدنا المبلغ للسلسلة لكن كشف نجوم لا يُظهر إرجاعاً لهذه البطاقة.'),
+        'REFUND_NOT_AT_SUPPLIER' => p('We gave the shop its money back, but Nojoom shows no refund for this card.',
+            'أعدنا المبلغ للمحل لكن كشف نجوم لا يُظهر إرجاعاً لهذه البطاقة.'),
         'PRICE_DIFF' => p('Nojoom charged a different price from the one we recorded.', 'نجوم احتسبت سعراً غير الذي سجّلناه.'),
         'BEIN_FAILED' => p('The card was sold but the BeIN subscription did not activate. Follow it up with Nojoom.',
             'بيعت البطاقة لكن اشتراك BeIN لم يتفعّل. تابعه مع نجوم.'),
-        'IN_DOUBT' => p('Waiting for a definite answer, or for the code from Nojoom (see "Needs your review").',
-            'بانتظار رد قاطع، أو كود من نجوم (انظر "تحتاج مراجعتك").'),
+        'IN_DOUBT' => p('Waiting for Nojoom\'s answer or for the code (see «Unconfirmed sales» above).',
+            'بانتظار رد نجوم أو الكود (انظر «مبيعات غير مؤكدة» أعلاه).'),
         _ => '',
       };
 }
@@ -214,20 +214,31 @@ class _SupplierStatementCardState extends ConsumerState<SupplierStatementCard> {
     String money(double v) => Formatters.iqdOf(context, v.round());
     final synced = st.supplierSyncedAt == null ? '' : ' · ${s.asOf(Formatters.dateTime(st.supplierSyncedAt!))}';
     return [
-      Row(children: [
-        Icon(st.complete ? Icons.cloud_done_outlined : Icons.cloud_sync_outlined,
-            size: 16, color: st.complete ? context.status.success : context.status.warn),
-        const SizedBox(width: 6),
-        Expanded(
-          child: Text(st.syncing ? s.reading : '${s.coverage(st.daysSynced, st.daysInPeriod)}$synced',
-              style: IntesharType.sans(12, color: cs.onSurfaceVariant)),
-        ),
-        TextButton.icon(
-          onPressed: _loading || st.syncing ? null : () => _load(refresh: true),
-          icon: const Icon(Icons.sync, size: 16),
-          label: Text(s.refresh),
-        ),
-      ]),
+      // A phone has no room for both on one line: the button goes under the sentence there.
+      SizedBox(
+        width: double.infinity,
+        child: Wrap(alignment: WrapAlignment.spaceBetween, crossAxisAlignment: WrapCrossAlignment.center, children: [
+          Text.rich(
+            TextSpan(children: [
+              WidgetSpan(
+                alignment: PlaceholderAlignment.middle,
+                child: Padding(
+                  padding: const EdgeInsetsDirectional.only(end: 6),
+                  child: Icon(st.complete ? Icons.cloud_done_outlined : Icons.cloud_sync_outlined,
+                      size: 16, color: st.complete ? context.status.success : context.status.warn),
+                ),
+              ),
+              TextSpan(text: st.syncing ? s.reading : '${s.coverage(st.daysSynced, st.daysInPeriod)}$synced'),
+            ]),
+            style: IntesharType.sans(12, color: cs.onSurfaceVariant),
+          ),
+          TextButton.icon(
+            onPressed: _loading || st.syncing ? null : () => _load(refresh: true),
+            icon: const Icon(Icons.sync, size: 16),
+            label: Text(s.refresh),
+          ),
+        ]),
+      ),
       const SizedBox(height: 8),
       Wrap(spacing: 8, runSpacing: 8, children: [
         _figure(s.cards, Formatters.money(st.cards), cs.onSurface),

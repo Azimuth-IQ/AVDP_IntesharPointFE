@@ -1,4 +1,5 @@
 import 'package:flutter/widgets.dart';
+import 'package:inteshar/features/suppliers/domain/nojoom_models.dart';
 
 /// The words of the Nojoom pages (PROD-133), Arabic and English side by side like the rest of the supplier pages.
 class NojoomStrings {
@@ -89,9 +90,28 @@ class NojoomStrings {
   String get pricesHelpHq => p(
       'What a shop pays: its sub-agent\'s price, else its main agent\'s, else this one. Empty = Nojoom\'s public price.',
       'ما يدفعه المتجر: سعر وكيله الفرعي، وإلا سعر وكيله الرئيسي، وإلا هذا السعر. الحقل الفارغ = سعر نجوم العام.');
-  String pricesHelpAccount(String name) => p(
-      'Prices for $name and every account under it. Empty = follows the level above.',
-      'أسعار $name وكل الحسابات التابعة له. الحقل الفارغ = يتبع المستوى الأعلى.');
+  String get pricesHelpAccount => p(
+      'What every shop under this account pays, except under a sub-agent with its own price. Empty = follows the level above.',
+      'ما يدفعه كل متجر تحت هذا الحساب، إلا من كان لوكيله الفرعي سعر خاص. الحقل الفارغ = يتبع المستوى الأعلى.');
+  String get hqPriceHelp => p('Paid by every shop whose agents have no price of their own.',
+      'يدفعه كل متجر ليس لوكلائه سعر خاص.');
+  String get followsNojoom => p('Nojoom\'s public prices', 'أسعار نجوم العامة');
+  String get edit => p('Edit', 'تعديل');
+  String get agentPrices => p('Agents\' prices', 'أسعار الوكلاء');
+  String get agentPricesHelp => p(
+      'Open an agent and give the card a price. Everyone under it follows, except a sub-agent with its own price.',
+      'افتح وكيلاً وحدد له سعر البطاقة. يتبعه كل من تحته، إلا وكيلاً فرعياً له سعر خاص.');
+  String get searchAgent => p('Search for an agent', 'ابحث عن وكيل');
+  String get noAgents => p('No agents yet.', 'لا يوجد وكلاء بعد.');
+  String get noMatch => p('No agent by this name.', 'لا يوجد وكيل بهذا الاسم.');
+  String get followsHq => p('Follows the HQ price', 'يتبع سعر الإدارة');
+  String followsOf(String name) => p('Follows $name', 'يتبع $name');
+  String subAgents(int n) => p('Sub-agents ($n)', 'الوكلاء الفرعيون ($n)');
+  String get allGovernorates => p('Every governorate', 'كل المحافظات');
+  String get byGovernorate => p('By governorate', 'حسب المحافظة');
+  String get perGovernorate => p('A different price per governorate', 'سعر مختلف لكل محافظة');
+  String pays(String v) => p('Pays $v', 'يدفع $v');
+  String get abovePublic => p('Above the public price', 'أعلى من السعر العام');
   String get publicPrice => p('Public', 'العام');
   String get ourCost => p('Our cost', 'كلفتنا');
   String get follows => p('Follows', 'يتبع');
@@ -120,7 +140,7 @@ class NojoomStrings {
   String get syncNow => p('Check now', 'تحديث الآن');
   String synced2(int n) => p('Nojoom checked · $n offer(s)', 'تم التحديث من نجوم · $n عرض');
   String get onSale => p('On sale', 'معروضة للبيع');
-  String get waiting => p('Waiting to be put on sale', 'بانتظار العرض للبيع');
+  String get waiting => p('Not on sale yet', 'بانتظار العرض للبيع');
   String get addedBySync => p('Added by Nojoom', 'أضافتها نجوم');
   String get publish => p('Put on sale', 'عرض للبيع');
   String get unpublish => p('Take off sale', 'إيقاف البيع');
@@ -130,13 +150,51 @@ class NojoomStrings {
   String get outOfStock => p('Out of stock at Nojoom', 'نفدت لدى نجوم');
   String get hqPrice => p('HQ price', 'سعر الإدارة');
   String get price => p('Price', 'السعر');
-  String get unfiled => p('Not on the list', 'غير مدرجة');
-  String get unfiledHelp => p('Nojoom offers the list leaves out. Link one by hand from the Suppliers page.',
-      'عروض نجوم التي لم تُدرج. يمكن ربط أي منها يدوياً من صفحة المورّد.');
-  String get reasonTookOff => p('Taken off by HQ', 'أزالتها الإدارة');
-  String get reasonDevice => p('Receiver — not sold here', 'جهاز استقبال — لا يُباع هنا');
-  String get reasonPremium => p('BeIN — linked by hand', 'BeIN — يُربط يدوياً');
-  String get reasonProvince => p('Province not recognised', 'محافظة غير معروفة');
+  String get unfiled => p('Not sold in our shops', 'لا تُباع في متاجرنا');
+  String get unfiledHelp => p('Nojoom has these too. To sell one, open the Suppliers page.',
+      'لدى نجوم هذه أيضاً. لبيع أي منها افتح صفحة «الموردون».');
+
+  /// Why our shops do not sell an offer of Nojoom's.
+  String notSoldBecause(NojoomUnfiled u) => u.hqTookOff
+      ? p('Taken off by HQ', 'أزالتها الإدارة')
+      : u.isReceiver
+          ? p('Receiver — not a card', 'جهاز استقبال — ليست بطاقة')
+          : u.isPremium
+              ? p('BeIN — added by hand', 'BeIN — تُضاف يدوياً')
+              : p('Governorate not recognised', 'محافظة غير معروفة');
+
+  // Nojoom's catalogue (on the Suppliers page)
+  String get catalogue => p('Nojoom\'s catalogue', 'كتالوج نجوم');
+  String get catalogueHelp => p(
+      'The cards Nojoom sells us: what each one costs us, Nojoom\'s public price, and whether Nojoom still has any. Read from Nojoom every 15 minutes.',
+      'البطاقات التي تبيعها لنا نجوم: كلفة كل بطاقة علينا، وسعر نجوم العام، وهل ما زالت متوفرة لديها. تُقرأ من نجوم كل 15 دقيقة.');
+  String get catalogueEmpty => p('Nothing read from Nojoom yet. Press «Check now».', 'لم يُقرأ شيء من نجوم بعد. اضغط «تحديث الآن».');
+  String get governorate => p('Governorate', 'المحافظة');
+  String get publicPriceColumn => p('Public price', 'السعر العام');
+  String get stock => p('Stock', 'التوفر');
+  String get soldOut => p('Sold out', 'نفدت');
+  String get nowhere => p('Not sold in any governorate.', 'لا تُباع في أي محافظة.');
+  String get options => p('Options', 'خيارات');
+  String get openCards => p('Put cards on sale or take them off', 'عرض البطاقات للبيع أو إيقافها');
+  String get openPrices => p('Set what shops pay', 'تحديد ما تدفعه المتاجر');
+  String stopIn(String gov) => p('Stop selling in: $gov', 'إيقاف البيع في: $gov');
+  String get stop => p('Stop selling', 'إيقاف البيع');
+  String stopConfirm(String card, String gov) => p(
+      'Shops stop seeing «$card» in: $gov. You can put it back later from «$unfiled».',
+      'لن ترى المتاجر «$card» في: $gov. يمكنك إعادتها لاحقاً من «$unfiled».');
+  String stopped(String card, String gov) => p('«$card» is no longer sold in: $gov', 'توقف بيع «$card» في: $gov');
+  String get unfiledHere => p('Nojoom has these too, but our shops do not see them.', 'لدى نجوم هذه أيضاً، لكن متاجرنا لا تراها.');
+  String get sellIt => p('Sell in our shops', 'بيعها في متاجرنا');
+  String get sellAs => p('Sell it as this card', 'تُباع كهذه البطاقة');
+  String get sellWhere => p('In this governorate', 'في هذه المحافظة');
+  String get choose => p('Choose', 'اختر');
+  String sold(String card, String gov) => p('«$card» is now sold in: $gov', '«$card» تُباع الآن في: $gov');
+  String soldWaiting(String card) => p('Added to «$card». Put that card on sale so shops see it.',
+      'أُضيفت إلى «$card». اعرض هذه البطاقة للبيع لتراها المتاجر.');
+  String get noCardToSellAs => p(
+      'To sell one of these, first set a card to «bought from Nojoom» in the catalog.',
+      'لبيع أي منها، اضبط أولاً بطاقة على «تُشترى من نجوم» في الكتالوج.');
+  String showAll(int n) => p('Show all ($n)', 'عرض الكل ($n)');
 
   // Report
   String get today => p('Today', 'اليوم');

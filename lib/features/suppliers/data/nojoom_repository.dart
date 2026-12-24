@@ -53,6 +53,14 @@ class NojoomRepository {
     return _api.unwrap(r, (d) => NojoomPricePage.fromJson(_map(d)));
   }
 
+  /// HQ: every main agent and sub-agent with the prices HQ gave it.
+  Future<List<NojoomPricedAccount>> priceAccounts() async {
+    final r = await _api.get(Endpoints.nojoomPriceAccounts);
+    return _api.unwrap(r, (d) => ((d as List?) ?? const [])
+        .map((e) => NojoomPricedAccount.fromJson((e as Map).cast<String, dynamic>()))
+        .toList());
+  }
+
   /// Returns how many of the saved prices are below what Nojoom charges us, and the page as it is now.
   Future<({int below, NojoomPricePage page})> setPrices(String entityId, List<NojoomPriceIn> prices) async {
     final r = await _api.post(Endpoints.nojoomPrices, data: {

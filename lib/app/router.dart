@@ -215,7 +215,13 @@ final routerProvider = Provider<GoRouter>((ref) {
           // Supplier (live) cards: HQ's desk + the Nojoom balance every tier holds (PROD-133). The old /credit
           // addresses (the post-paid credit it replaced) lead to the new page.
           GoRoute(path: '/hq/suppliers', builder: (_, _) => const SupplierDeskPage()),
-          GoRoute(path: '/hq/nojoom', builder: (_, _) => const NojoomPage()),
+          GoRoute(
+            path: '/hq/nojoom',
+            builder: (_, state) {
+              final tab = state.uri.queryParameters['tab'];
+              return NojoomPage(key: ValueKey(tab), tab: tab);
+            },
+          ),
           GoRoute(path: '/hq/credit', redirect: (_, _) => '/hq/nojoom'),
 
           // Agent1

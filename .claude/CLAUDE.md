@@ -133,6 +133,9 @@ MongoDB dev URI: `mongodb://admin:password@localhost:27017/avdp?authSource=admin
 - `web/remove_service_worker.js` is copied by the `Dockerfile` to the worker's old address
   (`flutter_service_worker.js`). Its only job is to remove the old worker from a browser that still has it (empty the
   caches, unregister, reload its tabs). Keep it: a browser may come back months later.
+- **The icon font has its checksum in its address (PROD-155).** Each build makes a new `MaterialIcons-Regular.otf` with
+  only the icons it uses, under the same name; browsers kept the old one for 7 days and drew new icons blank. The
+  `Dockerfile` runs `tool/stamp_web_fonts.sh`, and `/assets/` is served `no-cache`.
 - **Every website build is stamped** by CI (`uat.yml`, `prod.yml`): `--dart-define=WEB_BUILD=<run number>` and the
   same number in `build/web/build.json`. `lib/features/update/` (`web_release_controller.dart`, `web_release_gate.dart`)
   compares the two: at the sign-in page the site reloads by itself; on any other page it shows a strip with «تحديث»

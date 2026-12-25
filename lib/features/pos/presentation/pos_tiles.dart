@@ -17,8 +17,8 @@ import 'package:inteshar/core/images/net_picture.dart';
 /// The picture's height is this share of the tile's width (4:3, as in the example).
 const double kPosTilePictureRatio = 0.75;
 
-/// The band under the picture: room for two lines of the name, so «آسياسيل ٥٠٠٠ دينار» never loses
-/// its denomination (UX-52).
+/// The band under the picture: room for two lines of the name, or three smaller ones, so
+/// «آسياسيل ٥٠٠٠ دينار» never loses its denomination (UX-52).
 const double kPosTileBandHeight = 50;
 
 
@@ -121,21 +121,7 @@ class PosPictureTile extends StatelessWidget {
                 height: kPosTileBandHeight,
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                  child: Center(
-                    child: Text(
-                      name,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      textAlign: TextAlign.center,
-                      style: IntesharType.codec(
-                        color: cs.onSurface,
-                        size: 14,
-                        height: 1.15,
-                        w: FontWeight.w700,
-                        letterSpacing: -0.2,
-                      ),
-                    ),
-                  ),
+                  child: Center(child: _Name(name)),
                 ),
               ),
             ],
@@ -143,6 +129,44 @@ class PosPictureTile extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+/// The name under the picture. When two lines cannot hold it, it goes to three smaller ones: the end of a name is
+/// what tells two cards apart («Nojoom Alrabiaa 1 Month», «… 6 Month», PROD-133).
+class _Name extends StatelessWidget {
+  final String name;
+  const _Name(this.name);
+
+  @override
+  Widget build(BuildContext context) {
+    TextStyle style(double size) => IntesharType.codec(
+          color: Theme.of(context).colorScheme.onSurface,
+          size: size,
+          height: 1.15,
+          w: FontWeight.w700,
+          letterSpacing: -0.2,
+        );
+    return LayoutBuilder(builder: (context, box) {
+      final two = TextPainter(
+        text: TextSpan(text: name, style: DefaultTextStyle.of(context).style.merge(style(14))),
+        maxLines: 2,
+        textAlign: TextAlign.center,
+        textDirection: Directionality.of(context),
+        textScaler: MediaQuery.textScalerOf(context),
+      )..layout(maxWidth: box.maxWidth);
+      final long = two.didExceedMaxLines;
+      two.dispose();
+      return Text(
+        name,
+        maxLines: long ? 3 : 2,
+        overflow: TextOverflow.ellipsis,
+        textAlign: TextAlign.center,
+        // Three lines fill the band as they are: with the device's larger text the last one would be cut.
+        textScaler: long ? TextScaler.noScaling : null,
+        style: style(long ? 12 : 14),
+      );
+    });
   }
 }
 

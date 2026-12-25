@@ -148,12 +148,13 @@ class _PosShopSheetState extends State<_PosShopSheet> {
     final confirmed = store.profile?.locationConfirmedAt;
     final wh = store.meta.workingHours;
     final sellable = _sellable;
-    final affordable = sellable == null
-        ? 0
-        : sellable.fold<int>(0, (a, s) => a + s.affordable);
-    final available = sellable == null
-        ? 0
-        : sellable.fold<int>(0, (a, s) => a + s.available);
+    // PROD-133: the supplier's cards are bought at the sale. They have no count, so they stay out of the two sums and
+    // are said on their own.
+    final stock = sellable?.where((s) => !s.live) ?? const <SellableSku>[];
+    final affordable = stock.fold<int>(0, (a, s) => a + s.affordable);
+    final available = stock.fold<int>(0, (a, s) => a + s.available);
+    final live = sellable?.where((s) => s.live).toList() ?? const <SellableSku>[];
+    final liveCovered = live.where((s) => s.affordable > 0).length;
 
     return [
       _Gate(
@@ -213,6 +214,12 @@ class _PosShopSheetState extends State<_PosShopSheet> {
                       'and the parent stock.',
                       'لا يوجد شيء في المخزن لهذا المتجر — راجع محافظتها ومخزون الوكيل.')),
           affordable > 0,
+        ),
+      if (live.isNotEmpty)
+        _Gate(
+          _p('Cards bought at the sale', 'كروت تُشترى عند البيع'),
+          _p('$liveCovered of ${live.length} are within its balance.', '$liveCovered من ${live.length} ضمن رصيدها.'),
+          liveCovered > 0,
         ),
     ];
   }

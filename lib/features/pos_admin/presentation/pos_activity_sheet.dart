@@ -59,6 +59,7 @@ class _A {
         'BALANCE_IN' => p('Balance received', 'تحويل رصيد'),
         'BALANCE_OUT' => p('Balance taken back', 'استرجاع رصيد'),
         'SALE' => p('Card drawn', 'سحب كارت'),
+        'REFUND' => p('Card refunded', 'إعادة مبلغ كارت'), // PROD-133
         'MOVED' => p('Moved to another agent by headquarters', 'نُقلت إلى وكيل آخر من الإدارة'), // PROD-109
         _ => k,
       };
@@ -206,6 +207,7 @@ class _PosActivityViewState extends ConsumerState<PosActivityView> {
         'BALANCE_IN' => Icons.south_west,
         'BALANCE_OUT' => Icons.north_east,
         'SALE' => Icons.receipt_long_outlined,
+        'REFUND' => Icons.undo,
         'MOVED' => Icons.swap_horiz,
         _ => Icons.circle_outlined,
       };

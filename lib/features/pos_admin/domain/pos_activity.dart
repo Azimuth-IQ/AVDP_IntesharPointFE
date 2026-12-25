@@ -1,8 +1,8 @@
 /// PROD-059 (client, 3 Dec; approved spec «وكيل رئيسي» A6): one line of a shop's «سجل الحركة».
 ///
 /// [kind] is an account event (LOGIN, PIN_UNLOCK, LOGOUT, PASSWORD_CHANGED, PIN_CHANGED, PASSWORD_RESET, PIN_RESET,
-/// STOPPED, STARTED), BALANCE_IN / BALANCE_OUT (balance given / taken back) or SALE (a card drawn). Money lines carry
-/// a signed [amount] and the shop's [balanceAfter].
+/// STOPPED, STARTED), BALANCE_IN / BALANCE_OUT (balance given / taken back), SALE (a card drawn) or REFUND (its price
+/// given back, PROD-133). Money lines carry a signed [amount] and the shop's [balanceAfter].
 class PosActivityRow {
   final String kind;
   final DateTime? at;
@@ -26,7 +26,7 @@ class PosActivityRow {
     this.fromRequestLog = false,
   });
 
-  bool get isMoney => kind == 'BALANCE_IN' || kind == 'BALANCE_OUT' || kind == 'SALE';
+  bool get isMoney => const {'BALANCE_IN', 'BALANCE_OUT', 'SALE', 'REFUND'}.contains(kind);
 
   factory PosActivityRow.fromJson(Map<String, dynamic> j) => PosActivityRow(
         kind: (j['kind'] as String?) ?? '',

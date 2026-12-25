@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
@@ -31,6 +32,26 @@ void main() {
       await tester.tap(find.byType(PosPictureTile));
       expect(taps, 1);
     });
+
+    // 1.3 is the largest text the app allows (app.dart).
+    for (final scale in [1.0, 1.3]) {
+      testWidgets('a long name keeps its end, which tells two cards apart, with text at $scale', (tester) async {
+        await tester.runAsync(_loadFonts);
+        tester.platformDispatcher.textScaleFactorTestValue = scale;
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        PosPictureTile tile(String name) => PosPictureTile(
+            name: name, imageUrl: null, decodeWidth: 120, fallback: const ColoredBox(color: Colors.red), onTap: () {});
+        const long = 'Nojoom Alrabiaa 1 Month', short = 'Asiacell 5000', arabic = 'نجوم الرابعة اشتراك 6 أشهر كاملة';
+        await _pumpGrid(tester, [tile(long), tile(short), tile(arabic)]);
+        for (final (name, size) in [(long, 12.0), (short, 14.0), (arabic, 12.0)]) {
+          expect(tester.widget<Text>(find.text(name)).style!.fontSize, size, reason: name);
+          final drawn =
+              tester.renderObject<RenderParagraph>(find.descendant(of: find.text(name), matching: find.byType(RichText)));
+          expect(drawn.didExceedMaxLines, isFalse, reason: '«$name» is cut');
+          expect(drawn.textSize.height, lessThanOrEqualTo(kPosTileBandHeight - 8), reason: '«$name» leaves its band');
+        }
+      });
+    }
 
     testWidgets('no picture → the fallback fills the picture area, edge to edge', (tester) async {
       await _pumpGrid(tester, [

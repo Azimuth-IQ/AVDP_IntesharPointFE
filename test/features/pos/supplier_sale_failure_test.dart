@@ -12,12 +12,21 @@ void main() {
     expect(f.detail, contains('لا تبع البطاقة مرة ثانية'));
   });
 
-  test('a Nojoom balance too low says nothing was sold, and who to ask', () {
-    final low = classify("NOJOOM_BALANCE_LOW — this account's Nojoom balance cannot cover this card. Ask your agent for more.", 402);
-    expect(low.outcomeUnknown, isFalse);
-    expect(low.headline, contains('رصيد نجوم'));
-    expect(low.detail, contains('لم تُبَع أي بطاقة'));
-    expect(low.detail, contains('وكيلك'));
+  test('a main agent that has none of these cards left: nothing was sold, and it is not the shop\'s balance', () {
+    final out = classify('AGENT_STOCK_EMPTY — the main agent has no more of this card. Nothing was charged.', 409);
+    expect(out.outcomeUnknown, isFalse);
+    expect(out.headline, 'نفدت هذه البطاقة لدى وكيلك الرئيسي.');
+    expect(out.detail, contains('لم تُبَع أي بطاقة'));
+    expect(out.detail, isNot(contains('رصيد')));
+  });
+
+  test('a supplier busy with the card: not sold, try again in a minute', () {
+    const text = 'SUPPLIER_BUSY — too many of this card are being sold at this moment. Try again in a minute. Nothing was charged.';
+    final f = classify(text, 409);
+    expect(f.outcomeUnknown, isFalse);
+    expect(f.headline, 'المورّد مشغول بهذه البطاقة الآن.');
+    expect(f.detail, allOf(contains('لم تُبَع أي بطاقة ولم يُخصم أي مبلغ.'), contains('أعد المحاولة بعد دقيقة.')));
+    expect(classify(text, 409, ar: false).detail, contains('Try again in a minute.'));
   });
 
   test('a card HQ has not put on sale is a definite no', () {

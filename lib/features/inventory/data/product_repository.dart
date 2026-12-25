@@ -166,8 +166,8 @@ class SellableSku {
   final int available;
   final int affordable;
 
-  /// Bought from a supplier (Nojoom) at the moment of sale: there is no stock count,
-  /// [affordable] is what the credit limits along the chain still allow.
+  /// Bought from a supplier (Al-Rabiaa) at the moment of sale: there is no stock count — [available] is only a
+  /// large number — and [affordable] is what the shop's normal balance covers, as for any other card.
   final bool live;
 
   /// A BeIN Premium card: the sale needs the subscriber's name, phone and BeIN province.
@@ -345,9 +345,13 @@ class ProductRepository {
   /// with the store's cost, the pool's available count, and how many its withdrawal limit
   /// can afford. Pass [entityId] to view another account (HQ/ancestor); omit for the
   /// caller's own. Calls `GET /api/inventory/product/sellable`.
+  ///
+  /// `live` tells the server that this app can sell the supplier's cards (PROD-133): an app that doesn't say so is
+  /// never sent them.
   Future<List<SellableSku>> sellable({String? entityId}) async {
     final response = await _api.get(Endpoints.productSellable, params: {
       if (entityId != null && entityId.isNotEmpty) 'entityId': entityId,
+      'live': 1,
     });
     return _api.unwrap(response, (d) {
       final list = (d as List<dynamic>? ?? const []);

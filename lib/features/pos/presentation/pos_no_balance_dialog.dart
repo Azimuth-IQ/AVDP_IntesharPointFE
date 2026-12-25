@@ -18,10 +18,7 @@ class PosNoBalanceDialog extends StatelessWidget {
   /// The shop's balance now; null when it could not be read (the line is then left out).
   final num? balance;
 
-  /// PROD-133: a Nojoom card — paid from the shop's Nojoom balance, which its agent gives separately.
-  final bool nojoom;
-
-  const PosNoBalanceDialog({super.key, required this.price, this.balance, this.nojoom = false});
+  const PosNoBalanceDialog({super.key, required this.price, this.balance});
 
   @override
   Widget build(BuildContext context) {
@@ -47,9 +44,7 @@ class PosNoBalanceDialog extends StatelessWidget {
       key: const ValueKey('pos-no-balance-dialog'),
       icon: Icon(Icons.account_balance_wallet_outlined, size: 44, color: cs.error),
       title: Text(
-        nojoom
-            ? (ar ? 'رصيد نجوم لا يكفي' : 'Your Nojoom balance is not enough')
-            : (ar ? 'رصيدك لا يكفي' : 'Your balance is not enough'),
+        ar ? 'رصيدك لا يكفي' : 'Your balance is not enough',
         textAlign: TextAlign.center,
         style: IntesharType.codec(size: 22, w: FontWeight.w900, color: cs.error),
       ),
@@ -59,17 +54,12 @@ class PosNoBalanceDialog extends StatelessWidget {
         children: [
           line(ar ? 'سعر البطاقة' : 'Card price', Formatters.iqdOf(context, price), strong: false),
           if (balance != null)
-            line(nojoom ? (ar ? 'رصيد نجوم' : 'Nojoom balance') : (ar ? 'رصيدك' : 'Your balance'),
-                Formatters.iqdOf(context, balance), strong: true),
+            line(ar ? 'رصيدك' : 'Your balance', Formatters.iqdOf(context, balance), strong: true),
           const SizedBox(height: 12),
           Text(
-            nojoom
-                ? (ar
-                    ? 'بطاقات نجوم تُدفع من رصيد نجوم، وهو منفصل عن رصيدك العادي. اطلب رصيد نجوم من وكيلك ثم حاول مرة ثانية.'
-                    : 'Nojoom cards are paid from your Nojoom balance, which is separate from your usual balance. Ask your agent for Nojoom balance, then try again.')
-                : (ar
-                    ? 'البطاقة متوفرة، لكن رصيدك أقل من سعرها. اطلب رصيداً من وكيلك ثم حاول مرة ثانية.'
-                    : 'The card is in stock, but your balance is less than its price. Ask your agent for balance, then try again.'),
+            ar
+                ? 'البطاقة متوفرة، لكن رصيدك أقل من سعرها. اطلب رصيداً من وكيلك ثم حاول مرة ثانية.'
+                : 'The card is in stock, but your balance is less than its price. Ask your agent for balance, then try again.',
             textAlign: TextAlign.center,
             style: IntesharType.codec(size: 15, height: 1.45, w: FontWeight.w700, color: cs.onSurface),
           ),
@@ -90,8 +80,8 @@ class PosNoBalanceDialog extends StatelessWidget {
 }
 
 /// Shows [PosNoBalanceDialog] and completes when the shop closes it.
-Future<void> showPosNoBalanceDialog(BuildContext context, {required num price, num? balance, bool nojoom = false}) =>
+Future<void> showPosNoBalanceDialog(BuildContext context, {required num price, num? balance}) =>
     showDialog<void>(
       context: context,
-      builder: (_) => PosNoBalanceDialog(price: price, balance: balance, nojoom: nojoom),
+      builder: (_) => PosNoBalanceDialog(price: price, balance: balance),
     );

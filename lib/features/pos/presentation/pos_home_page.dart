@@ -51,7 +51,6 @@ import 'package:inteshar/features/pos/presentation/pos_tiles.dart';
 import 'package:inteshar/features/pos/presentation/print_queue_indicator.dart';
 import 'package:inteshar/features/pos/presentation/printer_picker_page.dart';
 import 'package:inteshar/features/pos/presentation/printer_status_chip.dart';
-import 'package:inteshar/features/suppliers/data/nojoom_repository.dart';
 import 'package:inteshar/shared/widgets/map_location_picker.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:inteshar/l10n/app_localizations.dart';
@@ -1078,7 +1077,8 @@ class _SkuCard extends StatelessWidget {
       name: s.name,
       imageUrl: s.imageUrl,
       decodeWidth: decodeWidth,
-      fallback: _artFallback(context, cs, s.sku),
+      // The code of a card bought from a supplier is made up from its title and is far too long for a tile.
+      fallback: s.live ? PosLetterArt(name: s.name) : _artFallback(context, cs, s.sku),
       onTap: onTap,
     );
   }
@@ -1235,6 +1235,7 @@ class _VoucherSheetState extends ConsumerState<_VoucherSheet> {
   /// Ask the server how many cards may be sold right now. Read-only — it claims no cards
   /// and moves no money, so it is safe to call before the operator commits to anything.
   Future<void> _loadQuote() async {
+    if (widget.sku.live) return; // bought from the supplier one at a time: there is no quote for several
     try {
       final q = await ProductRepository(ref.read(apiClientProvider))
           .bulkQuote(sku: widget.sku.sku, governorate: widget.sku.governorate);
@@ -1254,20 +1255,19 @@ class _VoucherSheetState extends ConsumerState<_VoucherSheet> {
   /// the balance, or null when it could not be read. Moves no money, claims no card, never throws.
   Future<num?> _balanceNow() async {
     final api = ref.read(apiClientProvider);
-    // PROD-133: a Nojoom card is paid from the shop's Nojoom balance, not its card balance, and has no bulk quote.
+    final entityId = ref.read(authStateProvider).signedIn?.entity.id;
+    // PROD-133: a supplier's card is paid from the same balance as every other, but it has no bulk quote — so its
+    // price is held against the balance here.
     if (widget.sku.live) {
       try {
-        final me = await NojoomRepository(api).me().timeout(const Duration(seconds: 6));
-        final available = me.account?.available;
-        if (available != null && mounted) {
-          setState(() => _covered = widget.sku.price > 0 && available >= widget.sku.price);
-        }
+        final available = (await PricingRepository(api).balance(entityId: entityId).timeout(const Duration(seconds: 6)))
+            .available;
+        if (mounted) setState(() => _covered = widget.sku.price > 0 && available >= widget.sku.price);
         return available;
       } catch (_) {
         return null;
       }
     }
-    final entityId = ref.read(authStateProvider).signedIn?.entity.id;
     num? balance;
     await Future.wait([
       () async {
@@ -1609,8 +1609,7 @@ class _VoucherSheetState extends ConsumerState<_VoucherSheet> {
       if (!mounted) return;
       setState(() => _checkingBalance = false);
       if (_noBalance) {
-        await showPosNoBalanceDialog(context,
-            price: _quote?.unitPrice ?? widget.sku.price, balance: balance, nojoom: widget.sku.live);
+        await showPosNoBalanceDialog(context, price: _quote?.unitPrice ?? widget.sku.price, balance: balance);
         return;
       }
     }

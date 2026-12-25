@@ -77,7 +77,7 @@ PosSaleFailure posSaleFailure(
 }
 
 /// Supplier (live) sales answer with a code at the start of the message
-/// (`NOJOOM_BALANCE_LOW — …`). The backend text is English; the counter needs Arabic and
+/// (`AGENT_STOCK_EMPTY — …`). The backend text is English; the counter needs Arabic and
 /// one exact instruction, so each code gets its own words here. Null for anything
 /// that is not one of them.
 ///
@@ -107,12 +107,12 @@ PosSaleFailure? supplierSaleFailure(Object? e, {required bool ar}) {
             : 'Do not sell it again. Tap Retry in a minute to show the code once it completes, '
                 'or follow it up in the Reports tab. It is never charged twice.',
       );
-    case 'NOJOOM_BALANCE_LOW':
-      // PROD-133: Nojoom cards are paid from the shop's own Nojoom balance, which its agent hands down.
-      return answered('رصيد نجوم لديك لا يكفي لهذه البطاقة.', 'Your Nojoom balance does not cover this card.',
-          'اطلب رصيد نجوم من وكيلك ثم أعد المحاولة.', 'Ask your agent for Nojoom balance, then try again.');
+    case 'AGENT_STOCK_EMPTY':
+      // PROD-133: the shop has the balance; it is its main agent that has none of these cards left to sell.
+      return answered('نفدت هذه البطاقة لدى وكيلك الرئيسي.', 'Your main agent has run out of this card.',
+          'أخبر وكيلك، أو بِع بطاقة أخرى.', 'Tell your agent, or sell another card.');
     case 'NOT_ON_SALE':
-      // PROD-133: a card Nojoom added that HQ has not put on sale yet (or took off sale since the list was loaded).
+      // PROD-133: HQ took the card, or its company, off sale for this shop since the list was loaded.
       return answered('هذه البطاقة غير معروضة للبيع حالياً.', 'This card is not on sale right now.',
           'اسحب القائمة للأسفل لتحديثها.', 'Pull the list down to refresh it.');
     case 'OUT_OF_STOCK':

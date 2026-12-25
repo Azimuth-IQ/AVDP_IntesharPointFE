@@ -254,6 +254,31 @@ void main() {
     expect(find.text('Load more'), findsNothing);
   });
 
+  // PROD-133: Al-Rabiaa refunded a card the shop had sold, so its price came back.
+  testWidgets('a refunded card is money in, on a row of its own', (tester) async {
+    final api = _FakeApi()
+      ..pages = {
+        0: {
+          'items': [
+            _row('REFUND', 'Al-Rabiaa 1 Month', 25000, 100000),
+            _row('SALE', 'Al-Rabiaa 1 Month', -25000, 75000, receiptNo: 5),
+          ],
+          'page': 0,
+          'size': 2,
+          'hasMore': false,
+          'openingBalance': 100000.0,
+          'closingBalance': 100000.0,
+          'windowOpeningBalance': 100000.0,
+        }
+      };
+    await _pump(tester, api);
+
+    expect(find.text('Refunded: Al-Rabiaa 1 Month'), findsOneWidget);
+    expect(find.text('+${Formatters.iqd(25000)}'), findsOneWidget);
+    expect(find.text(_chain(75000, 100000)), findsOneWidget);
+    expect(find.textContaining('Balance from'), findsNothing, reason: 'nobody gave the shop balance');
+  });
+
   testWidgets('a failed first page is an error, never "no activity"',
       (tester) async {
     final api = _FakeApi()..failPage = 0;

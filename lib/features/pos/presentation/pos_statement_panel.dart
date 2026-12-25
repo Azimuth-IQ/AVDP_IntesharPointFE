@@ -278,7 +278,9 @@ class _PosStatementPanelState extends ConsumerState<PosStatementPanel> {
     // PROD-073 (F28, shop side): a take-back is a GRANT row with a negative amount. It read «رصيد من …  +-4,800» in
     // green — money that LEFT the shop, shown as money in.
     final takenBack = grant && (r.amount ?? 0) < 0;
-    final moneyIn = grant && !takenBack;
+    // PROD-133: the supplier refunded a card already sold — its price came back.
+    final refund = r.type == 'REFUND';
+    final moneyIn = refund || (grant && !takenBack);
     // Semantic tones: money in is a success, money out is the danger tone the
     // rest of the app uses for an outgoing/destructive row.
     final tint = moneyIn ? context.status.success : context.status.danger;
@@ -297,47 +299,62 @@ class _PosStatementPanelState extends ConsumerState<PosStatementPanel> {
               borderRadius: BorderRadius.circular(IntesharRadii.sm),
             ),
             alignment: Alignment.center,
-            child: Icon(moneyIn ? Icons.south_west : (takenBack ? Icons.north_east : Icons.receipt_long),
-                size: 17, color: tint),
+            child: Icon(
+                refund
+                    ? Icons.undo
+                    : (moneyIn ? Icons.south_west : (takenBack ? Icons.north_east : Icons.receipt_long)),
+                size: 17,
+                color: tint),
           ),
           const SizedBox(width: 10),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(
-                takenBack
-                    ? (ar ? 'استرجاع لصالح ${r.label}' : 'Taken back by ${r.label}')
-                    : grant
-                    ? (ar ? 'رصيد من ${r.label}' : 'Balance from ${r.label}')
-                    : r.label +
-                        (r.receiptNo != null ? '  ·  #${r.receiptNo}' : ''),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: IntesharType.sans(14, color: cs.onSurface, w: IntesharWeight.semibold),
-              ),
+              // The name shares its line with the amount only: the end of a card's name («1 Month», «6 Month») is what
+              // tells which card it was (PROD-133).
+              Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Expanded(
+                  child: Text(
+                    refund
+                        ? (ar ? 'مبلغ مُعاد: ${r.label}' : 'Refunded: ${r.label}')
+                        : takenBack
+                        ? (ar ? 'استرجاع لصالح ${r.label}' : 'Taken back by ${r.label}')
+                        : grant
+                        ? (ar ? 'رصيد من ${r.label}' : 'Balance from ${r.label}')
+                        : r.label +
+                            (r.receiptNo != null ? '  ·  #${r.receiptNo}' : ''),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: IntesharType.sans(14, color: cs.onSurface, w: IntesharWeight.semibold),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  r.amount == null ? '—' : '${moneyIn ? '+' : ''}${Formatters.iqd(r.amount!.round())}',
+                  style: IntesharType.mono(14, color: tint),
+                ),
+              ]),
               const SizedBox(height: 1),
-              // UX-147: 11px was below the app's floor for text a cashier
-              // reconciles a till against.
-              Text(when, style: IntesharType.mono(12, color: cs.onSurfaceVariant)),
+              SizedBox(
+                width: double.infinity,
+                child: Wrap(alignment: WrapAlignment.spaceBetween, spacing: 8, children: [
+                  // UX-147: 11px was below the app's floor for text a cashier
+                  // reconciles a till against.
+                  Text(when, style: IntesharType.mono(12, color: cs.onSurfaceVariant)),
+                  // A93: show the balance BEFORE → AFTER this event (before is derived
+                  // from after − amount). Falls back to the after-value when the price
+                  // of a legacy sale is unknown.
+                  Text(
+                    r.amount == null
+                        ? '${ar ? 'الرصيد' : 'Balance'}: ${Formatters.iqd(r.balanceAfter.round())}'
+                        : '${Formatters.iqd((r.balanceAfter - r.amount!).round())} → ${Formatters.iqd(r.balanceAfter.round())}',
+                    // UX-147: 10.5px was the smallest type in the POS, on the running
+                    // balance a shop uses to check its own account.
+                    style: IntesharType.mono(12, color: cs.onSurfaceVariant),
+                  ),
+                ]),
+              ),
             ]),
           ),
-          Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-            Text(
-              r.amount == null ? '—' : '${moneyIn ? '+' : ''}${Formatters.iqd(r.amount!.round())}',
-              style: IntesharType.mono(14, color: tint),
-            ),
-            const SizedBox(height: 1),
-            // A93: show the balance BEFORE → AFTER this event (before is derived
-            // from after − amount). Falls back to the after-value when the price
-            // of a legacy sale is unknown.
-            Text(
-              r.amount == null
-                  ? '${ar ? 'الرصيد' : 'Balance'}: ${Formatters.iqd(r.balanceAfter.round())}'
-                  : '${Formatters.iqd((r.balanceAfter - r.amount!).round())} → ${Formatters.iqd(r.balanceAfter.round())}',
-              // UX-147: 10.5px was the smallest type in the POS, on the running
-              // balance a shop uses to check its own account.
-              style: IntesharType.mono(12, color: cs.onSurfaceVariant),
-            ),
-          ]),
         ]),
       ),
     );

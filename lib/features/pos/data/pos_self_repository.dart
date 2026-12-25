@@ -2,11 +2,11 @@ import 'package:inteshar/core/api/api_client.dart';
 import 'package:inteshar/core/api/endpoints.dart';
 
 /// One row of the POS account statement (`GET /api/pos/statement`, B-054):
-/// a credit (balance grant from the agent) or a debit (card sold), with the
-/// running balance after the event.
+/// a credit (balance grant from the agent), a debit (card sold), or the price of a card the supplier refunded,
+/// coming back (PROD-133) — each with the running balance after the event.
 class StatementRow {
   final String at; // ISO instant
-  final String type; // GRANT | SALE
+  final String type; // GRANT | SALE | REFUND
   final String label; // agent name / product name
   final double? amount; // signed; null for pre-B054 sales without a price
   final double balanceAfter;

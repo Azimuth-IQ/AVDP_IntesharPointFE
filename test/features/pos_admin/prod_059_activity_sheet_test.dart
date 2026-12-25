@@ -23,6 +23,7 @@ class _FakeApi extends ApiClient {
         ? [
             {'kind': 'SALE', 'at': '2026-12-03T07:30:00Z', 'amount': -5200, 'balanceAfter': 294800, 'detail': 'Asiacell 5000', 'serial': 'SN-1'},
             {'kind': 'LOGIN', 'at': '2026-12-03T07:00:00Z'},
+            {'kind': 'REFUND', 'at': '2026-12-02T10:00:00Z', 'amount': 25000, 'balanceAfter': 325000, 'detail': 'Al-Rabiaa 1 Month', 'serial': 'SN-9'},
             {'kind': 'BALANCE_IN', 'at': '2026-12-02T09:00:00Z', 'amount': 300000, 'balanceAfter': 300000, 'detail': 'الانتشار'},
           ]
         : [
@@ -66,6 +67,8 @@ void main() {
     expect(find.text('Signed in'), findsOneWidget);
     expect(find.text('Balance received'), findsOneWidget);
     expect(find.textContaining('294,800'), findsWidgets, reason: 'the running balance after the sale');
+    expect(find.text('Card refunded'), findsOneWidget, reason: 'PROD-133: a sold card whose price came back');
+    expect(find.textContaining('325,000'), findsOneWidget, reason: 'the balance after it');
     expect(find.textContaining('Password sign-ins are kept from'), findsOneWidget);
   });
 

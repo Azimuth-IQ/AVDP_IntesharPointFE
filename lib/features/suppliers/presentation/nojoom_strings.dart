@@ -1,7 +1,8 @@
 import 'package:flutter/widgets.dart';
+import 'package:inteshar/core/geo/governorates.dart';
 import 'package:inteshar/features/suppliers/domain/nojoom_models.dart';
 
-/// The words of the Nojoom pages (PROD-133), Arabic and English side by side like the rest of the supplier pages.
+/// The words of Al-Rabiaa's pages (PROD-133), English and Arabic side by side like the rest of the app.
 class NojoomStrings {
   final bool ar;
   const NojoomStrings(this.ar);
@@ -9,61 +10,31 @@ class NojoomStrings {
   String p(String en, String arT) => ar ? arT : en;
 
   // Page
-  String get eyebrow => p('Balance', 'الرصيد');
-  String get title => p('Nojoom', 'نجوم الرابعة');
-  String get subtitle => p('Nojoom cards are paid from a balance of their own, handed down from the level above',
-      'بطاقات نجوم تُدفع من رصيد خاص بها، يصلك من المستوى الأعلى');
-  String get off => p('Nojoom cards are switched off on this system.', 'بطاقات نجوم غير مفعّلة على هذا النظام.');
-  String get tabBalance => p('Balance', 'الرصيد');
-  String get tabCards => p('Cards', 'البطاقات');
+  String get eyebrow => p('Catalog', 'الكتالوج');
+  String get title => p('Al-Rabiaa', 'الرابعة');
+  String get subtitle => p('HQ\'s wallet at Al-Rabiaa is its inventory. Shops pay from their normal balance.',
+      'محفظة الإدارة لدى الرابعة هي مخزونها. المتاجر تدفع من رصيدها العادي.');
+  String get off => p('Al-Rabiaa\'s cards are switched off on this server.', 'بطاقات الرابعة متوقفة على هذا الخادم.');
+  String get tabOverview => p('Overview', 'نظرة عامة');
+  String get tabCompanies => p('Companies', 'الشركات');
   String get tabPrices => p('Prices', 'الأسعار');
-  String get tabReport => p('Report', 'التقرير');
+  String get tabAgents => p('Main agents', 'الوكلاء الرئيسيون');
+  String get tabAccounts => p('Accounts', 'الحسابات');
 
-  // Own balance
-  String get mine => p('Your Nojoom balance', 'رصيد نجوم لديك');
-  String get available => p('Available', 'المتاح');
-  String get received => p('Received', 'المستلم');
-  String get gaveOut => p('Given out', 'الممنوح');
-  String get spent => p('Spent on sales', 'المصروف على المبيعات');
-  String get canGive => p('You can give', 'يمكنك منح');
-  String get ourWallet => p('Our wallet at Nojoom', 'محفظتنا لدى نجوم');
-  String get ceiling => p('Ceiling', 'السقف');
-  String get heldByNetwork => p('Held by the network, unspent', 'لدى الشبكة غير مصروف');
-  String get networkSpent => p('Spent by the network', 'صرفته الشبكة');
-  String get setCeiling => p('Set ceiling', 'تحديد السقف');
-  String get ceilingHelp => p(
-      'Nojoom gives us no limited wallet, so you set how much the network may hold unspent.',
-      'لا تعطينا نجوم محفظة محدودة، لذا تحدد أنت كم يمكن للشبكة أن تحمل دون صرف.');
-  String get walletHelp => p(
-      'What you can give follows our wallet at Nojoom, less what the network still holds.',
-      'ما يمكنك منحه يتبع محفظتنا لدى نجوم، مطروحاً منه ما تحمله الشبكة.');
-  String get walletUnreadable => p(
-      'Nojoom is not answering about our wallet — nothing can be given until it does.',
-      'نجوم لا تجيب عن محفظتنا — لا يمكن منح رصيد حتى تجيب.');
-  String get moves => p('Moves', 'الحركات');
-  String get noMoves => p('No moves this month.', 'لا توجد حركات هذا الشهر.');
-  String get storeHelp => p('Each Nojoom card you sell is paid from this balance. Ask your agent for more.',
-      'كل بطاقة نجوم تبيعها تُدفع من هذا الرصيد. اطلب المزيد من وكيلك.');
-
-  // Accounts
-  String get accounts => p('Your accounts', 'حساباتك');
-  String get accountsHelp => p('Give each account Nojoom balance. It goes only to your own accounts.',
-      'امنح كل حساب رصيد نجوم. يذهب الرصيد إلى حساباتك المباشرة فقط.');
-  String get accountsBelow => p('Accounts under it', 'الحسابات التابعة له');
-  String get none => p('No sub-accounts.', 'لا توجد حسابات تابعة.');
-  String get give => p('Give', 'منح');
-  String get takeBack => p('Take back', 'استرجاع');
-  String get report => p('Report', 'التقرير');
-  String get prices => p('Prices', 'الأسعار');
-  String get back => p('Back', 'رجوع');
-  String get amountLabel => p('Amount', 'المبلغ');
+  // Shared
   String get save => p('Save', 'حفظ');
+  String get saved => p('Saved', 'تم الحفظ');
   String get cancel => p('Cancel', 'إلغاء');
-  String given(String name) => p('Balance given to $name', 'تم منح الرصيد إلى $name');
-  String takenBack(String name) => p('Balance taken back from $name', 'تم استرجاع الرصيد من $name');
-  String takeBackHelp(String name) => p('The unspent balance goes back to the account above $name.',
-      'يعود الرصيد غير المصروف إلى الحساب الأعلى من $name.');
-
+  String get choose => p('Choose', 'اختر');
+  String get edit => p('Edit', 'تعديل');
+  String get amountLabel => p('Amount', 'المبلغ');
+  String get today => p('Today', 'اليوم');
+  String get thisMonth => p('This month', 'هذا الشهر');
+  String get lastMonth => p('Last month', 'الشهر الماضي');
+  String get allGovernorates => p('Every governorate', 'كل المحافظات');
+  String gov(String? code) =>
+      (code ?? '').isEmpty ? allGovernorates : governorateLabel(code!, ar ? 'ar' : 'en');
+  String cardsN(int n) => p(n == 1 ? '1 card' : '$n cards', '$n بطاقة');
   String typeLabel(String t) => switch (t) {
         'INTESHAR' => p('HQ', 'الإدارة'),
         'AGENT1' => p('Main agent', 'وكيل رئيسي'),
@@ -72,89 +43,237 @@ class NojoomStrings {
         _ => t,
       };
 
-  String move(String type, String direction, String? other) {
-    final o = (other == null || other.isEmpty) ? '' : ' · $other';
-    return switch ((type, direction)) {
-      ('GRANT', 'OUT') => p('Given$o', 'منح$o'),
-      ('GRANT', _) => p('Received$o', 'استلام$o'),
-      ('TAKE_BACK', 'OUT') => p('Taken back by HQ$o', 'استرجعته الإدارة$o'),
-      ('TAKE_BACK', _) => p('Came back$o', 'عاد إليك$o'),
-      ('SALE', _) => p('Card sold', 'بيع بطاقة'),
-      ('REFUND', _) => p('Sale refunded', 'إرجاع بيع'),
-      ('CEILING', _) => p('Ceiling set', 'تحديد السقف'),
-      _ => type,
+  // HQ's inventory: the wallet
+  String get inventory => p('Al-Rabiaa inventory', 'مخزون الرابعة');
+  String get inventoryHelp => p(
+      'This is the wallet at Al-Rabiaa. Top it up there and it changes here by itself.',
+      'هذه هي المحفظة لدى الرابعة. عبّئها هناك وتتغيّر هنا تلقائياً.');
+  String get withAgents => p('With main agents', 'لدى الوكلاء الرئيسيين');
+  String get canGive => p('Left to give', 'المتبقي للمنح');
+  String get walletBalance => p('Wallet balance', 'رصيد المحفظة');
+  String readAt(String when) => p('Read at $when', 'قُرئ في $when');
+  String get walletUnreadable => p('Al-Rabiaa is not answering about the wallet. Nothing can be given until it does.',
+      'الرابعة لا تجيب عن المحفظة. لا يمكن منح أي مبلغ حتى تجيب.');
+  String get overGiven => p('The main agents hold more than the wallet has. Top it up, or take some back.',
+      'لدى الوكلاء أكثر مما في المحفظة. عبّئها، أو استرجع بعض المبالغ.');
+  String get walletLow => p('Low — top it up', 'منخفضة — عبّئها');
+  String walletHeld(int cards, String amount) =>
+      p('Reserved right now: ${cardsN(cards)}, $amount', 'محجوز الآن: ${cardsN(cards)}، $amount');
+  String walletRefused(String when) => p(
+      'A sale was refused at $when because the wallet could not cover it. These cards do not sell until it is topped up.',
+      'رُفض بيع في $when لأن المحفظة لا تغطيه. لن تُباع هذه البطاقات حتى تُعبّأ.');
+  String get limit => p('HQ\'s limit', 'حد الإدارة');
+  String get limitHelp => p('Al-Rabiaa sets no limit on this wallet, so HQ sets how far below zero it may go.',
+      'لا تضع الرابعة حداً لهذه المحفظة، لذا تحدد الإدارة كم يمكن أن تنزل تحت الصفر.');
+  String get needsLimit => p('Set a limit first. Without one, nothing can be given to the main agents.',
+      'اكتب حداً أولاً. بدونه لا يمكن منح الوكلاء أي مبلغ.');
+  String get setLimit => p('Set the limit', 'تحديد الحد');
+  String get emptyRemoves => p('Leave it empty to remove it.', 'اتركه فارغاً لإزالته.');
+  String get lowAlert => p('Low-wallet alert', 'تنبيه انخفاض المحفظة');
+  String lowAlertAt(String v) => p('HQ is told when the wallet falls below $v', 'تُنبَّه الإدارة عندما تنزل المحفظة عن $v');
+  String get lowAlertNone => p('HQ is told when Al-Rabiaa says the wallet is low', 'تُنبَّه الإدارة عندما تقول الرابعة إن المحفظة منخفضة');
+
+  // Connection
+  String get connection => p('Connection', 'الاتصال');
+  String get connected => p('Connected', 'متصل');
+  String get disconnected => p('Disconnected', 'مفصول');
+  String get testSupplier => p('Test supplier', 'مورّد تجريبي');
+  String get answering => p('Al-Rabiaa is answering', 'الرابعة تجيب');
+  String notAnswering(String since) => p('Al-Rabiaa has not answered since $since', 'الرابعة لا تجيب منذ $since');
+  String get neverAsked => p('Not asked yet', 'لم تُسأل بعد');
+  String asked(String when, int? ms) => p('Last asked at $when${ms == null ? '' : ', answered in $ms ms'}',
+      'آخر سؤال في $when${ms == null ? '' : '، والجواب خلال $ms ملّي ثانية'}');
+  String get noKey => p('The server has no API key for Al-Rabiaa.', 'لا يوجد مفتاح ربط مع الرابعة على الخادم.');
+  String key(String prefix) => p('Our key: $prefix…', 'مفتاحنا: $prefix…');
+  String get test => p('Test the connection', 'اختبار الاتصال');
+  String get testOk => p('Al-Rabiaa answered', 'أجابت الرابعة');
+  String get testFailed => p('Al-Rabiaa did not answer', 'لم تجب الرابعة');
+  String get connect => p('Connect', 'اتصال');
+  String get disconnect => p('Disconnect', 'فصل');
+  String get connectTitle => p('Connect to Al-Rabiaa?', 'الاتصال بالرابعة؟');
+  String get connectBody => p('Shops see its cards again, with the same companies, prices and amounts.',
+      'تعود بطاقاتها إلى المتاجر، بنفس الشركات والأسعار والمبالغ.');
+  String get disconnectTitle => p('Disconnect from Al-Rabiaa?', 'فصل الاتصال بالرابعة؟');
+  String get disconnectBody => p(
+      'Its cards disappear from the shops at once. Amounts, prices and reports stay, and you can connect again at any time.',
+      'تختفي بطاقاتها من المتاجر فوراً. تبقى المبالغ والأسعار والتقارير، ويمكنك الاتصال من جديد في أي وقت.');
+  String disconnectedBy(String who, String when) =>
+      p('Disconnected by $who at $when. Shops do not see these cards.', 'فصله $who في $when. لا ترى المتاجر هذه البطاقات.');
+  String get disconnectedHelp => p('Shops do not see these cards.', 'لا ترى المتاجر هذه البطاقات.');
+
+  // How selling goes
+  String get cardsOnSale => p('Cards on sale', 'بطاقات معروضة');
+  String get soldLastDay => p('Sold in 24 hours', 'مباعة في 24 ساعة');
+  String get failedLastDay => p('Failed in 24 hours', 'فاشلة في 24 ساعة');
+  String lastFailure(String when, String? why) {
+    final said = why == null ? '' : ': ${ended(why)}';
+    return p('Last failure at $when$said', 'آخر فشل في $when$said');
+  }
+
+  /// Why a sale ended as it did. The server keeps it in English; what HQ typed with it («… — text») and Al-Rabiaa's own
+  /// words stay as they are.
+  String ended(String text) {
+    const notSold = 'Not sold by the supplier: ';
+    if (text.startsWith(notSold)) {
+      final why = text.substring(notSold.length);
+      return p('Al-Rabiaa did not sell it: $why', 'لم تبعها الرابعة: $why');
+    }
+    final cut = text.indexOf(' — ');
+    final head = cut < 0 ? text : text.substring(0, cut);
+    return switch (head) {
+          'Code entered by HQ' => p(head, 'أدخلت الإدارة الكود'),
+          'Refunded by HQ' => p(head, 'أعادت الإدارة المبلغ'),
+          'Not charged by the supplier' => p('Al-Rabiaa did not charge us for it', 'لم تحتسبها الرابعة علينا'),
+          'Never sent to the supplier' => p('It never reached Al-Rabiaa', 'لم تصل إلى الرابعة'),
+          'Nojoom charged the card; the code never reached us' =>
+            p('Al-Rabiaa charged us; the code never arrived', 'احتسبتها الرابعة علينا ولم يصل الكود'),
+          _ => head,
+        } +
+        (cut < 0 ? '' : text.substring(cut));
+  }
+  String losing(int n) => p(n == 1 ? '1 price loses money' : '$n prices lose money', 'أسعار خاسرة: $n');
+  String get seePrices => p('See the prices', 'عرض الأسعار');
+
+  // On HQ's home page
+  String get homeTile => p('Al-Rabiaa', 'رصيد الرابعة');
+  String get homeNow => p('balance now', 'الآن');
+  String get homeUnread => p('Not answering', 'لا تجيب');
+  String get homeNeedsLimit => p('Needs HQ\'s limit', 'تحتاج حد الإدارة');
+  String get homeEmpty => p('The wallet at Al-Rabiaa is empty', 'محفظة الرابعة فارغة');
+  String get homeEmptyHelp => p('Its cards do not sell until it is topped up', 'لا تُباع بطاقاتها حتى تُعبّأ');
+  String homeLow(String v) => p('The wallet at Al-Rabiaa is low: $v', 'محفظة الرابعة منخفضة: $v');
+  String homeNeedsHq(int n) => p(n == 1 ? '1 Al-Rabiaa sale needs you' : '$n Al-Rabiaa sales need you', 'مبيعات من الرابعة تحتاج قرارك: $n');
+  String get homeNeedsHqHelp => p('Al-Rabiaa charged us, but the code never arrived', 'احتسبتها الرابعة علينا ولم يصل الكود');
+  String homeLosing(int n) => p(n == 1 ? '1 Al-Rabiaa price loses money' : '$n Al-Rabiaa prices lose money', 'أسعار خاسرة على بطاقات الرابعة: $n');
+
+  // Main agents
+  String get agentsHelp => p(
+      'Give a main agent an amount of the wallet, the way you upload cards to it. Its shops sell until it runs out.',
+      'امنح الوكيل الرئيسي مبلغاً من المحفظة كما ترفع له البطاقات. تبيع متاجره حتى ينفد.');
+  String get noMainAgents => p('No main agents yet.', 'لا يوجد وكلاء رئيسيون بعد.');
+  String get searchAgent => p('Search for an agent', 'ابحث عن وكيل');
+  String get noMatch => p('No agent by this name.', 'لا يوجد وكيل بهذا الاسم.');
+  String get left => p('Left', 'المتبقي');
+  String get givenTotal => p('Given', 'الممنوح');
+  String get used => p('Used by sales', 'استهلكته المبيعات');
+  String get handDown => p('Balance it can still hand down', 'رصيد يمكنه توزيعه');
+  String get give => p('Give', 'منح');
+  String get takeBack => p('Take back', 'استرجاع');
+  String get report => p('Report', 'التقرير');
+  String get prices => p('Prices', 'الأسعار');
+  String giveTo(String name) => p('Give to $name', 'منح إلى $name');
+  String giveHelp(String v) => p(
+      'Up to $v. It becomes the agent\'s Al-Rabiaa inventory and adds the same to the balance it can hand down.',
+      'حتى $v. يصبح مخزون الوكيل من الرابعة، ويزيد الرصيد الذي يمكنه توزيعه بالمقدار نفسه.');
+  String takeBackFrom(String name) => p('Take back from $name', 'استرجاع من $name');
+  String takeBackHelp(String v) => p('Unused: $v. The balance it can hand down falls by the same.',
+      'غير المستعمل: $v. ينقص الرصيد الذي يمكنه توزيعه بالمقدار نفسه.');
+  String given(String v, String name) => p('$v given to $name', 'مُنح $name مبلغ $v');
+  String takenBack(String v, String name) => p('$v taken back from $name', 'استُرجع $v من $name');
+  String get whole => p('Sells from the whole wallet', 'يبيع من المحفظة كلها');
+  String get wholeHelp => p('No amount to give: its shops sell as long as the wallet covers the card.',
+      'لا حاجة إلى منح مبلغ: تبيع متاجره ما دامت المحفظة تغطي البطاقة.');
+  String wholeOnTitle(String name) => p('Let $name sell from the whole wallet?', 'السماح لـ $name بالبيع من المحفظة كلها؟');
+  String wholeOffTitle(String name) => p('Limit $name to the amount you give?', 'حصر $name بالمبلغ الذي تمنحه؟');
+  String get wholeOffBody => p('Its shops sell only what is left of its amount.', 'تبيع متاجره ما تبقّى من مبلغه فقط.');
+  String get turnOn => p('Turn on', 'تفعيل');
+  String get turnOff => p('Turn off', 'إيقاف');
+
+  // Moves
+  String get moves => p('Moves', 'الحركات');
+  String get noMoves => p('No moves in this period.', 'لا توجد حركات في هذه الفترة.');
+  String leftAfter(String v) => p('Left after it: $v', 'المتبقي بعدها: $v');
+
+  /// A line of the moves: with the main agent's name ([named]), or — [mine] — as that agent reads it.
+  String move(NojoomMove m, {bool named = false, bool mine = false}) {
+    final who = !named || (m.agentName ?? '').isEmpty ? '' : ' · ${m.agentName}';
+    return switch (m.type) {
+      'GIVE' => mine ? p('Given by HQ', 'منحة من الإدارة') : p('Given$who', 'منح$who'),
+      'TAKE_BACK' => mine ? p('Taken back by HQ', 'استرجعته الإدارة') : p('Taken back$who', 'استرجاع$who'),
+      'WHOLE_ON' => p('Sells from the whole wallet$who', 'يبيع من المحفظة كلها$who'),
+      'WHOLE_OFF' => p('Sells only its amount$who', 'يبيع من مبلغه فقط$who'),
+      'LIMIT' => m.amount == null ? p('HQ\'s limit removed', 'إزالة حد الإدارة') : p('HQ\'s limit set', 'تحديد حد الإدارة'),
+      _ => m.type,
     };
   }
 
-  // Prices
-  String get pricesHelpHq => p(
-      'What a shop pays: its sub-agent\'s price, else its main agent\'s, else this one. Empty = Nojoom\'s public price.',
-      'ما يدفعه المتجر: سعر وكيله الفرعي، وإلا سعر وكيله الرئيسي، وإلا هذا السعر. الحقل الفارغ = سعر نجوم العام.');
-  String get pricesHelpAccount => p(
-      'What every shop under this account pays, except under a sub-agent with its own price. Empty = follows the level above.',
-      'ما يدفعه كل متجر تحت هذا الحساب، إلا من كان لوكيله الفرعي سعر خاص. الحقل الفارغ = يتبع المستوى الأعلى.');
-  String get hqPriceHelp => p('Paid by every shop whose agents have no price of their own.',
-      'يدفعه كل متجر ليس لوكلائه سعر خاص.');
-  String get followsNojoom => p('Nojoom\'s public prices', 'أسعار نجوم العامة');
-  String get edit => p('Edit', 'تعديل');
-  String get agentPrices => p('Agents\' prices', 'أسعار الوكلاء');
-  String get agentPricesHelp => p(
-      'Open an agent and give the card a price. Everyone under it follows, except a sub-agent with its own price.',
-      'افتح وكيلاً وحدد له سعر البطاقة. يتبعه كل من تحته، إلا وكيلاً فرعياً له سعر خاص.');
-  String get searchAgent => p('Search for an agent', 'ابحث عن وكيل');
-  String get noAgents => p('No agents yet.', 'لا يوجد وكلاء بعد.');
-  String get noMatch => p('No agent by this name.', 'لا يوجد وكيل بهذا الاسم.');
-  String get followsHq => p('Follows the HQ price', 'يتبع سعر الإدارة');
-  String followsOf(String name) => p('Follows $name', 'يتبع $name');
-  String subAgents(int n) => p('Sub-agents ($n)', 'الوكلاء الفرعيون ($n)');
-  String get allGovernorates => p('Every governorate', 'كل المحافظات');
-  String get byGovernorate => p('By governorate', 'حسب المحافظة');
-  String get perGovernorate => p('A different price per governorate', 'سعر مختلف لكل محافظة');
-  String pays(String v) => p('Pays $v', 'يدفع $v');
-  String get abovePublic => p('Above the public price', 'أعلى من السعر العام');
-  String get publicPrice => p('Public', 'العام');
-  String get ourCost => p('Our cost', 'كلفتنا');
-  String get follows => p('Follows', 'يتبع');
-  String get own => p('Own price', 'سعر خاص');
-  String get notPriced => p('No price yet', 'بلا سعر');
-  String get followAll => p('Follow the level above', 'اتباع المستوى الأعلى');
-  String get followNojoom => p('Follow Nojoom\'s public prices', 'اتباع أسعار نجوم العامة');
-  String get followConfirmTitle => p('Drop every own price?', 'حذف كل الأسعار الخاصة؟');
-  String get followConfirmBody => p('Every card goes back to following the level above.',
-      'تعود كل البطاقات إلى اتباع المستوى الأعلى.');
-  String get synced => p('Follows the level above on every card', 'يتبع المستوى الأعلى في كل البطاقات');
-  String get unsynced => p('Has its own prices', 'له أسعار خاصة');
-  String get belowCost => p('Below our cost', 'أقل من كلفتنا');
-  String belowCostSaved(int n) => p('$n price(s) are below what Nojoom charges us — saved anyway.',
-      '$n من الأسعار أقل مما تأخذه نجوم منا — حُفظت مع ذلك.');
-  String get pricesSaved => p('Prices saved', 'تم حفظ الأسعار');
-  String get noChanges => p('Nothing changed', 'لا توجد تغييرات');
-  String get notPublishedShort => p('Not on sale', 'غير معروضة');
-  String get noCards => p('No Nojoom cards yet.', 'لا توجد بطاقات نجوم بعد.');
-
-  // Cards
-  String get cardsHelp => p(
-      'New Nojoom cards are added here by themselves and wait for you to put them on sale. Price, stock and picture follow Nojoom.',
-      'تُضاف بطاقات نجوم الجديدة هنا تلقائياً وتنتظر أن تعرضها للبيع. السعر والتوفر والصورة تتبع نجوم.');
-  String lastSync(String when) => p('Last checked with Nojoom: $when', 'آخر تحديث من نجوم: $when');
+  // Companies and cards
+  String get companiesHelp => p(
+      'Al-Rabiaa can carry several companies. A new one stays closed until you open it, for every main agent or for some.',
+      'قد تضم الرابعة عدة شركات. تبقى الشركة الجديدة مغلقة حتى تفتحها، لكل الوكلاء الرئيسيين أو لبعضهم.');
+  String get noCompanies => p('Nothing read from Al-Rabiaa yet. Press «Check now».', 'لم يُقرأ شيء من الرابعة بعد. اضغط «تحديث الآن».');
+  String lastSync(String when) => p('Read from Al-Rabiaa at $when', 'قُرئت من الرابعة في $when');
+  String get everyQuarter => p('It is read again every 15 minutes.', 'تُقرأ من جديد كل 15 دقيقة.');
   String get syncNow => p('Check now', 'تحديث الآن');
-  String synced2(int n) => p('Nojoom checked · $n offer(s)', 'تم التحديث من نجوم · $n عرض');
+  String synced(int n) => p('Al-Rabiaa answered: $n offers', 'أجابت الرابعة: $n عرض');
+  String get noCompanyName => p('Cards with no company name', 'بطاقات بلا اسم شركة');
+  String inApi(String name) => p('Al-Rabiaa calls it: $name', 'اسمها لدى الرابعة: $name');
+  String get byHand => p('Set by HQ', 'حددتها الإدارة');
+  String get closed => p('Closed', 'مغلقة');
+  String get openToAll => p('Open to every main agent', 'مفتوحة لكل الوكلاء الرئيسيين');
+  String openToSome(int n) => p(n == 1 ? 'Open to 1 main agent' : 'Open to $n main agents', 'مفتوحة لـ $n من الوكلاء الرئيسيين');
+  String get open => p('Open', 'فتح');
+  String get change => p('Change', 'تغيير');
+  String get close => p('Close', 'إغلاق');
+  String openTitle(String name) => p('Open $name', 'فتح $name');
+  String closeTitle(String name) => p('Close $name?', 'إغلاق $name؟');
+  String get closeBody => p('Its cards disappear from the shops at once. Prices and reports stay.',
+      'تختفي بطاقاتها من المتاجر فوراً. تبقى الأسعار والتقارير.');
+  String get shownUnder => p('Shops see its cards under', 'ترى المتاجر بطاقاتها تحت');
+  String get newCompany => p('A new company', 'شركة جديدة');
+  String get newCompanyName => p('Name of the new company', 'اسم الشركة الجديدة');
+  String get whoSells => p('Who sells them', 'من يبيعها');
+  String get everyMainAgent => p('Every main agent', 'كل الوكلاء الرئيسيين');
+  String get someMainAgents => p('Only these', 'هؤلاء فقط');
+  String get onlyInTheirGovernorates => p('A main agent\'s shops see a card only where Al-Rabiaa sells it.',
+      'ترى متاجر الوكيل البطاقة فقط حيث تبيعها الرابعة.');
   String get onSale => p('On sale', 'معروضة للبيع');
-  String get waiting => p('Not on sale yet', 'بانتظار العرض للبيع');
-  String get addedBySync => p('Added by Nojoom', 'أضافتها نجوم');
-  String get publish => p('Put on sale', 'عرض للبيع');
-  String get unpublish => p('Take off sale', 'إيقاف البيع');
-  String publishConfirm(String name) => p('Put «$name» on sale for every shop?', 'عرض «$name» للبيع في كل المتاجر؟');
-  String unpublishConfirm(String name) => p('Take «$name» off sale? Shops stop seeing it.', 'إيقاف بيع «$name»؟ لن تراها المتاجر.');
+  String get companyClosed => p('Company closed', 'الشركة مغلقة');
+  String get noGovernorate => p('Not sold in any governorate.', 'لا تُباع في أي محافظة.');
+  String get governorate => p('Governorate', 'المحافظة');
+  String get publicPrice => p('Public', 'العام');
+  String get publicPriceColumn => p('Public price', 'السعر العام');
+  String get ourCost => p('Our cost', 'كلفتنا');
+  String get stock => p('Stock', 'التوفر');
   String get inStock => p('In stock', 'متوفرة');
-  String get outOfStock => p('Out of stock at Nojoom', 'نفدت لدى نجوم');
-  String get hqPrice => p('HQ price', 'سعر الإدارة');
-  String get price => p('Price', 'السعر');
+  String get soldOut => p('Sold out', 'نفدت');
+  String get options => p('Options', 'خيارات');
+  String get showCard => p('Put on sale', 'عرض للبيع');
+  String get hideCard => p('Hide from the shops', 'إخفاء عن المتاجر');
+  String hideBody(String name) => p('Shops stop seeing «$name».', 'لن ترى المتاجر «$name».');
+  String showBody(String name) => p('Shops see «$name» wherever its company is open.', 'ترى المتاجر «$name» حيث شركتها مفتوحة.');
+  String get noCompanyYet => p('Cards waiting for a company', 'بطاقات تنتظر شركة');
+  String get noCompanyYetHelp => p('Shops do not see them until they have one.', 'لا تراها المتاجر حتى تُحدَّد لها شركة.');
+  String get moveCard => p('Move to another company', 'نقل إلى شركة أخرى');
+  String moveCardHelp(String name) => p('«$name» is opened and closed with the company you choose.',
+      'تُفتح «$name» وتُغلق مع الشركة التي تختارها.');
+  String get moveIt => p('Move', 'نقل');
+  String get stockFirst => p('Sell uploaded cards first', 'بيع البطاقات المرفوعة أولاً');
+  String get stockFirstHelp => p('Shops sell the uploaded card until it runs out, then this one is bought from Al-Rabiaa.',
+      'تبيع المتاجر البطاقة المرفوعة حتى تنفد، ثم تُشترى هذه من الرابعة.');
+  String get searchCard => p('Search for a card', 'ابحث عن بطاقة');
+  String get none => p('None', 'لا شيء');
+  String sellsFirst(String name) => p('Sells first: $name (uploaded)', 'تُباع أولاً: $name (مرفوعة)');
+  String stopIn(String gov) => p('Stop selling in: $gov', 'إيقاف البيع في: $gov');
+  String get stop => p('Stop selling', 'إيقاف البيع');
+  String stopConfirm(String card, String gov) => p(
+      'Shops stop seeing «$card» in: $gov. You can put it back later from «$unfiled».',
+      'لن ترى المتاجر «$card» في: $gov. يمكنك إعادتها لاحقاً من «$unfiled».');
+  String stopped(String card, String gov) => p('«$card» is no longer sold in: $gov', 'توقف بيع «$card» في: $gov');
   String get unfiled => p('Not sold in our shops', 'لا تُباع في متاجرنا');
-  String get unfiledHelp => p('Nojoom has these too. To sell one, open the Suppliers page.',
-      'لدى نجوم هذه أيضاً. لبيع أي منها افتح صفحة «الموردون».');
+  String get unfiledHelp => p('Al-Rabiaa has these too, but our shops do not see them.', 'لدى الرابعة هذه أيضاً، لكن متاجرنا لا تراها.');
+  String get noCardToSellAs => p(
+      'To sell one of these, first set a card to «bought from Al-Rabiaa» in the catalog.',
+      'لبيع أي منها، اضبط أولاً بطاقة على «تُشترى من الرابعة» في الكتالوج.');
+  String get sellIt => p('Sell in our shops', 'بيعها في متاجرنا');
+  String get sellAs => p('Sell it as this card', 'تُباع كهذه البطاقة');
+  String get sellWhere => p('In this governorate', 'في هذه المحافظة');
+  String sold(String card, String gov) => p('«$card» is now sold in: $gov', '«$card» تُباع الآن في: $gov');
+  String soldLater(String card, String gov) => p('Saved. Shops see it in: $gov once «$card» is on sale.',
+      'تم الحفظ. تراها المتاجر في: $gov عندما تُعرض «$card» للبيع.');
+  String showAll(int n) => p('Show all ($n)', 'عرض الكل ($n)');
 
-  /// Why our shops do not sell an offer of Nojoom's.
+  /// Why our shops do not sell an offer of Al-Rabiaa's.
   String notSoldBecause(NojoomUnfiled u) => u.hqTookOff
       ? p('Taken off by HQ', 'أزالتها الإدارة')
       : u.isReceiver
@@ -163,56 +282,87 @@ class NojoomStrings {
               ? p('BeIN — added by hand', 'BeIN — تُضاف يدوياً')
               : p('Governorate not recognised', 'محافظة غير معروفة');
 
-  // Nojoom's catalogue (on the Suppliers page)
-  String get catalogue => p('Nojoom\'s catalogue', 'كتالوج نجوم');
-  String get catalogueHelp => p(
-      'The cards Nojoom sells us: what each one costs us, Nojoom\'s public price, and whether Nojoom still has any. Read from Nojoom every 15 minutes.',
-      'البطاقات التي تبيعها لنا نجوم: كلفة كل بطاقة علينا، وسعر نجوم العام، وهل ما زالت متوفرة لديها. تُقرأ من نجوم كل 15 دقيقة.');
-  String get catalogueEmpty => p('Nothing read from Nojoom yet. Press «Check now».', 'لم يُقرأ شيء من نجوم بعد. اضغط «تحديث الآن».');
-  String get governorate => p('Governorate', 'المحافظة');
-  String get publicPriceColumn => p('Public price', 'السعر العام');
-  String get stock => p('Stock', 'التوفر');
-  String get soldOut => p('Sold out', 'نفدت');
-  String get nowhere => p('Not sold in any governorate.', 'لا تُباع في أي محافظة.');
-  String get options => p('Options', 'خيارات');
-  String get openCards => p('Put cards on sale or take them off', 'عرض البطاقات للبيع أو إيقافها');
-  String get openPrices => p('Set what shops pay', 'تحديد ما تدفعه المتاجر');
-  String stopIn(String gov) => p('Stop selling in: $gov', 'إيقاف البيع في: $gov');
-  String get stop => p('Stop selling', 'إيقاف البيع');
-  String stopConfirm(String card, String gov) => p(
-      'Shops stop seeing «$card» in: $gov. You can put it back later from «$unfiled».',
-      'لن ترى المتاجر «$card» في: $gov. يمكنك إعادتها لاحقاً من «$unfiled».');
-  String stopped(String card, String gov) => p('«$card» is no longer sold in: $gov', 'توقف بيع «$card» في: $gov');
-  String get unfiledHere => p('Nojoom has these too, but our shops do not see them.', 'لدى نجوم هذه أيضاً، لكن متاجرنا لا تراها.');
-  String get sellIt => p('Sell in our shops', 'بيعها في متاجرنا');
-  String get sellAs => p('Sell it as this card', 'تُباع كهذه البطاقة');
-  String get sellWhere => p('In this governorate', 'في هذه المحافظة');
-  String get choose => p('Choose', 'اختر');
-  String sold(String card, String gov) => p('«$card» is now sold in: $gov', '«$card» تُباع الآن في: $gov');
-  String soldWaiting(String card) => p('Added to «$card». Put that card on sale so shops see it.',
-      'أُضيفت إلى «$card». اعرض هذه البطاقة للبيع لتراها المتاجر.');
-  String get noCardToSellAs => p(
-      'To sell one of these, first set a card to «bought from Nojoom» in the catalog.',
-      'لبيع أي منها، اضبط أولاً بطاقة على «تُشترى من نجوم» في الكتالوج.');
-  String showAll(int n) => p('Show all ($n)', 'عرض الكل ($n)');
+  // Prices
+  String get onlyHq => p('Only HQ sets these prices. A price left empty follows the one above it.',
+      'الإدارة وحدها تحدد هذه الأسعار. السعر الفارغ يتبع السعر الأعلى منه.');
+  String side(NojoomSide side) => side == NojoomSide.cost ? paysHq : shopsPay;
+  String get paysHq => p('Main agent pays HQ', 'الوكيل يدفع للإدارة');
+  String get shopsPay => p('Shops pay', 'المتجر يدفع');
+  String get forEveryone => p('Prices for everyone', 'الأسعار للجميع');
+  String get forEveryoneHelp => p('They hold for every agent without a price of its own.', 'تسري على كل وكيل ليس له سعر خاص.');
+  String get publicPrices => p('Al-Rabiaa\'s public prices', 'أسعار الرابعة العامة');
+  String get own => p('Own price', 'سعر خاص');
+  String get follows => p('Follows', 'يتبع');
+  String get agentPrices => p('Agents\' prices', 'أسعار الوكلاء');
+  String get agentPricesHelp => p(
+      'Open an agent to give it a price. Everyone under it follows, except a sub-agent with a price of its own.',
+      'افتح وكيلاً لتحدد له سعراً. يتبعه كل من تحته، إلا وكيلاً فرعياً له سعر خاص.');
+  String get noAgents => p('No agents yet.', 'لا يوجد وكلاء بعد.');
+  String get followsEveryone => p('Follows the prices for everyone', 'يتبع الأسعار للجميع');
+  String followsOf(String name) => p('Follows $name', 'يتبع $name');
+  String subAgents(int n) => p('Sub-agents ($n)', 'الوكلاء الفرعيون ($n)');
+  String get byGovernorate => p('By governorate', 'حسب المحافظة');
+  String get perGovernorate => p('A different price per governorate', 'سعر مختلف لكل محافظة');
+  String get notPriced => p('No price', 'بلا سعر');
+  String get editorHelpHq => p(
+      'One number per governorate. Empty = Al-Rabiaa\'s public price.',
+      'رقم لكل محافظة. الحقل الفارغ = سعر الرابعة العام.');
+  String get editorHelpMain => p(
+      'What this main agent pays HQ for a card, and what its shops pay. Empty = the prices for everyone.',
+      'ما يدفعه هذا الوكيل للإدارة عن البطاقة، وما تدفعه متاجره. الحقل الفارغ = الأسعار للجميع.');
+  String get editorHelpSub => p(
+      'What this sub-agent\'s shops pay. Empty = its main agent\'s price.',
+      'ما تدفعه متاجر هذا الوكيل الفرعي. الحقل الفارغ = سعر وكيله الرئيسي.');
+  String get followAll => p('Follow the level above', 'اتباع المستوى الأعلى');
+  String get followPublic => p('Follow the public prices', 'اتباع الأسعار العامة');
+  String get followConfirmTitle => p('Drop every own price?', 'حذف كل الأسعار الخاصة؟');
+  String get followConfirmBody => p('Every card goes back to following the level above.',
+      'تعود كل البطاقات إلى اتباع المستوى الأعلى.');
+  String get hasOwn => p('Has its own prices', 'له أسعار خاصة');
+  String get followsAbove => p('Follows the level above on every card', 'يتبع المستوى الأعلى في كل البطاقات');
+  String get belowVendor => p('HQ loses here', 'الإدارة تخسر هنا');
+  String get belowCost => p('The main agent loses here', 'الوكيل يخسر هنا');
+  String get abovePublic => p('Above the public price', 'أعلى من السعر العام');
+  String savedLosing(int n) => p('Saved, but $n of the prices lose money. They are marked in red.',
+      'حُفظت، لكن $n من الأسعار خاسرة. وهي معلّمة بالأحمر.');
+  String get pricesSaved => p('Prices saved', 'تم حفظ الأسعار');
+  String get noChanges => p('Nothing changed', 'لا توجد تغييرات');
+  String get notOnSale => p('Not on sale', 'غير معروضة');
+  String get noCards => p('No Al-Rabiaa cards yet.', 'لا توجد بطاقات للرابعة بعد.');
+  String get lossesTitle => p('Prices that lose money', 'أسعار خاسرة');
+  String loss(NojoomLoss l, String pays, String costs) => l.hqLoses
+      ? p('${lossWho(l)} pays HQ $pays, and HQ pays Al-Rabiaa $costs', '${lossWho(l)}: يدفع للإدارة $pays، والإدارة تدفع للرابعة $costs')
+      : p('${lossWho(l)}: shops pay $pays, and the main agent pays HQ $costs', '${lossWho(l)}: يدفع المتجر $pays، ويدفع الوكيل للإدارة $costs');
+  String lossWho(NojoomLoss l) => (l.entityName ?? '').isEmpty ? p('Everyone', 'الجميع') : l.entityName!;
 
-  // Report
-  String get today => p('Today', 'اليوم');
-  String get thisMonth => p('This month', 'هذا الشهر');
-  String get lastMonth => p('Last month', 'الشهر الماضي');
+  // Accounts
   String get cardsSold => p('Cards sold', 'البطاقات المباعة');
-  String get paid => p('Paid by shops', 'ما دفعته المتاجر');
-  String get soldByYou => p('Sold by you', 'بعتها أنت');
-  String get soldUnder => p('Sold under you', 'بيعت تحتك');
-  String get cost => p('Paid to Nojoom', 'المدفوع لنجوم');
-  String get margin => p('Margin', 'الربح');
-  String get inDoubt => p('Waiting for Nojoom', 'بانتظار نجوم');
-  String get needsReview => p('Need HQ review', 'تحتاج مراجعة الإدارة');
+  String get paidByShops => p('Paid by the shops', 'دفعته المتاجر');
+  String get paidToHq => p('Main agents paid HQ', 'دفعه الوكلاء للإدارة');
+  String get agentPaidHq => p('Main agent paid HQ', 'دفعه الوكيل للإدارة');
+  String get youPaidHq => p('You paid HQ', 'دفعته للإدارة');
+  String get paidToVendor => p('Paid to Al-Rabiaa', 'دُفع للرابعة');
+  String get hqProfit => p('HQ\'s profit', 'ربح الإدارة');
+  String get agentProfit => p('Main agent\'s profit', 'ربح الوكيل');
+  String get profit => p('Profit', 'الربح');
+  String get yourProfit => p('Your profit', 'ربحك');
+  String get inDoubt => p('Waiting for Al-Rabiaa', 'بانتظار الرابعة');
+  String get needsReview => p('Need HQ', 'تحتاج الإدارة');
   String get refunded => p('Refunded', 'مُرجعة');
   String get byCard => p('By card', 'حسب البطاقة');
   String get byAccount => p('By account', 'حسب الحساب');
-  String get balanceMoves => p('Balance in the period', 'الرصيد خلال الفترة');
-  String get tookBack => p('Taken back', 'مسترجع');
-  String get noSales => p('No Nojoom sales in this period.', 'لا توجد مبيعات نجوم في هذه الفترة.');
-  String cardsN(int n) => p('$n card(s)', '$n بطاقة');
+  String get byMainAgent => p('By main agent', 'حسب الوكيل الرئيسي');
+  String get noSales => p('No sales in this period.', 'لا توجد مبيعات في هذه الفترة.');
+
+  // A main agent's own page
+  String get mineSubtitle => p('HQ gives you an amount of these cards and sets every price',
+      'تمنحك الإدارة مبلغاً من هذه البطاقات وتحدد كل الأسعار');
+  String get mineLeft => p('Left for your shops to sell', 'المتبقي لتبيعه متاجرك');
+  String get mineWhole => p('Your shops sell from HQ\'s whole wallet', 'تبيع متاجرك من محفظة الإدارة كلها');
+  String get mineHelp => p(
+      'Each sale takes what you pay HQ for the card. Your shops pay from their normal balance.',
+      'كل بيع يأخذ ما تدفعه للإدارة عن البطاقة. وتدفع متاجرك من رصيدها العادي.');
+  String get minePrices => p('Prices', 'الأسعار');
+  String get youPay => p('You pay HQ', 'تدفع للإدارة');
+  String get notOpened => p('HQ has not opened any of these cards for you yet.', 'لم تفتح لك الإدارة أياً من هذه البطاقات بعد.');
 }

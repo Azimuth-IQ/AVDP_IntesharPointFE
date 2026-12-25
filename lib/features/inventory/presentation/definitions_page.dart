@@ -120,7 +120,7 @@ class _DefinitionsPageState extends ConsumerState<DefinitionsPage> {
     String? selectedCompanyId =
         (existing != null && existing.companyId.isNotEmpty) ? existing.companyId : null;
     String imageUrl = existing?.imageUrl ?? '';
-    // Supplier (live) category: bought from Nojoom at the moment of sale, never uploaded.
+    // Supplier (live) category: bought from Al-Rabiaa at the moment of sale, never uploaded.
     // Offered only while suppliers are switched on, or to switch an existing one back.
     final auth = ref.read(authStateProvider).valueOrNull;
     final suppliersOn = auth is AuthAuthenticated && auth.entity.suppliersEnabled;
@@ -886,10 +886,10 @@ class _DefinitionFormSheetState extends State<_DefinitionFormSheet> {
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
                 value: _live,
-                title: Text(ar ? 'تُشترى من نجوم الرابعة عند البيع' : 'Bought from Nojoom when sold'),
+                title: Text(ar ? 'تُشترى من الرابعة عند البيع' : 'Bought from Al-Rabiaa when sold'),
                 subtitle: Text(ar
-                    ? 'لا تُرفع لها بطاقات: تُشترى بطاقة من المورّد لحظة البيع وتُدفع من رصيد نجوم للبائع. اربطها بعرض من صفحة الموردين.'
-                    : 'No cards are uploaded: one is bought from the supplier at the moment of sale and paid from the seller\'s Nojoom balance. Link it to an offer on the Suppliers page.'),
+                    ? 'لا تُرفع لها كروت: يُشترى كارت من الرابعة لحظة البيع، ويدفع المتجر من رصيده العادي. تُفتح وتُسعَّر من صفحة «الرابعة».'
+                    : 'No cards are uploaded: one is bought from Al-Rabiaa at the moment of sale, and the shop pays from its normal balance. Open and price it on the «Al-Rabiaa» page.'),
                 onChanged: (v) {
                   setState(() => _live = v);
                   widget.onLiveChanged(v);

@@ -2,9 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:inteshar/app/theme.dart';
 import 'package:inteshar/core/api/api_client.dart';
-import 'package:inteshar/core/geo/governorates.dart';
+import 'package:inteshar/core/auth/capabilities.dart';
 import 'package:inteshar/core/utils/arabic_search.dart';
 import 'package:inteshar/core/utils/formatters.dart';
+import 'package:inteshar/features/auth/application/auth_controller.dart';
 import 'package:inteshar/features/suppliers/data/nojoom_repository.dart';
 import 'package:inteshar/features/suppliers/domain/nojoom_models.dart';
 import 'package:inteshar/features/suppliers/presentation/nojoom_prices_editor.dart';
@@ -14,10 +15,9 @@ import 'package:inteshar/shared/widgets/design_system.dart';
 import 'package:inteshar/shared/widgets/empty_state.dart';
 import 'package:inteshar/shared/widgets/error_state.dart';
 
-/// HQ's Nojoom prices, agent first (PROD-133; the owner, 24 Dec 2026). The tab used to open on HQ's own list — one
-/// field per governorate — and an agent's prices sat behind a button on the Balance tab, where nobody found them.
-/// Now: HQ's price on top (for everyone without one of their own), then every main agent with its sub-agents. Open
-/// one, give the card a price, and every account under it follows; each line says whose price it is.
+/// The prices of Al-Rabiaa's cards, which only HQ sets (PROD-133; the owner, 25 Dec 2026). On top the ones that lose
+/// money, then the prices for everyone, then every main agent with its sub-agents: open one, give the card a price,
+/// and every account under it follows; each line says whose price it is.
 class NojoomPricesView extends ConsumerStatefulWidget {
   const NojoomPricesView({super.key});
 
@@ -32,6 +32,7 @@ class _NojoomPricesViewState extends ConsumerState<NojoomPricesView> {
   final _search = TextEditingController();
   NojoomPricePage? _hq;
   List<NojoomPricedAccount> _accounts = const [];
+  List<NojoomLoss> _losses = const [];
   Object? _error;
   bool _loading = true;
 
@@ -39,6 +40,7 @@ class _NojoomPricesViewState extends ConsumerState<NojoomPricesView> {
   final Set<String> _open = {};
 
   NojoomRepository get _repo => NojoomRepository(ref.read(apiClientProvider));
+  bool get _mayEdit => ref.read(authStateProvider).signedIn?.can({Capability.MANAGE_PRICING}) ?? false;
 
   @override
   void initState() {
@@ -58,11 +60,12 @@ class _NojoomPricesViewState extends ConsumerState<NojoomPricesView> {
       _error = null;
     });
     try {
-      final both = await Future.wait<Object>([_repo.prices(), _repo.priceAccounts()]);
+      final all = await Future.wait<Object>([_repo.prices(), _repo.priceAccounts(), _repo.losses()]);
       if (!mounted) return;
       setState(() {
-        _hq = both[0] as NojoomPricePage;
-        _accounts = both[1] as List<NojoomPricedAccount>;
+        _hq = all[0] as NojoomPricePage;
+        _accounts = all[1] as List<NojoomPricedAccount>;
+        _losses = all[2] as List<NojoomLoss>;
         _loading = false;
       });
     } catch (e) {
@@ -87,8 +90,8 @@ class _NojoomPricesViewState extends ConsumerState<NojoomPricesView> {
     final s = NojoomStrings.of(context);
     final hq = _hq;
     if (_loading && hq == null) return const Center(child: CircularProgressIndicator());
-    if (_error != null) return ErrorState(error: _error!, onRetry: _load);
-    if (hq == null || hq.rows.isEmpty) return EmptyState(message: s.noCards, dense: true);
+    if (hq == null) return ErrorState(error: _error!, onRetry: _load);
+    if (hq.rows.isEmpty) return EmptyState(message: s.noCards, dense: true);
 
     final mainIds = {for (final a in _accounts) if (a.type == 'AGENT1') a.entityId};
     final mains = <NojoomPricedAccount>[];
@@ -115,20 +118,53 @@ class _NojoomPricesViewState extends ConsumerState<NojoomPricesView> {
       }
     }
 
+    final top = [if (_losses.isNotEmpty) _lossesCard(s), _hqCard(s, hq), _agentsHeader(s, mains.isNotEmpty)];
     return RefreshIndicator(
       onRefresh: _load,
       child: ListView.separated(
         padding: const EdgeInsetsDirectional.fromSTEB(16, 4, 16, 32),
-        itemCount: 2 + (shown.isEmpty ? 1 : shown.length),
+        itemCount: top.length + (shown.isEmpty ? 1 : shown.length),
         separatorBuilder: (_, _) => const SizedBox(height: 12),
         itemBuilder: (context, i) {
-          if (i == 0) return _hqCard(s, hq);
-          if (i == 1) return _agentsHeader(s, mains.isNotEmpty);
+          if (i < top.length) return top[i];
           if (shown.isEmpty) return EmptyState(message: mains.isEmpty ? s.noAgents : s.noMatch, dense: true);
-          final (main, subs, open) = shown[i - 2];
+          final (main, subs, open) = shown[i - top.length];
           return _agentCard(s, main, subs, open);
         },
       ),
+    );
+  }
+
+  /// Each price that loses money, who pays it and what the card costs. A tap opens where it is set.
+  Widget _lossesCard(NojoomStrings s) {
+    final cs = Theme.of(context).colorScheme;
+    return InkCard(
+      key: const ValueKey('nojoom-losses'),
+      ruleColor: context.status.danger,
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        SectionLabel(s.lossesTitle, padding: const EdgeInsets.only(bottom: 4)),
+        for (final l in _losses)
+          InkWell(
+            borderRadius: BorderRadius.circular(IntesharRadii.sm),
+            onTap: () => l.entityId == null
+                ? _edit(title: s.forEveryone)
+                : _edit(entityId: l.entityId, title: '${s.prices} · ${s.lossWho(l)}'),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Row(children: [
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text('${l.name.isEmpty ? l.sku : l.name} · ${s.gov(l.governorate)}',
+                        style: IntesharType.sans(14, color: cs.onSurface, w: FontWeight.w700)),
+                    Text(s.loss(l, Formatters.money(l.pays), Formatters.money(l.costs)),
+                        style: IntesharType.sans(13, color: context.status.danger)),
+                  ]),
+                ),
+                Icon(Icons.chevron_right, color: cs.onSurfaceVariant),
+              ]),
+            ),
+          ),
+      ]),
     );
   }
 
@@ -136,22 +172,24 @@ class _NojoomPricesViewState extends ConsumerState<NojoomPricesView> {
     final cs = Theme.of(context).colorScheme;
     return InkCard(
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        SectionLabel(s.hqPrice),
-        Text(s.hqPriceHelp, style: IntesharType.sans(13, color: cs.onSurfaceVariant)),
+        SectionLabel(s.forEveryone, padding: const EdgeInsets.only(bottom: 4)),
+        Text('${s.forEveryoneHelp} ${s.onlyHq}', style: IntesharType.sans(13, color: cs.onSurfaceVariant)),
         const SizedBox(height: 8),
-        Row(children: [
-          StampPill(
-            label: hq.synced ? s.followsNojoom : s.own,
-            color: hq.synced ? context.status.neutral : context.tones.brand,
-            filled: !hq.synced,
-          ),
-          const Spacer(),
-          TextButton(
-            key: const ValueKey('nojoom-prices-hq'),
-            onPressed: () => _edit(title: s.hqPrice),
-            child: Text(s.edit),
-          ),
-        ]),
+        SizedBox(
+          width: double.infinity,
+          child: Wrap(alignment: WrapAlignment.spaceBetween, crossAxisAlignment: WrapCrossAlignment.center, children: [
+            StampPill(
+              label: hq.follows ? s.publicPrices : s.own,
+              color: hq.follows ? context.status.neutral : context.tones.brand,
+              filled: !hq.follows,
+            ),
+            TextButton(
+              key: const ValueKey('nojoom-prices-hq'),
+              onPressed: () => _edit(title: s.forEveryone),
+              child: Text(_mayEdit ? s.edit : s.prices),
+            ),
+          ]),
+        ),
       ]),
     );
   }
@@ -180,7 +218,7 @@ class _NojoomPricesViewState extends ConsumerState<NojoomPricesView> {
     return InkCard(
       density: CardDensity.dense,
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        _agentLine(s, main, follows: s.followsHq),
+        _agentLine(s, main, follows: s.followsEveryone),
         if (subs.isNotEmpty) ...[
           Divider(height: 1, color: cs.outlineVariant),
           TextButton.icon(
@@ -193,7 +231,7 @@ class _NojoomPricesViewState extends ConsumerState<NojoomPricesView> {
             for (final c in subs)
               Padding(
                 padding: const EdgeInsetsDirectional.only(start: 16),
-                child: _agentLine(s, c, follows: main.own.isEmpty ? s.followsHq : s.followsOf(_name(main))),
+                child: _agentLine(s, c, follows: main.own.isEmpty ? s.followsEveryone : s.followsOf(_name(main))),
               ),
         ],
       ]),
@@ -202,7 +240,6 @@ class _NojoomPricesViewState extends ConsumerState<NojoomPricesView> {
 
   Widget _agentLine(NojoomStrings s, NojoomPricedAccount a, {required String follows}) {
     final cs = Theme.of(context).colorScheme;
-    final lang = Localizations.localeOf(context).languageCode;
     final name = _name(a);
     final more = a.own.length - _pricesShown;
     return InkWell(
@@ -222,7 +259,10 @@ class _NojoomPricesViewState extends ConsumerState<NojoomPricesView> {
                 Text(s.typeLabel(a.type), style: IntesharType.sans(13, color: cs.onSurfaceVariant)),
                 for (final p in a.own.take(_pricesShown))
                   Text(
-                    '${p.name}${p.governorate == null ? '' : ' · ${governorateLabel(p.governorate!, lang)}'}: ${Formatters.money(p.price)}',
+                    '${p.name.isEmpty ? p.sku : p.name}${p.governorate == null ? '' : ' · ${s.gov(p.governorate)}'}: ${[
+                      if (p.cost != null) '${s.paysHq} ${Formatters.money(p.cost!)}',
+                      if (p.price != null) '${s.shopsPay} ${Formatters.money(p.price!)}',
+                    ].join(' · ')}',
                     style: IntesharType.sans(13, color: cs.onSurface, w: FontWeight.w700),
                   ),
                 if (more > 0) Text('+$more', style: IntesharType.sans(13, color: cs.onSurfaceVariant)),

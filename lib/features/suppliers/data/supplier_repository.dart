@@ -2,14 +2,33 @@ import 'package:inteshar/core/api/api_client.dart';
 import 'package:inteshar/core/api/endpoints.dart';
 import 'package:inteshar/features/suppliers/domain/supplier_models.dart';
 
-/// HQ supplier desk (`/api/supplier/**`). HQ-only server-side.
+/// HQ's connection to the supplier (`/api/supplier/**`). HQ-only server-side.
 class SupplierRepository {
   final ApiClient _api;
   SupplierRepository(this._api);
 
+  static SupplierStatus _status(Object? d) => SupplierStatus.fromJson((d as Map).cast<String, dynamic>());
+
   Future<SupplierStatus> status() async {
     final r = await _api.get(Endpoints.supplierStatus);
-    return _api.unwrap(r, (d) => SupplierStatus.fromJson((d as Map).cast<String, dynamic>()));
+    return _api.unwrap(r, _status);
+  }
+
+  /// Off = no shop sees the supplier's cards; every amount and price stays.
+  Future<SupplierStatus> setConnected(bool on) => _set(Endpoints.supplierConnection, {'connected': on});
+
+  /// Asks the supplier now; the answer also carries the start of our key.
+  Future<SupplierStatus> test() => _set(Endpoints.supplierTest, null);
+
+  /// HQ's own limit for a wallet that has none; null removes it.
+  Future<SupplierStatus> setLimit(double? amount) => _set(Endpoints.supplierLimit, {'amount': amount});
+
+  /// HQ is told when the wallet falls below [amount]; null removes it.
+  Future<SupplierStatus> setLowBelow(double? amount) => _set(Endpoints.supplierLowBelow, {'amount': amount});
+
+  Future<SupplierStatus> _set(String path, Map<String, dynamic>? body) async {
+    final r = await _api.post(path, data: body);
+    return _api.unwrap(r, _status);
   }
 
   /// Pulls the supplier's catalog now; returns how many offers it saw.
@@ -18,7 +37,7 @@ class SupplierRepository {
     return _api.unwrap(r, (d) => (d as num?)?.toInt() ?? 0);
   }
 
-  /// Sells one of Nojoom's offers as our card [sku] in [governorate] (null = in every governorate).
+  /// Sells one of the supplier's offers as our card [sku] in [governorate] (null = in every governorate).
   Future<void> map(String offerId, String sku, String? governorate) async {
     final r = await _api.post(Endpoints.supplierOfferMap, data: {
       'offerId': offerId,
@@ -61,13 +80,13 @@ class SupplierRepository {
     return _api.unwrap(r, (d) => SupplierStatement.fromJson((d as Map).cast<String, dynamic>()));
   }
 
-  /// Reads the month's days from Nojoom again in the background; returns the statement as it stands.
+  /// Reads the month's days from the supplier again in the background; returns the statement as it stands.
   Future<SupplierStatement> refreshStatement({String? month}) async {
     final r = await _api.post(Endpoints.supplierStatementRefresh, params: {'month': ?month});
     return _api.unwrap(r, (d) => SupplierStatement.fromJson((d as Map).cast<String, dynamic>()));
   }
 
-  /// Asks Nojoom again about every unconfirmed sale. The server does the same by itself every minute.
+  /// Asks the supplier again about every unconfirmed sale. The server does the same by itself every minute.
   Future<SupplierCheck> reconcile() async {
     final r = await _api.post(Endpoints.supplierReconcile);
     return _api.unwrap(r, (d) => SupplierCheck.fromJson(((d as Map?) ?? const {}).cast<String, dynamic>()));
@@ -84,6 +103,7 @@ class SupplierRepository {
     String bein = 'NONE',
     int remaining = 1,
     int latencyMs = 0,
+    bool down = false,
   }) async {
     final r = await _api.post(Endpoints.supplierSimulatorFaults, data: {
       'hold': hold,
@@ -91,11 +111,12 @@ class SupplierRepository {
       'bein': bein,
       'remaining': remaining,
       'latencyMs': latencyMs,
+      'down': down,
     });
     return _api.unwrap(r, (d) => SimulatorState.fromJson((d as Map).cast<String, dynamic>()));
   }
 
-  /// Simulator: Nojoom's team refunds a card (a refund row in their list).
+  /// Simulator: the supplier's team refunds a card (a refund row in their list).
   Future<SimulatorState> simulateRefund(String cardId) async {
     final r = await _api.post(Endpoints.supplierSimulatorRefund, data: {'cardId': cardId});
     return _api.unwrap(r, (d) => SimulatorState.fromJson((d as Map).cast<String, dynamic>()));

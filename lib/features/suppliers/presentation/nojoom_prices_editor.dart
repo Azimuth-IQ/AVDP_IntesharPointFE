@@ -2,19 +2,21 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:inteshar/app/theme.dart';
 import 'package:inteshar/core/api/api_client.dart';
-import 'package:inteshar/core/geo/governorates.dart';
+import 'package:inteshar/core/auth/capabilities.dart';
 import 'package:inteshar/core/utils/formatters.dart';
+import 'package:inteshar/features/auth/application/auth_controller.dart';
 import 'package:inteshar/features/suppliers/data/nojoom_repository.dart';
 import 'package:inteshar/features/suppliers/domain/nojoom_models.dart';
 import 'package:inteshar/features/suppliers/presentation/nojoom_strings.dart';
+import 'package:inteshar/features/suppliers/presentation/nojoom_widgets.dart';
 import 'package:inteshar/shared/widgets/app_snackbar.dart';
 import 'package:inteshar/shared/widgets/confirm_dialog.dart';
 import 'package:inteshar/shared/widgets/design_system.dart';
 import 'package:inteshar/shared/widgets/empty_state.dart';
 import 'package:inteshar/shared/widgets/error_state.dart';
 
-/// Opens one account's prices over the page it was asked from ([entityId] null = HQ's own). The sheet has a messenger
-/// of its own: a toast on the page below — «saved», or the warning that a price is under our cost — would sit
+/// Opens one account's prices over the page it was asked from ([entityId] null = HQ's, for everyone). The sheet has a
+/// messenger of its own: a toast on the page below — «saved», or the warning that a price loses money — would sit
 /// under the sheet, unseen.
 Future<void> showNojoomPrices(BuildContext context, {String? entityId, required String title}) => showModalBottomSheet<void>(
       context: context,
@@ -30,13 +32,16 @@ Future<void> showNojoomPrices(BuildContext context, {String? entityId, required 
       ),
     );
 
-/// HQ's Nojoom prices for one account (PROD-133). What a shop pays: its sub-agent's price, else its main agent's,
-/// else HQ's. Only HQ opens this; a price below what Nojoom charges us is saved with a warning.
+/// The prices HQ sets for one account (PROD-133; the owner, 25 Dec: only HQ sets them, at every level). A card has
+/// two: what the main agent pays HQ, and what the shops pay.
 ///
-/// * A main agent or sub-agent ([entityId]): ONE price per card, in every governorate it sells in (the owner,
-///   24 Dec) — empty = follows the level above. Under it, what its shops pay in each governorate, with our cost and
-///   the public price; a governorate can be given a price of its own.
-/// * HQ itself ([entityId] null): one price per governorate, as Nojoom prices its cards — empty = Nojoom's public price.
+/// * HQ's own page ([entityId] null): the numbers for everyone, one per governorate, as Al-Rabiaa prices its cards —
+///   empty = the public price.
+/// * A main agent: both numbers, for every governorate at once or one by one — empty = the numbers for everyone.
+/// * A sub-agent: only what its shops pay — empty = its main agent's number.
+///
+/// Under each governorate stand our cost and the public price, and a red line when what is typed loses money. Such a
+/// price is saved all the same: it is HQ's to decide.
 class NojoomPricesEditor extends ConsumerStatefulWidget {
   final String? entityId;
   final String title;
@@ -57,13 +62,12 @@ class _NojoomPricesEditorState extends ConsumerState<NojoomPricesEditor> {
   final Set<String> _split = {};
 
   NojoomRepository get _repo => NojoomRepository(ref.read(apiClientProvider));
+  bool get _mayEdit => ref.read(authStateProvider).signedIn?.can({Capability.MANAGE_PRICING}) ?? false;
 
-  static String _key(String sku, String? governorate) => '$sku|${governorate ?? ''}';
+  static String _key(String sku, String? governorate, NojoomSide side) => '$sku|${governorate ?? ''}|${side.name}';
 
-  /// The field of a card's one price, in every governorate.
-  static String _allKey(String sku) => _key(sku, NojoomPriceIn.everywhere);
-
-  static bool _isHq(NojoomPricePage page) => page.entityType == 'INTESHAR';
+  /// The field of a card's one number for every governorate.
+  static String _allKey(String sku, NojoomSide side) => _key(sku, NojoomPriceIn.everywhere, side);
 
   static List<List<NojoomPriceRow>> _cards(NojoomPricePage page) {
     final by = <String, List<NojoomPriceRow>>{};
@@ -100,18 +104,26 @@ class _NojoomPricesEditorState extends ConsumerState<NojoomPricesEditor> {
         _ctrls[key] = TextEditingController(text: price == null ? '' : Formatters.money(price));
     for (final rows in _cards(page)) {
       final first = rows.first;
-      if (!_isHq(page)) {
-        // Sold in one governorate only: one field, whichever way its price was saved.
-        final one = rows.length == 1;
-        put(_allKey(first.sku), one ? first.own ?? first.ownAll : first.ownAll);
-        if (one) continue;
-        if (rows.any((r) => r.own != null)) _split.add(first.sku);
-      }
-      for (final r in rows) {
-        put(_key(r.sku, r.governorate), r.own);
+      for (final side in page.sides) {
+        if (!page.isHq) {
+          // Sold in one governorate only: one field, whichever way its number was saved.
+          final p = first.side(side);
+          put(_allKey(first.sku, side), rows.length == 1 ? p.own ?? p.ownAll : p.ownAll);
+          if (rows.length == 1) continue;
+          if (rows.any((r) => r.side(side).own != null)) _split.add(first.sku);
+        }
+        for (final r in rows) {
+          put(_key(r.sku, r.governorate, side), r.side(side).own);
+        }
       }
     }
   }
+
+  void _show(NojoomPricePage page) => setState(() {
+        _page = page;
+        _bind(page);
+        _loading = false;
+      });
 
   Future<void> _load() async {
     setState(() {
@@ -120,12 +132,7 @@ class _NojoomPricesEditorState extends ConsumerState<NojoomPricesEditor> {
     });
     try {
       final page = await _repo.prices(entityId: widget.entityId);
-      if (!mounted) return;
-      setState(() {
-        _page = page;
-        _bind(page);
-        _loading = false;
-      });
+      if (mounted) _show(page);
     } catch (e) {
       if (mounted) {
         setState(() {
@@ -141,26 +148,32 @@ class _NojoomPricesEditorState extends ConsumerState<NojoomPricesEditor> {
     bool changed(double? before, double? after) => before?.roundToDouble() != after?.roundToDouble();
     for (final rows in _cards(page)) {
       final first = rows.first;
-      if (!_isHq(page)) {
-        final all = _typed(_allKey(first.sku));
-        if (rows.length == 1) {
-          if (!changed(first.own ?? first.ownAll, all)) continue;
-          out.add(NojoomPriceIn(first.sku, NojoomPriceIn.everywhere, all));
-          if (first.own != null) out.add(NojoomPriceIn(first.sku, first.governorate, null));
-          continue;
+      for (final side in page.sides) {
+        if (!page.isHq) {
+          final was = first.side(side);
+          final all = _typed(_allKey(first.sku, side));
+          if (rows.length == 1) {
+            if (!changed(was.own ?? was.ownAll, all)) continue;
+            out.add(NojoomPriceIn(first.sku, NojoomPriceIn.everywhere, side, all));
+            if (was.own != null) out.add(NojoomPriceIn(first.sku, first.governorate, side, null));
+            continue;
+          }
+          if (changed(was.ownAll, all)) out.add(NojoomPriceIn(first.sku, NojoomPriceIn.everywhere, side, all));
         }
-        if (changed(first.ownAll, all)) out.add(NojoomPriceIn(first.sku, NojoomPriceIn.everywhere, all));
-      }
-      for (final r in rows) {
-        final typed = _typed(_key(r.sku, r.governorate));
-        if (changed(r.own, typed)) out.add(NojoomPriceIn(r.sku, r.governorate, typed));
+        for (final r in rows) {
+          final typed = _typed(_key(r.sku, r.governorate, side));
+          if (changed(r.side(side).own, typed)) out.add(NojoomPriceIn(r.sku, r.governorate, side, typed));
+        }
       }
     }
     return out;
   }
 
-  /// What the account's shops would pay in a governorate with what is typed now.
-  double? _pays(NojoomPriceRow r) => _typed(_key(r.sku, r.governorate)) ?? _typed(_allKey(r.sku)) ?? r.inherited;
+  /// What would be paid in a governorate with what is typed now. A sub-agent's page has no field for what is paid to
+  /// HQ: that is its main agent's number.
+  double? _pays(NojoomPricePage page, NojoomPriceRow r, NojoomSide side) => page.sides.contains(side)
+      ? _typed(_key(r.sku, r.governorate, side)) ?? _typed(_allKey(r.sku, side)) ?? r.side(side).inherited
+      : r.side(side).now;
 
   Future<void> _save(NojoomStrings s) async {
     final page = _page;
@@ -172,17 +185,10 @@ class _NojoomPricesEditorState extends ConsumerState<NojoomPricesEditor> {
     }
     setState(() => _saving = true);
     try {
-      final r = await _repo.setPrices(page.entityId, changes);
+      final now = await _repo.setPrices(page.entityId, changes);
       if (!mounted) return;
-      setState(() {
-        _page = r.page;
-        _bind(r.page);
-      });
-      if (r.below > 0) {
-        showError(context, s.belowCostSaved(r.below));
-      } else {
-        showOk(context, s.pricesSaved);
-      }
+      _show(now);
+      now.losing > 0 ? showError(context, s.savedLosing(now.losing)) : showOk(context, s.pricesSaved);
     } catch (e) {
       if (mounted) showError(context, e);
     } finally {
@@ -193,23 +199,19 @@ class _NojoomPricesEditorState extends ConsumerState<NojoomPricesEditor> {
   Future<void> _follow(NojoomStrings s) async {
     final page = _page;
     if (page == null) return;
-    final isHq = _isHq(page);
     final ok = await showConfirm(
       context,
       title: s.followConfirmTitle,
       body: s.followConfirmBody,
-      confirmLabel: isHq ? s.followNojoom : s.followAll,
+      confirmLabel: page.isHq ? s.followPublic : s.followAll,
       destructive: true,
     );
     if (!ok || !mounted) return;
     setState(() => _saving = true);
     try {
-      final p = await _repo.syncPrices(page.entityId);
+      final now = await _repo.syncPrices(page.entityId);
       if (!mounted) return;
-      setState(() {
-        _page = p;
-        _bind(p);
-      });
+      _show(now);
       showOk(context, s.pricesSaved);
     } catch (e) {
       if (mounted) showError(context, e);
@@ -224,9 +226,7 @@ class _NojoomPricesEditorState extends ConsumerState<NojoomPricesEditor> {
     final cs = Theme.of(context).colorScheme;
     final page = _page;
     if (_loading && page == null) return const Center(child: CircularProgressIndicator());
-    if (_error != null) return ErrorState(error: _error!, onRetry: _load);
-    if (page == null) return const SizedBox.shrink();
-    final isHq = _isHq(page);
+    if (page == null) return ErrorState(error: _error!, onRetry: _load);
     return Column(children: [
       Padding(
         padding: const EdgeInsetsDirectional.fromSTEB(16, 8, 8, 4),
@@ -241,19 +241,26 @@ class _NojoomPricesEditorState extends ConsumerState<NojoomPricesEditor> {
               onPressed: () => Navigator.maybePop(context),
             ),
           ]),
-          Text(isHq ? s.pricesHelpHq : s.pricesHelpAccount, style: IntesharType.sans(13, color: cs.onSurfaceVariant)),
+          Text(
+            page.isHq
+                ? s.editorHelpHq
+                : page.sides.length == 1
+                    ? s.editorHelpSub
+                    : s.editorHelpMain,
+            style: IntesharType.sans(13, color: cs.onSurfaceVariant),
+          ),
           const SizedBox(height: 6),
           Wrap(spacing: 8, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
             StampPill(
-              label: !page.synced ? s.unsynced : isHq ? s.followsNojoom : s.synced,
-              color: page.synced ? context.status.neutral : context.tones.brand,
+              label: !page.follows ? s.hasOwn : (page.isHq ? s.publicPrices : s.followsAbove),
+              color: page.follows ? context.status.neutral : context.tones.brand,
               filled: false,
             ),
-            if (!page.synced)
+            if (!page.follows && _mayEdit)
               TextButton(
                 key: const ValueKey('nojoom-prices-follow'),
                 onPressed: _saving ? null : () => _follow(s),
-                child: Text(isHq ? s.followNojoom : s.followAll),
+                child: Text(page.isHq ? s.followPublic : s.followAll),
               ),
           ]),
         ]),
@@ -264,141 +271,152 @@ class _NojoomPricesEditorState extends ConsumerState<NojoomPricesEditor> {
             : ListView(
                 padding: const EdgeInsetsDirectional.fromSTEB(16, 4, 16, 16),
                 children: [
-                  for (final rows in _cards(page)) ...[_card(s, rows, isHq), const SizedBox(height: 12)],
+                  for (final rows in _cards(page)) ...[_card(s, page, rows), const SizedBox(height: 12)],
                 ],
               ),
       ),
-      SafeArea(
-        top: false,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
-          child: SizedBox(
-            width: double.infinity,
-            child: FilledButton(
-              key: const ValueKey('nojoom-prices-save'),
-              onPressed: _saving ? null : () => _save(s),
-              child: _saving
-                  ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
-                  : Text(s.save),
+      if (_mayEdit)
+        SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+            child: SizedBox(
+              width: double.infinity,
+              child: FilledButton(
+                key: const ValueKey('nojoom-prices-save'),
+                onPressed: _saving ? null : () => _save(s),
+                child: _saving
+                    ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                    : Text(s.save),
+              ),
             ),
           ),
         ),
-      ),
     ]);
   }
 
-  Widget _card(NojoomStrings s, List<NojoomPriceRow> rows, bool isHq) {
+  Widget _card(NojoomStrings s, NojoomPricePage page, List<NojoomPriceRow> rows) {
     final cs = Theme.of(context).colorScheme;
     final first = rows.first;
-    final one = rows.length == 1;
-    final split = isHq || _split.contains(first.sku);
-    final inherited = {for (final r in rows) r.inherited};
+    final split = page.isHq || _split.contains(first.sku);
     return InkCard(
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
           Expanded(
-            child: Text(first.name.isEmpty ? first.sku : first.name,
-                style: IntesharType.sans(14, color: cs.onSurface, w: FontWeight.w800)),
-          ),
-          if (!first.published) StampPill(label: s.notPublishedShort, color: context.status.warn, filled: false),
-        ]),
-        if (!isHq) ...[
-          const SizedBox(height: 12),
-          Row(children: [
-            Expanded(
-              flex: 3,
-              child: Text(one ? s.price : s.allGovernorates,
-                  style: IntesharType.sans(14, color: cs.onSurface, w: FontWeight.w700)),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              flex: 2,
-              child: _field(s, _allKey(first.sku),
-                  hint: inherited.length > 1
-                      ? s.byGovernorate
-                      : first.inherited == null
-                          ? s.notPriced
-                          : Formatters.money(first.inherited!)),
-            ),
-          ]),
-          const SizedBox(height: 4),
-          Divider(height: 12, color: cs.outlineVariant),
-        ] else
-          const SizedBox(height: 6),
-        for (final r in rows) _governorate(s, r, field: split && !(one && !isHq), isHq: isHq),
-        if (!isHq && !one && !split)
-          TextButton(
-            key: ValueKey('nojoom-price-split-${first.sku}'),
-            onPressed: () => setState(() => _split.add(first.sku)),
-            child: Text(s.perGovernorate),
-          ),
-      ]),
-    );
-  }
-
-  /// A governorate: the public price and our cost there, a warning when what is typed loses money or passes the
-  /// public price, and either a field of its own or what its shops pay.
-  Widget _governorate(NojoomStrings s, NojoomPriceRow r, {required bool field, required bool isHq}) {
-    final cs = Theme.of(context).colorScheme;
-    final lang = Localizations.localeOf(context).languageCode;
-    final pays = _pays(r);
-    final cost = r.vendorPrice ?? 0;
-    final public = r.publicPrice ?? 0;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
-      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Expanded(
-          flex: 3,
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(
-              (r.governorate ?? '').isEmpty ? s.allGovernorates : governorateLabel(r.governorate!, lang),
-              style: IntesharType.sans(13, color: cs.onSurface, w: FontWeight.w700),
-            ),
-            Wrap(spacing: 8, children: [
-              if (public > 0)
-                Text('${s.publicPrice} ${Formatters.money(public)}',
-                    style: IntesharType.sans(12, color: cs.onSurfaceVariant)),
-              if (cost > 0)
-                Text('${s.ourCost} ${Formatters.money(cost)}', style: IntesharType.sans(12, color: cs.onSurfaceVariant)),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(first.name.isEmpty ? first.sku : first.name,
+                  style: IntesharType.sans(14, color: cs.onSurface, w: FontWeight.w800)),
+              if ((first.company ?? '').isNotEmpty)
+                Text(first.company!, style: IntesharType.sans(12, color: cs.onSurfaceVariant)),
             ]),
-            if (pays != null && cost > 0 && pays < cost) ...[
-              const SizedBox(height: 4),
-              StampPill(label: s.belowCost, color: context.status.danger, icon: Icons.warning_amber_rounded),
-            ] else if (pays != null && public > 0 && pays > public) ...[
-              const SizedBox(height: 4),
-              StampPill(label: s.abovePublic, color: context.status.warn, icon: Icons.info_outline),
-            ],
-          ]),
-        ),
-        const SizedBox(width: 8),
-        Expanded(
-          flex: 2,
-          child: field
-              ? _field(s, _key(r.sku, r.governorate), hint: _followed(s, r, isHq))
-              : Text(pays == null ? s.notPriced : s.pays(Formatters.money(pays)),
-                  textAlign: TextAlign.end, style: IntesharType.sans(13, color: cs.onSurface, w: FontWeight.w700)),
-        ),
+          ),
+          if (!first.published) StampPill(label: s.notOnSale, color: context.status.warn, filled: false),
+        ]),
+        const SizedBox(height: 4),
+        if (rows.length == 1 && !page.isHq)
+          _governorate(s, page, first, (side) => _field(s, _allKey(first.sku, side), side, first.side(side).inherited))
+        else ...[
+          if (!page.isHq) ...[
+            _line(
+              Text(s.allGovernorates, style: IntesharType.sans(14, color: cs.onSurface, w: FontWeight.w700)),
+              page,
+              (side) => _field(s, _allKey(first.sku, side), side, first.side(side).inherited,
+                  hint: {for (final r in rows) r.side(side).inherited}.length > 1 ? s.byGovernorate : null),
+            ),
+            Divider(height: 12, color: cs.outlineVariant),
+          ],
+          for (final r in rows)
+            _governorate(
+              s,
+              page,
+              r,
+              split
+                  ? (side) => _field(s, _key(r.sku, r.governorate, side), side,
+                      (page.isHq ? null : _typed(_allKey(r.sku, side))) ?? r.side(side).inherited)
+                  : (side) {
+                      final v = _pays(page, r, side);
+                      return NojoomFigure(s.side(side), v == null ? s.notPriced : Formatters.money(v));
+                    },
+            ),
+          if (!split && _mayEdit)
+            TextButton(
+              key: ValueKey('nojoom-price-split-${first.sku}'),
+              onPressed: () => setState(() => _split.add(first.sku)),
+              child: Text(s.perGovernorate),
+            ),
+        ],
       ]),
     );
   }
 
-  /// What an empty governorate field falls back to: the card's own price, else the level above.
-  String _followed(NojoomStrings s, NojoomPriceRow r, bool isHq) {
-    final v = (isHq ? null : _typed(_allKey(r.sku))) ?? r.inherited;
-    return v == null ? s.notPriced : Formatters.money(v);
+  /// A governorate: the public price and our cost there, and a line when what is typed loses money or passes the
+  /// public price.
+  Widget _governorate(NojoomStrings s, NojoomPricePage page, NojoomPriceRow r, Widget Function(NojoomSide) cell) {
+    final cs = Theme.of(context).colorScheme;
+    final vendor = r.vendorPrice ?? 0;
+    final public = r.publicPrice ?? 0;
+    final cost = _pays(page, r, NojoomSide.cost);
+    final price = _pays(page, r, NojoomSide.price);
+    final note = cost != null && vendor > 0 && cost < vendor
+        ? (s.belowVendor, context.status.danger)
+        : price != null && cost != null && price < cost
+            ? (s.belowCost, context.status.danger)
+            : price != null && public > 0 && price > public
+                ? (s.abovePublic, context.status.warn)
+                : null;
+    return _line(
+      Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(s.gov(r.governorate), style: IntesharType.sans(14, color: cs.onSurface, w: FontWeight.w700)),
+        Wrap(spacing: 8, children: [
+          if (public > 0)
+            Text('${s.publicPrice} ${Formatters.money(public)}', style: IntesharType.sans(12, color: cs.onSurfaceVariant)),
+          if (vendor > 0)
+            Text('${s.ourCost} ${Formatters.money(vendor)}', style: IntesharType.sans(12, color: cs.onSurfaceVariant)),
+        ]),
+        if (note != null) ...[
+          const SizedBox(height: 4),
+          StampPill(label: note.$1, color: note.$2, icon: Icons.warning_amber_rounded),
+        ],
+      ]),
+      page,
+      cell,
+    );
   }
 
-  Widget _field(NojoomStrings s, String key, {required String hint}) => TextField(
+  /// A label with one cell per price: beside it where there is room, under it on a phone.
+  Widget _line(Widget label, NojoomPricePage page, Widget Function(NojoomSide) cell) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        child: LayoutBuilder(builder: (context, box) {
+          final cells = Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            for (final (i, side) in page.sides.indexed) ...[
+              if (i > 0) const SizedBox(width: 12),
+              Expanded(child: cell(side)),
+            ],
+          ]);
+          if (box.maxWidth < 520) {
+            return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [label, const SizedBox(height: 10), cells]);
+          }
+          return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Expanded(flex: 2, child: label),
+            const SizedBox(width: 12),
+            Expanded(flex: 3, child: cells),
+          ]);
+        }),
+      );
+
+  /// A price's field. Empty, it follows [followed] (or shows [hint]) and says so under it.
+  Widget _field(NojoomStrings s, String key, NojoomSide side, double? followed, {String? hint}) => TextField(
         key: ValueKey('nojoom-price-$key'),
         controller: _ctrls[key],
-        enabled: !_saving,
+        enabled: !_saving && _mayEdit,
         keyboardType: TextInputType.number,
         inputFormatters: const [ThousandsInputFormatter()],
         onChanged: (_) => setState(() {}),
         decoration: InputDecoration(
           isDense: true,
-          labelText: _typed(key) == null ? s.follows : s.own,
-          hintText: hint,
+          labelText: s.side(side),
+          hintText: hint ?? (followed == null ? s.notPriced : Formatters.money(followed)),
+          helperText: _typed(key) == null ? s.follows : s.own,
           floatingLabelBehavior: FloatingLabelBehavior.always,
         ),
       );

@@ -1,19 +1,22 @@
 /// PROD-040: one change to a price, as the server logged it. Rows are never edited or deleted.
 ///
 /// [kind] is what changed: an account's price for a category ([agentPrice]), HQ's official
-/// price of a category ([officialPrice]; a deleted category has no [newPrice]), or a company's
-/// "no agent below its parent" switch ([priceFloor]). Names are the ones at the time of the
-/// change.
+/// price of a category ([officialPrice]; a deleted category has no [newPrice]), a company's
+/// "no agent below its parent" switch ([priceFloor]), or a number HQ set for a card bought from
+/// Al-Rabiaa ([apiPrice], PROD-133: no price before or after = it follows the level above).
+/// Names are the ones at the time of the change.
 class PriceChange {
   static const agentPrice = 'AGENT_PRICE';
   static const officialPrice = 'OFFICIAL_PRICE';
   static const priceFloor = 'PRICE_FLOOR';
+  static const apiPrice = 'API_PRICE';
 
   /// How it was changed.
   static const viaPage = 'PAGE';
   static const viaSheet = 'SHEET';
   static const viaCategory = 'CATEGORY';
   static const viaCompany = 'COMPANY';
+  static const viaApiCards = 'API_CARDS';
   static const viaOther = 'OTHER';
 
   final String id;
@@ -36,6 +39,12 @@ class PriceChange {
   final bool? floorBefore;
   final bool? floorAfter;
 
+  /// Of an [apiPrice]: `COST` = what the main agent pays HQ, `PRICE` = what the shops pay.
+  final String side;
+
+  /// Of an [apiPrice]; '' = every governorate.
+  final String governorate;
+
   const PriceChange({
     this.id = '',
     this.at,
@@ -56,6 +65,8 @@ class PriceChange {
     this.newPrice,
     this.floorBefore,
     this.floorAfter,
+    this.side = '',
+    this.governorate = '',
   });
 
   factory PriceChange.fromJson(Map<String, dynamic> j) => PriceChange(
@@ -78,6 +89,8 @@ class PriceChange {
         newPrice: _num(j['newPrice']),
         floorBefore: j['floorBefore'] is bool ? j['floorBefore'] as bool : null,
         floorAfter: j['floorAfter'] is bool ? j['floorAfter'] as bool : null,
+        side: _s(j['side']),
+        governorate: _s(j['governorate']),
       );
 
   /// The category's name, or its SKU when the name was not known.

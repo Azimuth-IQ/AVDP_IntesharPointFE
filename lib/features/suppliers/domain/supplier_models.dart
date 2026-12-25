@@ -1,76 +1,139 @@
-/// Wire models for the supplier desk (`/api/supplier/**`, HQ). The Nojoom balance, prices, card list and reports
-/// (`/api/nojoom/**`) are in `nojoom_models.dart`. Hand-written like the rest of the app; amounts are numbers on
-/// these endpoints.
+/// Wire models for HQ's side of the supplier (`/api/supplier/**`): the connection and its health, the sales that need
+/// HQ, the monthly check and the test supplier. Amounts, prices, companies and reports (`/api/nojoom/**`) are in
+/// `nojoom_models.dart`. Hand-written like the rest of the app; amounts are numbers on these endpoints.
 library;
+
+import 'package:inteshar/features/suppliers/domain/nojoom_models.dart';
 
 double _d(Object? v) => v is num ? v.toDouble() : double.tryParse('${v ?? ''}') ?? 0;
 int _i(Object? v) => v is num ? v.toInt() : int.tryParse('${v ?? ''}') ?? 0;
 DateTime? _t(Object? v) => v == null ? null : DateTime.tryParse('$v')?.toLocal();
 
-/// HQ's overview: the switches as deployed and how many orders sit in each state.
+/// The connection to Al-Rabiaa as HQ sees it (`GET /api/supplier/status`): HQ's own switch, whether the API answers,
+/// the wallet, and how selling goes.
 class SupplierStatus {
+  /// The server's setting. While it is off there is nothing here but [orders].
   final bool enabled;
-  final String nojoomMode; // simulator | live
-  final bool nojoomKeySet;
-  final int mappedOffers;
-  final Map<String, int> orders;
+  final String mode; // simulator | live
+  final bool keySet;
 
-  /// PROD-133: Inteshar's prepaid wallet at Nojoom. The price of a card is taken from it when the card is reserved;
-  /// a `limited` wallet that cannot cover a card refuses the sale. [walletType] null = the account has no wallet
-  /// (sales are then not limited by a balance) or it could not be read ([walletUnreadable]).
-  final String? walletType; // limited | open
-  final double? walletBalance;
+  /// HQ's switch. Off = no shop sees these cards; every amount and price stays.
+  final bool connected;
+  final DateTime? connectionChangedAt;
+  final String? connectionChangedBy;
+
+  final DateTime? checkedAt;
+  final DateTime? okAt;
+
+  /// Since when Al-Rabiaa has not answered; null = it answered the last time we asked.
+  final DateTime? downSince;
+  final int? latencyMs;
+  final String? lastError;
+
+  /// The start of our API key and when it was last used — only in the answer to «Test the connection».
+  final String? keyPrefix;
+  final DateTime? keyLastUsedAt;
+
+  final NojoomHq amount;
   final double? walletHeld; // taken by cards reserved right now; already out of the balance
   final int? walletHeldCards;
   final bool walletLow;
-  final bool walletUnreadable;
+
+  /// HQ is told when the wallet falls below this; null = only when Al-Rabiaa says it is low.
+  final double? lowBelow;
   final DateTime? walletEmptyAt; // when a sale was last refused because the wallet could not cover it
+
+  final int offers;
+  final int cardsOnSale;
+  final DateTime? catalogAt;
+
+  /// How many prices lose money now.
+  final int losses;
+  final Map<String, int> orders;
+  final int soldLastDay;
+  final int failedLastDay;
+  final DateTime? lastFailedAt;
+  final String? lastFailure;
 
   const SupplierStatus({
     this.enabled = false,
-    this.nojoomMode = 'simulator',
-    this.nojoomKeySet = false,
-    this.mappedOffers = 0,
-    this.orders = const {},
-    this.walletType,
-    this.walletBalance,
+    this.mode = 'simulator',
+    this.keySet = false,
+    this.connected = true,
+    this.connectionChangedAt,
+    this.connectionChangedBy,
+    this.checkedAt,
+    this.okAt,
+    this.downSince,
+    this.latencyMs,
+    this.lastError,
+    this.keyPrefix,
+    this.keyLastUsedAt,
+    this.amount = const NojoomHq(),
     this.walletHeld,
     this.walletHeldCards,
     this.walletLow = false,
-    this.walletUnreadable = false,
+    this.lowBelow,
     this.walletEmptyAt,
+    this.offers = 0,
+    this.cardsOnSale = 0,
+    this.catalogAt,
+    this.losses = 0,
+    this.orders = const {},
+    this.soldLastDay = 0,
+    this.failedLastDay = 0,
+    this.lastFailedAt,
+    this.lastFailure,
   });
 
-  bool get hasWallet => walletType != null && walletType!.isNotEmpty;
+  bool get simulated => mode != 'live';
+  bool get down => downSince != null;
 
-  /// The wallet stops sales: a limited one with nothing in it. (An open one never refuses.)
-  bool get walletStopsSales => walletType == 'limited' && (walletBalance ?? 0) <= 0;
+  /// A limited wallet with nothing in it stops every sale.
+  bool get walletStopsSales => amount.isLimited && (amount.walletBalance ?? 0) <= 0;
 
-  bool get simulated => nojoomMode != 'live';
-
-  /// Sales Nojoom has not answered about: the server asks again every minute, HQ need not act.
+  /// Sales Al-Rabiaa has not answered about: the server asks again every minute, HQ need not act.
   int get waiting => orders['UNKNOWN'] ?? 0;
 
-  /// Sales only HQ can settle: Nojoom charged us and the code never arrived.
+  /// Sales only HQ can settle: Al-Rabiaa charged us and the code never arrived.
   int get needsHq => orders['NEEDS_REVIEW'] ?? 0;
 
-  factory SupplierStatus.fromJson(Map<String, dynamic> j) => SupplierStatus(
-        enabled: j['enabled'] == true,
-        nojoomMode: j['nojoomMode'] as String? ?? 'simulator',
-        nojoomKeySet: j['nojoomKeySet'] == true,
-        mappedOffers: _i(j['mappedOffers']),
-        orders: ((j['orders'] as Map?) ?? const {}).map((k, v) => MapEntry('$k', _i(v))),
-        walletType: j['walletType'] as String?,
-        walletBalance: j['walletBalance'] == null ? null : _d(j['walletBalance']),
-        walletHeld: j['walletHeld'] == null ? null : _d(j['walletHeld']),
-        walletHeldCards: j['walletHeldCards'] == null ? null : _i(j['walletHeldCards']),
-        walletLow: j['walletLow'] == true,
-        walletUnreadable: j['walletUnreadable'] == true,
-        walletEmptyAt: _t(j['walletEmptyAt']),
-      );
+  factory SupplierStatus.fromJson(Map<String, dynamic> j) {
+    final key = ((j['key'] as Map?) ?? const {}).cast<String, dynamic>();
+    return SupplierStatus(
+      enabled: j['enabled'] == true,
+      mode: j['mode'] as String? ?? 'simulator',
+      keySet: j['keySet'] == true,
+      connected: j['connected'] != false,
+      connectionChangedAt: _t(j['connectionChangedAt']),
+      connectionChangedBy: j['connectionChangedBy'] as String?,
+      checkedAt: _t(j['checkedAt']),
+      okAt: _t(j['okAt']),
+      downSince: _t(j['downSince']),
+      latencyMs: j['latencyMs'] == null ? null : _i(j['latencyMs']),
+      lastError: j['lastError'] as String?,
+      keyPrefix: key['apiKeyPrefix'] as String?,
+      keyLastUsedAt: _t(key['lastUsedAt']),
+      amount: NojoomHq.fromJson(((j['amount'] as Map?) ?? const {}).cast<String, dynamic>()),
+      walletHeld: j['walletHeld'] == null ? null : _d(j['walletHeld']),
+      walletHeldCards: j['walletHeldCards'] == null ? null : _i(j['walletHeldCards']),
+      walletLow: j['walletLow'] == true,
+      lowBelow: j['lowBelow'] == null ? null : _d(j['lowBelow']),
+      walletEmptyAt: _t(j['walletEmptyAt']),
+      offers: _i(j['offers']),
+      cardsOnSale: _i(j['cardsOnSale']),
+      catalogAt: _t(j['catalogAt']),
+      losses: _i(j['losses']),
+      orders: ((j['orders'] as Map?) ?? const {}).map((k, v) => MapEntry('$k', _i(v))),
+      soldLastDay: _i(j['soldLastDay']),
+      failedLastDay: _i(j['failedLastDay']),
+      lastFailedAt: _t(j['lastFailedAt']),
+      lastFailure: j['lastFailure'] as String?,
+    );
+  }
 }
 
-/// What asking Nojoom again about the unconfirmed sales led to (`POST /api/supplier/reconcile`).
+/// What asking Al-Rabiaa again about the unconfirmed sales led to (`POST /api/supplier/reconcile`).
 class SupplierCheck {
   /// The shop has its code now.
   final int completed;
@@ -78,7 +141,7 @@ class SupplierCheck {
   /// Not sold after all: the shop has its money back.
   final int refunded;
 
-  /// Nojoom charged us but the code never arrived: HQ settles these.
+  /// Al-Rabiaa charged us but the code never arrived: HQ settles these.
   final int needsHq;
 
   const SupplierCheck({this.completed = 0, this.refunded = 0, this.needsHq = 0});
@@ -90,19 +153,21 @@ class SupplierCheck {
       );
 }
 
-/// One live sale as the supplier desk sees it.
+/// One sale of a supplier's card, as HQ sees it.
 class SupplierOrder {
   final String id;
   final String status;
   final String sku;
   final String? governorate;
   final String sellerId;
+  final String? sellerName;
   final String? operatorPhone;
   final String? cardId;
   final String? serialNumber;
   final double? vendorPrice;
   final String? responseMessage;
   final String? resolution;
+  /// What the sale took: the shop's price first, then what its main agent paid HQ.
   final List<({String entityId, String creditorId, double amount})> charges;
   final DateTime? createdAt;
 
@@ -119,6 +184,7 @@ class SupplierOrder {
     this.sku = '',
     this.governorate,
     this.sellerId = '',
+    this.sellerName,
     this.operatorPhone,
     this.cardId,
     this.serialNumber,
@@ -135,13 +201,13 @@ class SupplierOrder {
   /// UNKNOWN and NEEDS_REVIEW are the two HQ can settle.
   bool get needsHq => status == 'UNKNOWN' || status == 'NEEDS_REVIEW';
 
-  /// Nojoom has not answered about it yet; the server asks again every minute.
+  /// Al-Rabiaa has not answered about it yet; the server asks again every minute.
   bool get waiting => status == 'UNKNOWN';
 
-  /// A sold card HQ can still refund down the chain once the supplier refunded it.
+  /// A sold card whose price HQ can still give back once the supplier refunded it.
   bool get canPassRefundDown => status == 'SUCCEEDED';
 
-  /// What the shop was charged (the first level of the chain).
+  /// What the shop paid.
   double get sellerCharge => charges.isEmpty ? 0 : charges.first.amount;
 
   factory SupplierOrder.fromJson(Map<String, dynamic> j) => SupplierOrder(
@@ -150,6 +216,7 @@ class SupplierOrder {
         sku: j['sku'] as String? ?? '',
         governorate: j['governorate'] as String?,
         sellerId: j['sellerId'] as String? ?? '',
+        sellerName: j['sellerName'] as String?,
         operatorPhone: j['operatorPhone'] as String?,
         cardId: j['cardId'] as String?,
         serialNumber: j['serialNumber'] as String?,
@@ -171,7 +238,8 @@ class SupplierOrder {
       );
 }
 
-/// HQ's month with Nojoom (`GET /api/supplier/statement`): our sales against their list.
+/// HQ's month with Al-Rabiaa (`GET /api/supplier/statement`): our sales against their list. [income] = what the main
+/// agents paid HQ.
 class SupplierStatement {
   final String month;
   final int cards;
@@ -191,6 +259,10 @@ class SupplierStatement {
   final double supplierRefunded;
   final double supplierNet;
   final double owedToSupplier;
+
+  /// Cards bought after Al-Rabiaa's list was last read: it cannot show them yet.
+  final int soldSinceList;
+  final double soldSinceListCost;
   final int daysInPeriod;
   final int daysSynced;
   final List<String> daysMissing;
@@ -218,6 +290,8 @@ class SupplierStatement {
     this.supplierRefunded = 0,
     this.supplierNet = 0,
     this.owedToSupplier = 0,
+    this.soldSinceList = 0,
+    this.soldSinceListCost = 0,
     this.daysInPeriod = 0,
     this.daysSynced = 0,
     this.daysMissing = const [],
@@ -227,11 +301,11 @@ class SupplierStatement {
     this.differenceCount = 0,
   });
 
-  /// Every day of the month so far has been read from Nojoom.
+  /// Every day of the month so far has been read from Al-Rabiaa.
   bool get complete => daysMissing.isEmpty;
 
-  /// Our figure for the invoice minus theirs; 0 when they agree.
-  double get gap => owedToSupplier - supplierNet;
+  /// Our figure for the invoice minus theirs, for the time their list covers; 0 when they agree.
+  double get gap => owedToSupplier - soldSinceListCost - supplierNet;
 
   factory SupplierStatement.fromJson(Map<String, dynamic> j) => SupplierStatement(
         month: j['month'] as String? ?? '',
@@ -254,6 +328,8 @@ class SupplierStatement {
         supplierRefunded: _d(j['supplierRefunded']),
         supplierNet: _d(j['supplierNet']),
         owedToSupplier: _d(j['owedToSupplier']),
+        soldSinceList: _i(j['soldSinceList']),
+        soldSinceListCost: _d(j['soldSinceListCost']),
         daysInPeriod: _i(j['daysInPeriod']),
         daysSynced: _i(j['daysSynced']),
         daysMissing: ((j['daysMissing'] as List?) ?? const []).map((e) => '$e').toList(),
@@ -302,7 +378,7 @@ class StatementLine {
       );
 }
 
-/// A card our records and Nojoom's disagree on, or that still needs HQ. [kind] is one of
+/// A card our records and Al-Rabiaa's disagree on, or that still needs HQ. [kind] is one of
 /// CHARGED_BUT_REFUNDED, NOT_OURS, MISSING_AT_SUPPLIER, SUPPLIER_REFUND,
 /// REFUND_NOT_AT_SUPPLIER, PRICE_DIFF, BEIN_FAILED, IN_DOUBT (worst first).
 class StatementDifference {
@@ -330,7 +406,7 @@ class StatementDifference {
     this.note,
   });
 
-  /// Nojoom refunded a card we still count as sold: HQ can pass the refund down.
+  /// Al-Rabiaa refunded a card we still count as sold: HQ can pass the refund down.
   bool get canPassRefundDown => kind == 'SUPPLIER_REFUND' && status == 'SUCCEEDED' && orderId != null;
 
   factory StatementDifference.fromJson(Map<String, dynamic> j) => StatementDifference(
@@ -352,6 +428,9 @@ class SimulatorState {
   final String holdFault;
   final String purchaseFault;
   final String beinFault;
+
+  /// The test supplier answers nothing at all.
+  final bool down;
   final int remaining;
   final int latencyMs;
   final int openHolds;
@@ -363,6 +442,7 @@ class SimulatorState {
     this.holdFault = 'NONE',
     this.purchaseFault = 'NONE',
     this.beinFault = 'NONE',
+    this.down = false,
     this.remaining = -1,
     this.latencyMs = 0,
     this.openHolds = 0,
@@ -377,6 +457,7 @@ class SimulatorState {
       holdFault: f['hold'] as String? ?? 'NONE',
       purchaseFault: f['purchase'] as String? ?? 'NONE',
       beinFault: f['bein'] as String? ?? 'NONE',
+      down: f['down'] == true,
       remaining: _i(f['remaining']),
       latencyMs: _i(f['latencyMs']),
       openHolds: _i(j['openHolds']),

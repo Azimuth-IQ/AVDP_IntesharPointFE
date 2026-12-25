@@ -282,8 +282,7 @@ class AppShell extends ConsumerWidget {
     final storePosLabel = l.localeName.startsWith('ar') ? 'نقطة البيع' : 'My POS';
     final sliderLabel = l.localeName.startsWith('ar') ? 'شريط الصور' : 'Home slider';
     final appDownloadLabel = l.localeName.startsWith('ar') ? 'تحميل التطبيق' : 'Get the app';
-    final suppliersLabel = l.localeName.startsWith('ar') ? 'الموردون' : 'Suppliers';
-    final nojoomLabel = l.localeName.startsWith('ar') ? 'رصيد نجوم' : 'Nojoom balance';
+    final rabiaaLabel = l.localeName.startsWith('ar') ? 'الرابعة' : 'Al-Rabiaa';
     switch (type) {
       case EntityType.INTESHAR:
         // Flat order — frequency-first; first 4 = mobile bottom-bar primaries.
@@ -419,21 +418,14 @@ class AppShell extends ConsumerWidget {
             required: Capability.MANAGE_PRICING,
             group: 'catalog',
           ),
+          // PROD-133: one page for everything about Al-Rabiaa's cards; whoever holds one of its sections opens it.
           _NavItem(
-            Icons.local_shipping_outlined,
-            Icons.local_shipping,
-            suppliersLabel,
-            '/hq/suppliers',
-            required: Capability.MANAGE_CATALOG,
-            group: 'catalog',
-            suppliersOnly: true,
-          ),
-          _NavItem(
-            Icons.account_balance_wallet_outlined,
-            Icons.account_balance_wallet,
-            nojoomLabel,
+            Icons.satellite_alt_outlined,
+            Icons.satellite_alt,
+            rabiaaLabel,
             '/hq/nojoom',
-            required: Capability.CREATE_TRANSACTIONS,
+            required: Capability.MANAGE_CATALOG,
+            orAny: {Capability.CREATE_TRANSACTIONS, Capability.MANAGE_PRICING, Capability.MANAGE_COMPANIES},
             group: 'catalog',
             suppliersOnly: true,
           ),
@@ -541,15 +533,6 @@ class AppShell extends ConsumerWidget {
             group: 'operations',
           ),
           _NavItem(
-            Icons.account_balance_wallet_outlined,
-            Icons.account_balance_wallet,
-            nojoomLabel,
-            '/agent1/nojoom',
-            required: Capability.CREATE_TRANSACTIONS,
-            group: 'operations',
-            suppliersOnly: true,
-          ),
-          _NavItem(
             Icons.warehouse_outlined,
             Icons.warehouse,
             l.navInventory,
@@ -586,6 +569,15 @@ class AppShell extends ConsumerWidget {
             l.localeName.startsWith('ar') ? 'الدفعات' : 'Batches',
             '/agent1/batches',
             group: 'operations',
+          ),
+          // PROD-133: what HQ gave this main agent of Al-Rabiaa's cards, and their prices (read only).
+          _NavItem(
+            Icons.satellite_alt_outlined,
+            Icons.satellite_alt,
+            rabiaaLabel,
+            '/agent1/nojoom',
+            group: 'operations',
+            suppliersOnly: true,
           ),
           // After the 4 primaries (Dashboard/Transfers/Inventory/Hierarchy) so it
           // lands in the More overflow, not on the phone bar.
@@ -648,15 +640,6 @@ class AppShell extends ConsumerWidget {
             '/agent2/transfers',
             required: Capability.CREATE_TRANSACTIONS,
             group: 'operations',
-          ),
-          _NavItem(
-            Icons.account_balance_wallet_outlined,
-            Icons.account_balance_wallet,
-            nojoomLabel,
-            '/agent2/nojoom',
-            required: Capability.CREATE_TRANSACTIONS,
-            group: 'operations',
-            suppliersOnly: true,
           ),
           _NavItem(
             Icons.account_tree_outlined,
@@ -724,13 +707,6 @@ class AppShell extends ConsumerWidget {
             Icons.storefront,
             storePosLabel,
             '/store/pos-users',
-          ),
-          _NavItem(
-            Icons.account_balance_wallet_outlined,
-            Icons.account_balance_wallet,
-            nojoomLabel,
-            '/store/nojoom',
-            suppliersOnly: true,
           ),
           // UX-107: a shop had NO Conversations destination at all — the only
           // tier without one — so a reply from its agent was unreachable from

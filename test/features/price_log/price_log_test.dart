@@ -87,11 +87,12 @@ const _floor = PriceChange(
   floorAfter: true,
 );
 
-Future<void> _pump(WidgetTester tester, _FakeRepo repo) async {
+Future<void> _pump(WidgetTester tester, _FakeRepo repo, {AuthState? session}) async {
   tester.view.physicalSize = const Size(1200, 1600);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   await tester.pumpWidget(ProviderScope(
+    overrides: [if (session != null) authStateProvider.overrideWith(() => _StubAuth(session))],
     child: MaterialApp(
       locale: const Locale('en'),
       localizationsDelegates: AppLocalizations.localizationsDelegates,
@@ -252,6 +253,51 @@ void main() {
       await tester.pumpAndSettle();
       expect(repo.calls.last['entityId'], 'a2');
       expect(repo.calls.last['kind'], PriceChange.priceFloor, reason: 'filters add up');
+    });
+
+    // PROD-133: only HQ sets the prices of Al-Rabiaa's cards, per governorate, at every level.
+    testWidgets('a price of Al-Rabiaa\'s card says whose, which card, where, and which of its two prices', (tester) async {
+      PriceChange api(Map<String, dynamic> more) => PriceChange.fromJson({
+            'kind': 'API_PRICE', 'via': 'API_CARDS', 'byEntityName': 'HQ', 'sku': 'NJ-1M', 'categoryName': '1 Month',
+            'companyName': 'Al-Rabiaa', ...more,
+          });
+      final repo = _FakeRepo([
+        [
+          api({'forEntityId': 'a1', 'forEntityName': 'تجريبي', 'forEntityType': 'AGENT1', 'side': 'COST', 'governorate': 'BAGHDAD', 'oldPrice': null, 'newPrice': 23000}),
+          api({'forEntityId': 'a1', 'forEntityName': 'تجريبي', 'forEntityType': 'AGENT1', 'side': 'PRICE', 'governorate': null, 'oldPrice': 25000, 'newPrice': null}),
+          api({'side': 'PRICE', 'governorate': 'BASRA', 'oldPrice': 20000, 'newPrice': 21000}),
+        ],
+      ]);
+      await _pump(tester, repo,
+          session: AuthAuthenticated(
+            entity: Entity.fromJson({'id': 'hq', 'type': 'INTESHAR', 'meta': {'name': 'HQ'}, 'suppliersEnabled': true}),
+            role: UserRole.ADMIN,
+          ));
+
+      expect(find.text('تجريبي — 1 Month · Baghdad — Main agent pays HQ'), findsOneWidget);
+      expect(find.text('— → 23,000'), findsOneWidget, reason: 'it followed the level above before');
+      expect(find.text('تجريبي — 1 Month — Shops pay'), findsOneWidget, reason: 'one number for every governorate');
+      expect(find.text('25,000 → —'), findsOneWidget, reason: 'it follows the level above again');
+      expect(find.text('Everyone — 1 Month · Basra — Shops pay'), findsOneWidget, reason: 'HQ\'s number for everyone');
+      expect(find.textContaining('Al-Rabiaa page'), findsNWidgets(3));
+
+      await tester.tap(find.text('All kinds'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Al-Rabiaa price').last);
+      await tester.pumpAndSettle();
+      expect(repo.calls.last['kind'], PriceChange.apiPrice);
+    });
+
+    testWidgets('where Al-Rabiaa\'s cards are switched off, the log offers no filter for them', (tester) async {
+      await _pump(tester, _FakeRepo([[_agent()]]),
+          session: AuthAuthenticated(
+            entity: Entity(id: 'hq', meta: const EntityMeta(name: 'HQ'), type: EntityType.INTESHAR),
+            role: UserRole.ADMIN,
+          ));
+      await tester.tap(find.text('All kinds'));
+      await tester.pumpAndSettle();
+      expect(find.text('Official price'), findsWidgets);
+      expect(find.text('Al-Rabiaa price'), findsNothing);
     });
 
     testWidgets('an HQ user without the permission sees a plain refusal, not a crash', (tester) async {

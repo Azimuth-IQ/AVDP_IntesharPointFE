@@ -4,8 +4,10 @@ import 'package:inteshar/app/theme.dart';
 import 'package:inteshar/core/api/api_client.dart';
 import 'package:inteshar/core/api/api_exception.dart';
 import 'package:inteshar/core/files/report_export.dart';
+import 'package:inteshar/core/geo/governorates.dart';
 import 'package:inteshar/core/utils/formatters.dart';
 import 'package:inteshar/features/agents/data/agent_repository.dart';
+import 'package:inteshar/features/auth/application/auth_controller.dart';
 import 'package:inteshar/features/companies/data/company_repository.dart';
 import 'package:inteshar/features/price_log/data/price_log_repository.dart';
 import 'package:inteshar/features/price_log/domain/price_change.dart';
@@ -170,6 +172,7 @@ class _PriceLogPageState extends ConsumerState<PriceLogPage> {
         PriceChange.viaSheet => _t('ملف Excel', 'Excel sheet'),
         PriceChange.viaCategory => _t('شاشة الفئات', 'Categories screen'),
         PriceChange.viaCompany => _t('شاشة الشركات', 'Companies screen'),
+        PriceChange.viaApiCards => _t('صفحة الرابعة', 'Al-Rabiaa page'),
         _ => _t('غير محدد', 'Not stated'),
       };
 
@@ -177,6 +180,7 @@ class _PriceLogPageState extends ConsumerState<PriceLogPage> {
         PriceChange.agentPrice => _t('سعر وكيل', 'Agent price'),
         PriceChange.officialPrice => _t('السعر الرسمي', 'Official price'),
         PriceChange.priceFloor => _t('حد السعر (آسيا / زين)', 'Price floor (Asiacell / Zain)'),
+        PriceChange.apiPrice => _t('سعر الرابعة', 'Al-Rabiaa price'),
         _ => kind,
       };
 
@@ -188,8 +192,25 @@ class _PriceLogPageState extends ConsumerState<PriceLogPage> {
         _ => type,
       };
 
+  /// PROD-133: which of an Al-Rabiaa card's two prices.
+  String _side(PriceChange c) =>
+      c.side == 'COST' ? _t('الوكيل يدفع للإدارة', 'Main agent pays HQ') : _t('المتجر يدفع', 'Shops pay');
+
+  /// Whose number it is: an agent's, or HQ's for everyone.
+  String _for(PriceChange c) => c.forEntityName.isNotEmpty
+      ? c.forEntityName
+      : c.forEntityId.isNotEmpty
+          ? c.forEntityId
+          : (c.kind == PriceChange.apiPrice ? _t('الجميع', 'Everyone') : '');
+
+  /// The card, with its governorate when the number is for that one alone.
+  String _card(PriceChange c) => c.governorate.isEmpty
+      ? c.category
+      : '${c.category} · ${governorateLabel(c.governorate, _t('ar', 'en'))}';
+
   /// Whose price / what rule changed.
   String _subject(PriceChange c) => switch (c.kind) {
+        PriceChange.apiPrice => '${_for(c)} — ${_card(c)} — ${_side(c)}',
         PriceChange.agentPrice =>
           '${c.forEntityName.isEmpty ? c.forEntityId : c.forEntityName} — ${c.category}',
         PriceChange.officialPrice => '${_t('السعر الرسمي', 'Official price')} — ${c.category}',
@@ -249,12 +270,12 @@ class _PriceLogPageState extends ConsumerState<PriceLogPage> {
           for (final c in rows)
             [
               _when(c),
-              _kindLabel(c.kind),
+              c.kind == PriceChange.apiPrice ? '${_kindLabel(c.kind)} · ${_side(c)}' : _kindLabel(c.kind),
               c.byEntityName.isEmpty ? _t('النظام', 'System') : c.byEntityName,
               c.byPhone,
-              c.forEntityName,
+              _for(c),
               c.forEntityType.isEmpty ? '' : _tier(c.forEntityType),
-              c.kind == PriceChange.priceFloor ? '' : c.category,
+              c.kind == PriceChange.priceFloor ? '' : _card(c),
               c.companyName,
               if (c.kind == PriceChange.priceFloor) _onOff(c.floorBefore) else c.oldPrice ?? '',
               if (c.kind == PriceChange.priceFloor) _onOff(c.floorAfter) else c.newPrice ?? '',
@@ -340,6 +361,8 @@ class _PriceLogPageState extends ConsumerState<PriceLogPage> {
       (PriceChange.agentPrice, _kindLabel(PriceChange.agentPrice)),
       (PriceChange.officialPrice, _kindLabel(PriceChange.officialPrice)),
       (PriceChange.priceFloor, _kindLabel(PriceChange.priceFloor)),
+      if (ref.watch(authStateProvider).signedIn?.entity.suppliersEnabled ?? false)
+        (PriceChange.apiPrice, _kindLabel(PriceChange.apiPrice)),
     ];
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
@@ -456,7 +479,8 @@ class _PriceLogPageState extends ConsumerState<PriceLogPage> {
             const SizedBox(height: 2),
             Text(
               [
-                if (c.kind == PriceChange.agentPrice && c.forEntityType.isNotEmpty) _tier(c.forEntityType),
+                if ((c.kind == PriceChange.agentPrice || c.kind == PriceChange.apiPrice) && c.forEntityType.isNotEmpty)
+                  _tier(c.forEntityType),
                 if (c.kind != PriceChange.priceFloor && c.companyName.isNotEmpty) c.companyName,
               ].join(' · '),
               style: IntesharType.sans(12, color: cs.onSurfaceVariant),

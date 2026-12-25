@@ -142,22 +142,34 @@ class Endpoints {
   static const pricingUnlock = '/api/pricing/unlock'; // PROD-026: a Main Agent opens pricing with the code
   static const pricingLock = '/api/pricing/lock';     // PROD-026: the page was left
   static const balance = '/api/balance';
-  // Nojoom balance (PROD-133, 22 Dec 2026): handed down the network; HQ's prices, card list and every account's report.
+  // Al-Rabiaa's cards (PROD-133, 25 Dec 2026): HQ's wallet there is its inventory; HQ gives main agents amounts of it,
+  // opens the API's companies and sets every price. `mine/*` = a main agent reading its own part.
   static const nojoomMe = '/api/nojoom/me';
-  static const nojoomBalance = '/api/nojoom/balance';
-  static const nojoomChildren = '/api/nojoom/children';
-  static const nojoomGrant = '/api/nojoom/grant';
+  static const nojoomMyMoves = '/api/nojoom/mine/moves';
+  static const nojoomMyPrices = '/api/nojoom/mine/prices';
+  static const nojoomMyReport = '/api/nojoom/mine/report';
+  static const nojoomAgents = '/api/nojoom/agents';
+  static const nojoomGive = '/api/nojoom/give';
   static const nojoomTakeBack = '/api/nojoom/take-back';
-  static const nojoomCeiling = '/api/nojoom/ceiling';
+  static const nojoomWhole = '/api/nojoom/whole';
   static const nojoomMoves = '/api/nojoom/moves';
   static const nojoomPrices = '/api/nojoom/prices';
   static const nojoomPriceAccounts = '/api/nojoom/prices/accounts';
+  static const nojoomPriceLosses = '/api/nojoom/prices/losses';
   static const nojoomPricesSync = '/api/nojoom/prices/sync';
+  static const nojoomCompanies = '/api/nojoom/companies';
+  static const nojoomCompanyOpen = '/api/nojoom/companies/open';
   static const nojoomCards = '/api/nojoom/cards';
   static const nojoomPublish = '/api/nojoom/cards/publish';
+  static const nojoomCardCompany = '/api/nojoom/cards/company';
+  static const nojoomStockFirst = '/api/nojoom/cards/stock-first';
   static const nojoomReport = '/api/nojoom/report';
-  // HQ supplier desk (live cards bought from a supplier at the moment of sale).
+  // HQ: the connection to the supplier the live cards are bought from at the moment of sale.
   static const supplierStatus = '/api/supplier/status';
+  static const supplierConnection = '/api/supplier/connection';
+  static const supplierTest = '/api/supplier/test';
+  static const supplierLimit = '/api/supplier/limit';
+  static const supplierLowBelow = '/api/supplier/low-below';
   static const supplierSync = '/api/supplier/nojoom/sync';
   static const supplierOfferMap = '/api/supplier/offers/map';
   static const supplierOfferUnmap = '/api/supplier/offers/unmap';

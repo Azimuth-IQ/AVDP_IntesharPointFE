@@ -16,6 +16,9 @@ import 'package:inteshar/features/auth/application/auth_controller.dart';
 import 'package:inteshar/core/utils/formatters.dart';
 import 'package:inteshar/features/entities/domain/entity_type.dart';
 import 'package:inteshar/features/entities/presentation/entity_row_actions.dart';
+import 'package:inteshar/features/suppliers/data/supplier_repository.dart';
+import 'package:inteshar/features/suppliers/domain/supplier_models.dart';
+import 'package:inteshar/features/suppliers/presentation/nojoom_strings.dart';
 import 'package:inteshar/features/system_activity/data/system_activity_repository.dart';
 import 'package:inteshar/features/system_activity/domain/feed_rows.dart';
 import 'package:inteshar/features/system_activity/domain/log_phrase.dart';
@@ -76,6 +79,7 @@ class _SystemActivityPageState extends ConsumerState<SystemActivityPage> {
   SystemOverview? _overview;
   bool _overviewLoading = true;
   List<UnpricedAgent> _unpriced = const []; // B-060 no-price oversight
+  SupplierStatus? _rabiaa; // PROD-133: null while Al-Rabiaa's cards are switched off, or not read
 
   // The four server-paged feeds.
   late final _PagedFeed<OperationLog> _logsFeed;
@@ -152,7 +156,7 @@ class _SystemActivityPageState extends ConsumerState<SystemActivityPage> {
     setState(() => _overviewLoading = true);
     // PROD-049: both are asked at once, and the figures show the moment the overview answers. The
     // «agents without prices» warning used to be awaited first, so one slow extra held the whole page.
-    final unpricedDone = _loadUnpriced();
+    final extras = Future.wait([_loadUnpriced(), _loadRabiaa()]);
     try {
       final o = await _repo().overview();
       if (!mounted) return;
@@ -165,7 +169,7 @@ class _SystemActivityPageState extends ConsumerState<SystemActivityPage> {
       // The KPI strip degrades to "—"; the feeds carry their own errors.
       setState(() => _overviewLoading = false);
     }
-    await unpricedDone; // a pull-to-refresh ends when both have answered
+    await extras; // a pull-to-refresh ends when all have answered
   }
 
   /// B-060's warning card; it fills in whenever its answer arrives.
@@ -177,6 +181,17 @@ class _SystemActivityPageState extends ConsumerState<SystemActivityPage> {
       // An extra: without it the page is still complete.
     }
     if (mounted) setState(() => _unpriced = unpriced);
+  }
+
+  /// PROD-133: HQ's balance at Al-Rabiaa and what is wrong there. An extra too: asking Al-Rabiaa can take a while.
+  Future<void> _loadRabiaa() async {
+    if (!(ref.read(authStateProvider).signedIn?.entity.suppliersEnabled ?? false)) return;
+    try {
+      final now = await SupplierRepository(ref.read(apiClientProvider)).status();
+      if (mounted) setState(() => _rabiaa = now.enabled ? now : null);
+    } catch (_) {
+      // Its own page says what is wrong.
+    }
   }
 
   Future<void> _reload<T>(_PagedFeed<T> feed) async {
@@ -403,6 +418,55 @@ class _SystemActivityPageState extends ConsumerState<SystemActivityPage> {
         onTap: () => _focusKpi(_Kpi.errors),
       ));
     }
+    final rabiaa = _rabiaa;
+    final s = NojoomStrings(ar);
+    void toRabiaa() => context.go('/hq/nojoom');
+    if (rabiaa != null) {
+      if (rabiaa.connected && rabiaa.down) {
+        out.add(_Exception(
+          icon: Icons.satellite_alt_outlined,
+          color: context.status.danger,
+          title: s.notAnswering(Formatters.dateTime(rabiaa.downSince!)),
+          subtitle: s.disconnectedHelp,
+          onTap: toRabiaa,
+        ));
+      }
+      if (rabiaa.needsHq > 0) {
+        out.add(_Exception(
+          icon: Icons.satellite_alt_outlined,
+          color: context.status.danger,
+          title: s.homeNeedsHq(rabiaa.needsHq),
+          subtitle: s.homeNeedsHqHelp,
+          onTap: toRabiaa,
+        ));
+      }
+      if (rabiaa.walletStopsSales) {
+        out.add(_Exception(
+          icon: Icons.satellite_alt_outlined,
+          color: context.status.danger,
+          title: s.homeEmpty,
+          subtitle: s.homeEmptyHelp,
+          onTap: toRabiaa,
+        ));
+      } else if (rabiaa.walletLow) {
+        out.add(_Exception(
+          icon: Icons.satellite_alt_outlined,
+          color: context.status.warn,
+          title: s.homeLow(Formatters.iqdOf(context, rabiaa.amount.walletBalance ?? 0)),
+          subtitle: s.inventoryHelp,
+          onTap: toRabiaa,
+        ));
+      }
+      if (rabiaa.losses > 0) {
+        out.add(_Exception(
+          icon: Icons.price_change_outlined,
+          color: context.status.warn,
+          title: s.homeLosing(rabiaa.losses),
+          subtitle: s.seePrices,
+          onTap: () => context.go('/hq/nojoom?tab=prices'),
+        ));
+      }
+    }
     if (_unpriced.isNotEmpty) {
       out.add(_Exception(
         icon: Icons.price_change_outlined,
@@ -480,6 +544,7 @@ class _SystemActivityPageState extends ConsumerState<SystemActivityPage> {
             loading: _overviewLoading,
             l: l,
             onFocus: _focusKpi,
+            rabiaa: _rabiaa,
           ),
           const SizedBox(height: IntesharSpacing.md),
           _TabBar(
@@ -1268,11 +1333,13 @@ class _StatStrip extends StatelessWidget {
   final bool loading;
   final AppLocalizations l;
   final void Function(_Kpi) onFocus;
+  final SupplierStatus? rabiaa;
   const _StatStrip({
     required this.overview,
     required this.loading,
     required this.l,
     required this.onFocus,
+    this.rabiaa,
   });
 
   @override
@@ -1283,7 +1350,25 @@ class _StatStrip extends StatelessWidget {
     final allTime = ar ? 'الإجمالي' : 'all time';
     final window = _windowLabel(o?.activityWindowHours, ar);
 
+    // PROD-133: HQ's balance at Al-Rabiaa, as the client's old system shows it on its home page.
+    final wallet = rabiaa?.amount;
+    final s = NojoomStrings(ar);
     final tiles = <Widget>[
+      if (wallet != null)
+        _StatTile(
+          icon: Icons.satellite_alt_outlined,
+          tint: context.tones.brand,
+          value: wallet.walletUnreadable ? '—' : Formatters.money(wallet.worth),
+          label: s.homeTile,
+          period: !rabiaa!.connected
+              ? s.disconnected
+              : wallet.walletUnreadable
+                  ? s.homeUnread
+                  : wallet.needsLimit
+                      ? s.homeNeedsLimit
+                      : s.homeNow,
+          onTap: () => context.go('/hq/nojoom'),
+        ),
       _StatTile(
         icon: Icons.account_tree_outlined,
         tint: context.tones.brand,
@@ -1440,9 +1525,14 @@ class _StatTile extends StatelessWidget {
                 // with a 38dp icon square, so it snaps DOWN to the 20 step —
                 // `IntesharScale.snap` would tie upward to 24 and a
                 // money-formatted count has ~98dp of column to live in.
-                Text(value,
-                    style: IntesharType.display(IntesharScale.titleLg,
-                        color: cs.onSurface, w: IntesharWeight.black)),
+                // A money figure (PROD-133) can be longer than the column: it shrinks rather than wraps.
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: AlignmentDirectional.centerStart,
+                  child: Text(value,
+                      style: IntesharType.display(IntesharScale.titleLg,
+                          color: cs.onSurface, w: IntesharWeight.black)),
+                ),
                 const SizedBox(height: 1),
                 Text(label,
                     maxLines: 1,

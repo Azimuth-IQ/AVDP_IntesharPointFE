@@ -350,7 +350,7 @@ class Entity {
   final String hostName;
 
   /// From `/entity/me`: supplier (live) cards are switched on server-side
-  /// (SUPPLIER_ENABLED). Gates the supplier desk and the credit screens.
+  /// (SUPPLIER_ENABLED). Gates everything about Al-Rabiaa's cards.
   final bool suppliersEnabled;
 
   const Entity({required this.id, required this.meta, this.profile, this.parent = '', required this.type, this.childrenIds = const [], this.productsIds = const [], this.users = const [], this.active = true, this.allowedCapabilities, this.effectiveCapabilities, this.hiddenFeatures, this.effectiveHiddenFeatures = const [], this.pushToken = '', this.pushBaseUrl = '', this.hostName = '', this.suppliersEnabled = false});

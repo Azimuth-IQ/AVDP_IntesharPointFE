@@ -1172,9 +1172,14 @@ class _BalanceCard extends ConsumerWidget {
             // uploaded to it; a wallet tier's is credit its parent granted.
             Text(
               balance.inventoryBacked
-                  ? (ar
-                      ? 'المُضاف = قيمة الكروت المرفوعة لك'
-                      : 'Credited = the value of the cards uploaded to you')
+                  ? (entity.suppliersEnabled
+                      // PROD-133: HQ also gives it an amount of Al-Rabiaa's cards.
+                      ? (ar
+                          ? 'المُضاف = قيمة الكروت المرفوعة لك + ما منحته لك الإدارة من الرابعة'
+                          : 'Credited = the value of the cards uploaded to you + what HQ gave you of Al-Rabiaa')
+                      : (ar
+                          ? 'المُضاف = قيمة الكروت المرفوعة لك'
+                          : 'Credited = the value of the cards uploaded to you'))
                   : (ar
                       ? 'المُضاف = الرصيد الممنوح لك'
                       : 'Credited = the balance granted to you'),

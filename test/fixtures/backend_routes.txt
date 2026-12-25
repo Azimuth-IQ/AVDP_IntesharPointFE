@@ -3,7 +3,7 @@
 #
 # Every route the backend controllers map: class @RequestMapping +
 # method @Get/@Post/@Put/@Patch/@DeleteMapping, comments stripped.
-# 195 distinct routes across 27 controllers.
+# 206 distinct routes across 27 controllers.
 #
 # The system_activity coverage test asserts each of these resolves to a
 # phrase in lib/features/system_activity/domain/log_phrase.dart, and
@@ -122,19 +122,26 @@
 /api/logs
 /api/logs/client
 /api/logs/read
-/api/nojoom/balance
+/api/nojoom/agents
 /api/nojoom/cards
+/api/nojoom/cards/company
 /api/nojoom/cards/publish
-/api/nojoom/ceiling
-/api/nojoom/children
-/api/nojoom/grant
+/api/nojoom/cards/stock-first
+/api/nojoom/companies
+/api/nojoom/companies/open
+/api/nojoom/give
 /api/nojoom/me
+/api/nojoom/mine/moves
+/api/nojoom/mine/prices
+/api/nojoom/mine/report
 /api/nojoom/moves
 /api/nojoom/prices
 /api/nojoom/prices/accounts
+/api/nojoom/prices/losses
 /api/nojoom/prices/sync
 /api/nojoom/report
 /api/nojoom/take-back
+/api/nojoom/whole
 /api/notifications
 /api/notifications/{id}/read
 /api/pos-quota
@@ -179,6 +186,9 @@
 /api/slider/reorder
 /api/slider/{id}
 /api/storage/upload
+/api/supplier/connection
+/api/supplier/limit
+/api/supplier/low-below
 /api/supplier/nojoom/sync
 /api/supplier/offers
 /api/supplier/offers/map
@@ -196,6 +206,7 @@
 /api/supplier/statement
 /api/supplier/statement/refresh
 /api/supplier/status
+/api/supplier/test
 /api/transactions/create
 /api/transactions/delete
 /api/transactions/feed

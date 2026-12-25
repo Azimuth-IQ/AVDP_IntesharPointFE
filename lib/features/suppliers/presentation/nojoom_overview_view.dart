@@ -2,98 +2,79 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:inteshar/app/theme.dart';
 import 'package:inteshar/core/api/api_client.dart';
+import 'package:inteshar/core/auth/capabilities.dart';
 import 'package:inteshar/core/geo/governorates.dart';
 import 'package:inteshar/core/utils/formatters.dart';
-import 'package:inteshar/features/inventory/data/definition_repository.dart';
+import 'package:inteshar/features/auth/application/auth_controller.dart';
 import 'package:inteshar/features/suppliers/data/nojoom_repository.dart';
 import 'package:inteshar/features/suppliers/data/supplier_repository.dart';
-import 'package:inteshar/features/suppliers/domain/nojoom_models.dart';
 import 'package:inteshar/features/suppliers/domain/supplier_models.dart';
-import 'package:inteshar/features/suppliers/presentation/nojoom_catalogue_card.dart';
-import 'package:inteshar/features/suppliers/presentation/supplier_statement_card.dart';
+import 'package:inteshar/features/suppliers/presentation/nojoom_strings.dart';
+import 'package:inteshar/features/suppliers/presentation/nojoom_widgets.dart';
 import 'package:inteshar/shared/widgets/app_snackbar.dart';
 import 'package:inteshar/shared/widgets/confirm_dialog.dart';
 import 'package:inteshar/shared/widgets/design_system.dart';
 import 'package:inteshar/shared/widgets/error_state.dart';
 import 'package:inteshar/shared/widgets/responsive.dart';
 
+/// The words of the sales that need HQ, and of the test supplier. The rest are in [NojoomStrings].
 class _S {
   final bool ar;
   const _S(this.ar);
   factory _S.of(BuildContext c) => _S(Localizations.localeOf(c).languageCode == 'ar');
   String p(String en, String arT) => ar ? arT : en;
 
-  String get eyebrow => p('Catalog', 'الكتالوج');
-  String get title => p('Suppliers', 'الموردون');
-  String get subtitle => p('Cards bought from Nojoom Al Rabiaa at the moment of sale',
-      'بطاقات تُشترى من نجوم الرابعة لحظة البيع');
-  String get off => p('Switched off on the server — the POS shows no supplier cards.',
-      'متوقفة على الخادم — لا تظهر بطاقات المورّد في نقاط البيع.');
-  String get on => p('Switched on', 'مفعّلة');
-  String get simulator => p('Simulator (test supplier)', 'محاكي (مورّد تجريبي)');
-  String get live => p('Connected to Nojoom', 'متصل بنجوم الرابعة');
-  String get wallet => p('Wallet at Nojoom', 'المحفظة عند نجوم');
-  String get walletLimited => p('Limited — sales stop at zero', 'محدودة — البيع يتوقف عند الصفر');
-  String get walletOpen => p('Open — may go below zero', 'مفتوحة — تنزل تحت الصفر');
-  String get walletLow => p('Low — top it up', 'منخفضة — عبّئها');
-  String get walletNone => p('This account has no wallet at Nojoom: sales are not limited by a balance.',
-      'لا توجد محفظة لهذا الحساب عند نجوم: البيع غير مقيّد برصيد.');
-  String get walletUnread => p('Nojoom did not answer the balance question just now.', 'لم تُجب نجوم عن الرصيد الآن.');
-  String walletHeld(int cards, String amount) =>
-      p('Reserved right now: $cards card(s), $amount', 'محجوز الآن: $cards بطاقة، $amount');
-  String walletRefused(String when) => p(
-      'A sale was refused at $when because the wallet could not cover it. Supplier cards do not sell until it is topped up.',
-      'رُفض بيع في $when لأن المحفظة لا تغطيه. بطاقات المورّد لا تُباع حتى تُعبّأ.');
   String get simWallet => p('Test wallet', 'محفظة تجريبية');
   String get simWalletNone => p('No wallet', 'بلا محفظة');
   String get simWalletSet => p('Set wallet', 'ضبط المحفظة');
   String get balance => p('Balance', 'الرصيد');
-  // Sales Nojoom never gave us an answer for.
+  // Sales Al-Rabiaa never gave us an answer for.
   String get unconfirmed => p('Unconfirmed sales', 'مبيعات غير مؤكدة');
   String get unconfirmedHelp => p(
-      'If Nojoom\'s answer to a sale does not reach us, the sale waits here. The system asks Nojoom again every minute, until the shop gets its code or its money back.',
-      'إذا لم يصلنا رد نجوم على عملية بيع، تنتظر العملية هنا. يسأل النظام نجوم كل دقيقة حتى يصل الكود إلى المتجر أو يعود إليه المبلغ.');
+      'If Al-Rabiaa\'s answer to a sale does not reach us, the sale waits here. The system asks again every minute, until the shop gets its code or its money back.',
+      'إذا لم يصلنا رد الرابعة على عملية بيع، تنتظر العملية هنا. يعيد النظام السؤال كل دقيقة حتى يصل الكود إلى المتجر أو يعود إليه المبلغ.');
   String get unconfirmedNone => p('None. Every sale is confirmed.', 'لا توجد. كل المبيعات مؤكدة.');
-  String get askNow => p('Ask Nojoom now', 'اسأل نجوم الآن');
+  String get askNow => p('Ask Al-Rabiaa now', 'اسأل الرابعة الآن');
   String get askNowHelp => p('Asks right away instead of waiting for the next minute. It never buys a second card.',
       'يسأل فوراً دون انتظار الدقيقة التالية. لا يشتري بطاقة ثانية أبداً.');
-  String get stillWaiting => p('Nojoom has not answered yet. The system asks again every minute.',
-      'لم تُجب نجوم بعد. يعيد النظام السؤال كل دقيقة.');
+  String get stillWaiting => p('Al-Rabiaa has not answered yet. The system asks again every minute.',
+      'لم تُجب الرابعة بعد. يعيد النظام السؤال كل دقيقة.');
   String asked(SupplierCheck r) => [
         if (r.completed > 0) p('Completed, the shop has its code: ${r.completed}', 'اكتملت ووصل الكود إلى المتجر: ${r.completed}'),
         if (r.refunded > 0) p('Money back to the shop: ${r.refunded}', 'أُعيد المبلغ إلى المتجر: ${r.refunded}'),
         if (r.needsHq > 0) p('Needs you: ${r.needsHq}', 'تحتاج قرارك: ${r.needsHq}'),
       ].join(' · ');
-  String get waitingHelp => p('Waiting for Nojoom\'s answer. Settle it yourself only if Nojoom told you what happened.',
-      'بانتظار رد نجوم. لا تحسمها بنفسك إلا إذا أخبرتك نجوم بما حدث.');
+  String get waitingHelp => p('Waiting for Al-Rabiaa\'s answer. Settle it yourself only if Al-Rabiaa told you what happened.',
+      'بانتظار رد الرابعة. لا تحسمها بنفسك إلا إذا أخبرتك الرابعة بما حدث.');
   String get needsYouHelp => p(
-      'Nojoom charged us, but the code never arrived. Ask Nojoom for the code and enter it here, or refund the shop once Nojoom has refunded us.',
-      'احتسبت نجوم البطاقة علينا ولم يصلنا الكود. اطلب الكود من نجوم وأدخله هنا، أو أعد المبلغ إلى المتجر بعد أن تعيده نجوم إلينا.');
+      'Al-Rabiaa charged us, but the code never arrived. Ask them for the code and enter it here, or refund the shop once they have refunded us.',
+      'احتسبت الرابعة البطاقة علينا ولم يصلنا الكود. اطلب الكود منها وأدخله هنا، أو أعد المبلغ إلى المتجر بعد أن تعيده إلينا.');
   String get deliver => p('Enter code', 'إدخال الكود');
   String get refund => p('Refund', 'إرجاع المبلغ');
-  String get codeLabel => p('Code from Nojoom', 'الكود من نجوم');
+  String get codeLabel => p('Code from Al-Rabiaa', 'الكود من الرابعة');
   String get refundTitle => p('Refund this sale?', 'إرجاع مبلغ هذه العملية؟');
-  String get refundBody => p('The shop gets its money back and the sale is removed. Only do this once Nojoom has refunded us.',
-      'يُعاد المبلغ إلى المتجر وتُحذف العملية. افعل ذلك فقط بعد أن تعيد نجوم المبلغ إلينا.');
-  String get recent => p('Recent Nojoom sales', 'آخر مبيعات نجوم');
+  String get refundBody => p('The shop gets its money back and the sale is removed. Only do this once Al-Rabiaa has refunded us.',
+      'يُعاد المبلغ إلى المتجر وتُحذف العملية. افعل ذلك فقط بعد أن تعيد الرابعة المبلغ إلينا.');
+  String get recent => p('Recent sales', 'آخر المبيعات');
   String get sim => p('Simulator faults', 'أعطال المحاكي');
   String get simHelp => p('Make the next supplier calls fail on purpose, to see how the POS and the review list behave.',
       'اجعل الطلبات القادمة للمورّد تفشل عمداً لتجربة سلوك نقطة البيع وقائمة المراجعة.');
   String get holdFault => p('On reserve', 'عند الحجز');
   String get purchaseFault => p('On purchase', 'عند الشراء');
   String get beinFault => p('BeIN subscription', 'اشتراك BeIN');
-  String get simRefund => p('Refund a card (as Nojoom)', 'إرجاع بطاقة (كأنها نجوم)');
-  String get cardIdLabel => p('Nojoom card number', 'رقم البطاقة لدى نجوم');
+  String get simRefund => p('Refund a card (as Al-Rabiaa)', 'إرجاع بطاقة (كأنها الرابعة)');
+  String get cardIdLabel => p('Al-Rabiaa\'s card number', 'رقم البطاقة لدى الرابعة');
   String get bein => p('BeIN follow-up', 'متابعة BeIN');
   String get beinHelp => p(
-      'BeIN Premium cards whose subscription failed or is still pending. The card was sold; take a failed one up with Nojoom.',
-      'بطاقات BeIN Premium لم يتفعّل اشتراكها أو ما زال قيد التفعيل. البطاقة مُباعة؛ تابع الفاشلة مع نجوم.');
+      'BeIN Premium cards whose subscription failed or is still pending. The card was sold; take a failed one up with Al-Rabiaa.',
+      'بطاقات BeIN Premium لم يتفعّل اشتراكها أو ما زال قيد التفعيل. البطاقة مُباعة؛ تابع الفاشلة مع الرابعة.');
   String beinStatus(String v) => switch (v) {
         'success' => p('BeIN active', 'BeIN مفعّل'),
         'pending' => p('BeIN pending', 'BeIN قيد التفعيل'),
         'failed' => p('BeIN failed', 'BeIN لم يتفعّل'),
         _ => v,
       };
+  String get simDown => p('Answer nothing at all', 'لا تُجب إطلاقاً');
   String get times => p('For the next', 'للطلبات القادمة');
   String get arm => p('Arm', 'تفعيل');
   String get reset => p('Reset simulator', 'إعادة ضبط المحاكي');
@@ -101,29 +82,30 @@ class _S {
   String status(String s) => switch (s) {
         'SUCCEEDED' => p('Sold', 'تم البيع'),
         'FAILED' => p('Failed · refunded', 'فشل · أُعيد المبلغ'),
-        'UNKNOWN' => p('Waiting for Nojoom', 'بانتظار نجوم'),
+        'UNKNOWN' => p('Waiting for Al-Rabiaa', 'بانتظار الرابعة'),
         'NEEDS_REVIEW' => p('Needs you', 'تحتاج قرارك'),
-        'REFUNDED' => p('Sold · refunded by supplier', 'مُباعة · أرجعها المورّد'),
+        'REFUNDED' => p('Sold · refunded by Al-Rabiaa', 'مُباعة · أرجعتها الرابعة'),
         'SENT' || 'HELD' || 'CREATED' => p('In progress', 'قيد التنفيذ'),
         _ => s,
       };
 }
 
-/// HQ's supplier desk (`/hq/suppliers`). Everything here acts on Inteshar's own
-/// supplier account, so it is HQ-only on the server too.
-class SupplierDeskPage extends ConsumerStatefulWidget {
-  const SupplierDeskPage({super.key});
+/// The first tab of HQ's Al-Rabiaa page (PROD-133): HQ's inventory — its wallet at Al-Rabiaa — the connection and
+/// whether it answers, the sales that need HQ, and, on a test server, the test supplier.
+class NojoomOverviewView extends ConsumerStatefulWidget {
+  /// Opens another tab of the page.
+  final void Function(String tab) onOpenTab;
+  const NojoomOverviewView({super.key, required this.onOpenTab});
 
   @override
-  ConsumerState<SupplierDeskPage> createState() => _SupplierDeskPageState();
+  ConsumerState<NojoomOverviewView> createState() => _NojoomOverviewViewState();
 }
 
-class _SupplierDeskPageState extends ConsumerState<SupplierDeskPage> {
+class _NojoomOverviewViewState extends ConsumerState<NojoomOverviewView> {
   SupplierStatus? _status;
   List<SupplierOrder> _review = const [];
   List<SupplierOrder> _recent = const [];
   List<SupplierOrder> _bein = const [];
-  NojoomCards? _catalogue; // null while Nojoom is switched off
   Map<String, String> _names = const {}; // sku → the card's name
   SimulatorState? _sim;
   Object? _error;
@@ -132,6 +114,9 @@ class _SupplierDeskPageState extends ConsumerState<SupplierDeskPage> {
   final Set<String> _acting = {};
 
   SupplierRepository get _repo => SupplierRepository(ref.read(apiClientProvider));
+
+  /// Every HQ admin reads this page; each button is for those who hold its section.
+  bool _can(Capability section) => ref.read(authStateProvider).signedIn?.can({section}) ?? false;
 
   @override
   void initState() {
@@ -151,15 +136,11 @@ class _SupplierDeskPageState extends ConsumerState<SupplierDeskPage> {
       _error = null;
     });
     try {
-      final api = ref.read(apiClientProvider);
       final status = await _repo.status();
       final review = await _repo.orders(status: 'REVIEW');
       final recent = await _repo.orders();
       final bein = await _repo.orders(status: 'BEIN');
-      final catalogue = status.enabled ? await NojoomRepository(api).cards() : null;
-      final names = catalogue != null
-          ? {for (final c in catalogue.cards) c.sku: c.title}
-          : {for (final d in await DefinitionRepository(api).readAll()) if (d.isLive) d.sku: d.name};
+      final cards = (await NojoomRepository(ref.read(apiClientProvider)).cards()).cards;
       SimulatorState? sim;
       if (status.simulated) {
         try {
@@ -174,8 +155,7 @@ class _SupplierDeskPageState extends ConsumerState<SupplierDeskPage> {
         _review = [...review.where((o) => !o.waiting), ...review.where((o) => o.waiting)];
         _recent = recent.take(30).toList();
         _bein = bein;
-        _catalogue = catalogue;
-        _names = names;
+        _names = {for (final c in cards) c.sku: c.title};
         _sim = sim;
         _loading = false;
       });
@@ -202,7 +182,22 @@ class _SupplierDeskPageState extends ConsumerState<SupplierDeskPage> {
     }
   }
 
-  /// Asks Nojoom again about the unconfirmed sales and says what came of it.
+  /// A change of the connection or the wallet's figures: the server answers with the status as it is now.
+  Future<void> _set(Future<SupplierStatus> Function() change, String Function(SupplierStatus) said) async {
+    setState(() => _busy = true);
+    try {
+      final now = await change();
+      if (!mounted) return;
+      setState(() => _status = now);
+      showOk(context, said(now));
+    } catch (e) {
+      if (mounted) showError(context, e);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  /// Asks Al-Rabiaa again about the unconfirmed sales and says what came of it.
   Future<void> _askNow(_S s) async {
     setState(() => _busy = true);
     try {
@@ -226,114 +221,229 @@ class _SupplierDeskPageState extends ConsumerState<SupplierDeskPage> {
 
   @override
   Widget build(BuildContext context) {
+    final n = NojoomStrings.of(context);
     final s = _S.of(context);
-    return MaxWidthBox(
-      child: Column(children: [
-        PageHeader(eyebrow: s.eyebrow, title: s.title, subtitle: s.subtitle),
-        Expanded(
-          child: _loading && _status == null
-              ? const Center(child: CircularProgressIndicator())
-              : _error != null && _status == null
-                  ? ErrorState(error: _error!, onRetry: _load)
-                  : RefreshIndicator(
-                      onRefresh: _load,
-                      child: ListView(
-                        padding: const EdgeInsetsDirectional.fromSTEB(16, 4, 16, 32),
-                        children: [
-                          _statusCard(s),
-                          const SizedBox(height: 16),
-                          _unconfirmedCard(s),
-                          if (_bein.isNotEmpty) ...[
-                            const SizedBox(height: 16),
-                            _beinCard(s),
-                          ],
-                          const SizedBox(height: 16),
-                          SupplierStatementCard(onChanged: _load),
-                          const SizedBox(height: 16),
-                          if (_catalogue != null) ...[
-                            NojoomCatalogueCard(catalogue: _catalogue!, onChanged: _load),
-                            const SizedBox(height: 16),
-                          ],
-                          _recentCard(s),
-                          if (_sim != null) ...[
-                            const SizedBox(height: 16),
-                            _simulatorCard(s),
-                          ],
-                        ],
-                      ),
-                    ),
-        ),
-      ]),
+    final st = _status;
+    if (_loading && st == null) return const Center(child: CircularProgressIndicator());
+    if (st == null) return ErrorState(error: _error!, onRetry: _load);
+    return RefreshIndicator(
+      onRefresh: _load,
+      child: ListView(
+        padding: const EdgeInsetsDirectional.fromSTEB(16, 4, 16, 32),
+        children: [
+          AdaptiveColumns(
+            minColumnWidth: 400,
+            maxColumns: 2,
+            spacing: 16,
+            children: [_inventoryCard(n, st), _connectionCard(n, st)],
+          ),
+          const SizedBox(height: 16),
+          _unconfirmedCard(s),
+          if (_bein.isNotEmpty) ...[const SizedBox(height: 16), _beinCard(s)],
+          const SizedBox(height: 16),
+          _recentCard(s),
+          if (_sim != null) ...[const SizedBox(height: 16), _simulatorCard(s)],
+        ],
+      ),
     );
   }
 
-  Widget _statusCard(_S s) {
-    final cs = Theme.of(context).colorScheme;
-    final st = _status!;
-    return InkCard(
-      ruleColor: st.enabled ? context.status.success : cs.outlineVariant,
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Wrap(spacing: 8, runSpacing: 8, children: [
-          StampPill(
-            label: st.enabled ? s.on : s.p('Off', 'متوقفة'),
-            color: st.enabled ? context.status.success : context.status.neutral,
-          ),
-          StampPill(
-            label: st.simulated ? s.simulator : s.live,
-            color: st.simulated ? context.status.warn : context.tones.brand,
-          ),
-          if (st.needsHq > 0) StampPill(label: '${s.status('NEEDS_REVIEW')}: ${st.needsHq}', color: context.status.danger),
-          if (st.waiting > 0) StampPill(label: '${s.status('UNKNOWN')}: ${st.waiting}', color: context.status.inFlight),
-        ]),
-        if (!st.enabled) ...[
-          const SizedBox(height: 8),
-          Text(s.off, style: IntesharType.sans(13, color: cs.onSurfaceVariant)),
-        ],
-        if (st.enabled) ...[
-          const SizedBox(height: 10),
-          _walletLine(s, st),
-        ],
-      ]),
-    );
-  }
+  // ── HQ's inventory ─────────────────────────────────────────────────────────
 
-  /// PROD-133: Inteshar's prepaid wallet at Nojoom — what the next supplier cards are bought from. The price of a
-  /// card leaves it when the card is reserved; a limited wallet that cannot cover a card refuses the sale.
-  Widget _walletLine(_S s, SupplierStatus st) {
+  /// The wallet at Al-Rabiaa as HQ's inventory (the owner, 25 Dec): what it is worth, what the main agents hold of it
+  /// and what is left to give. A wallet without a limit shows what HQ owes, so HQ types how far it may go.
+  Widget _inventoryCard(NojoomStrings s, SupplierStatus st) {
     final cs = Theme.of(context).colorScheme;
-    if (!st.hasWallet) {
-      return Text(st.walletUnreadable ? s.walletUnread : s.walletNone,
-          key: const Key('supplier-wallet'), style: IntesharType.sans(13, color: cs.onSurfaceVariant));
-    }
-    final alarm = st.walletLow || st.walletStopsSales;
+    final a = st.amount;
+    final small = IntesharType.sans(13, color: cs.onSurfaceVariant);
+    final trouble = a.walletUnreadable || a.canGive < 0 || st.walletStopsSales;
     final refusedAt = st.walletEmptyAt;
     final refusedLately = refusedAt != null && DateTime.now().difference(refusedAt) < const Duration(hours: 24);
-    return Column(key: const Key('supplier-wallet'), crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Wrap(spacing: 8, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
-        Text('${s.wallet}: ${Formatters.iqdOf(context, st.walletBalance ?? 0)}',
-            style: IntesharType.sans(15, color: alarm ? context.status.danger : cs.onSurface, w: FontWeight.w800)),
-        StampPill(label: st.walletType == 'open' ? s.walletOpen : s.walletLimited, color: context.status.neutral),
-        if (alarm) StampPill(label: s.walletLow, color: context.status.danger),
+    String money(double v) => Formatters.iqdOf(context, v);
+    final mayGive = _can(Capability.CREATE_TRANSACTIONS);
+    return InkCard(
+      key: const ValueKey('nojoom-inventory'),
+      ruleColor: trouble ? context.status.danger : (st.walletLow || a.needsLimit ? context.status.warn : null),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        SectionLabel(
+          s.inventory,
+          padding: EdgeInsets.zero,
+          trailing: st.walletLow ? StampPill(label: s.walletLow, color: context.status.danger) : null,
+        ),
+        const SizedBox(height: 8),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(money(a.worth),
+              key: const ValueKey('nojoom-worth'),
+              style: IntesharType.mono(28, color: trouble ? context.status.danger : cs.onSurface, w: FontWeight.w800)),
+        ),
+        if (a.walletReadAt != null) Text(s.readAt(Formatters.dateTime(a.walletReadAt!)), style: small),
+        const SizedBox(height: 12),
+        Wrap(spacing: 24, runSpacing: 8, children: [
+          if (!a.isLimited) ...[
+            NojoomFigure(s.walletBalance, money(a.walletBalance ?? 0)),
+            if (a.limit != null) NojoomFigure(s.limit, money(a.limit!)),
+          ],
+          NojoomFigure(s.withAgents, money(a.withAgents)),
+          NojoomFigure(s.canGive, money(a.canGive), color: a.canGive < 0 ? context.status.danger : null),
+        ]),
+        const SizedBox(height: 12),
+        nojoomWalletNote(context, a) ?? Text(a.isLimited ? s.inventoryHelp : s.limitHelp, style: small),
+        if (refusedLately) ...[
+          const SizedBox(height: 6),
+          NojoomNote(s.walletRefused(Formatters.dateTime(refusedAt)), color: context.status.danger),
+        ],
+        if ((st.walletHeldCards ?? 0) > 0) ...[
+          const SizedBox(height: 6),
+          Text(s.walletHeld(st.walletHeldCards!, money(st.walletHeld ?? 0)), style: small),
+        ],
+        const SizedBox(height: 6),
+        Text(st.lowBelow == null ? s.lowAlertNone : s.lowAlertAt(money(st.lowBelow!)), style: small),
+        if (mayGive)
+          Wrap(spacing: 4, children: [
+            if (!a.isLimited)
+              TextButton(
+                key: const ValueKey('nojoom-set-limit'),
+                onPressed: _busy ? null : () => _askLimit(s, a.limit),
+                child: Text(s.setLimit),
+              ),
+            TextButton(
+              key: const ValueKey('nojoom-set-low'),
+              onPressed: _busy ? null : () => _askLow(s, st.lowBelow),
+              child: Text(s.lowAlert),
+            ),
+            TextButton(onPressed: () => widget.onOpenTab('agents'), child: Text(s.tabAgents)),
+          ]),
       ]),
-      if ((st.walletHeldCards ?? 0) > 0)
-        Padding(
-          padding: const EdgeInsets.only(top: 4),
-          child: Text(s.walletHeld(st.walletHeldCards!, Formatters.iqdOf(context, st.walletHeld ?? 0)),
-              style: IntesharType.sans(12, color: cs.onSurfaceVariant)),
-        ),
-      if (refusedLately)
-        Padding(
-          padding: const EdgeInsets.only(top: 4),
-          child: Text(s.walletRefused(Formatters.dateTime(refusedAt)),
-              style: IntesharType.sans(12, color: context.status.danger, w: FontWeight.w700)),
-        ),
-      if (st.walletUnreadable)
-        Padding(
-          padding: const EdgeInsets.only(top: 4),
-          child: Text(s.walletUnread, style: IntesharType.sans(12, color: context.status.warn)),
-        ),
-    ]);
+    );
   }
+
+  Future<void> _askLimit(NojoomStrings s, double? now) async {
+    final v = await askNojoomAmount(context,
+        title: s.limit, help: '${s.limitHelp} ${s.emptyRemoves}', initial: now, emptyIsNone: true);
+    if (v == null || !mounted) return;
+    await _set(() => _repo.setLimit(v.amount), (_) => s.saved);
+  }
+
+  Future<void> _askLow(NojoomStrings s, double? now) async {
+    final v = await askNojoomAmount(context,
+        title: s.lowAlert, help: s.emptyRemoves, initial: now, emptyIsNone: true);
+    if (v == null || !mounted) return;
+    await _set(() => _repo.setLowBelow(v.amount), (_) => s.saved);
+  }
+
+  // ── The connection ─────────────────────────────────────────────────────────
+
+  /// HQ's switch, whether Al-Rabiaa answers, and how selling went in the last day.
+  Widget _connectionCard(NojoomStrings s, SupplierStatus st) {
+    final cs = Theme.of(context).colorScheme;
+    final small = IntesharType.sans(13, color: cs.onSurfaceVariant);
+    final tone = !st.connected
+        ? context.status.neutral
+        : st.down
+            ? context.status.danger
+            : context.status.success;
+    String at(DateTime t) => Formatters.dateTime(t);
+    return InkCard(
+      key: const ValueKey('nojoom-connection'),
+      ruleColor: st.connected && !st.down ? null : tone,
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        SectionLabel(s.connection, padding: EdgeInsets.zero),
+        const SizedBox(height: 8),
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          StampPill(label: st.connected ? s.connected : s.disconnected, color: st.connected ? context.status.success : context.status.neutral),
+          if (st.simulated) StampPill(label: s.testSupplier, color: context.status.warn),
+        ]),
+        const SizedBox(height: 10),
+        if (!st.connected)
+          NojoomNote(
+            st.connectionChangedAt == null
+                ? s.disconnectedHelp
+                : s.disconnectedBy(st.connectionChangedBy ?? s.typeLabel('INTESHAR'), at(st.connectionChangedAt!)),
+            icon: Icons.link_off,
+            color: cs.onSurface,
+          )
+        else if (st.down)
+          NojoomNote(s.notAnswering(at(st.downSince!)), key: const ValueKey('nojoom-down'), color: context.status.danger)
+        else
+          NojoomNote(st.okAt == null ? s.neverAsked : s.answering,
+              icon: Icons.check_circle_outline, color: st.okAt == null ? cs.onSurfaceVariant : context.status.success),
+        if (st.checkedAt != null) ...[
+          const SizedBox(height: 4),
+          Text(s.asked(at(st.checkedAt!), st.latencyMs), style: small),
+        ],
+        if (st.connected && st.down && (st.lastError ?? '').isNotEmpty) Text(st.lastError!, style: small),
+        if (!st.simulated && !st.keySet) ...[
+          const SizedBox(height: 6),
+          NojoomNote(s.noKey, color: context.status.danger),
+        ],
+        if (st.keyPrefix != null) Text(s.key(st.keyPrefix!), style: small),
+        const SizedBox(height: 12),
+        Wrap(spacing: 24, runSpacing: 8, children: [
+          NojoomFigure(s.cardsOnSale, '${st.cardsOnSale}'),
+          NojoomFigure(s.soldLastDay, '${st.soldLastDay}'),
+          NojoomFigure(s.failedLastDay, '${st.failedLastDay}', color: st.failedLastDay > 0 ? context.status.warn : null),
+        ]),
+        if (st.lastFailedAt != null) ...[
+          const SizedBox(height: 6),
+          Text(s.lastFailure(at(st.lastFailedAt!), st.lastFailure), style: small),
+        ],
+        if (st.losses > 0) ...[
+          const SizedBox(height: 10),
+          Row(children: [
+            Expanded(child: NojoomNote(s.losing(st.losses), color: context.status.danger)),
+            TextButton(
+              key: const ValueKey('nojoom-see-losses'),
+              onPressed: () => widget.onOpenTab('prices'),
+              child: Text(s.seePrices),
+            ),
+          ]),
+        ],
+        const SizedBox(height: 12),
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          FilledButton.tonal(
+            key: const ValueKey('nojoom-test'),
+            onPressed: _busy ? null : () => _testNow(s),
+            child: Text(s.test),
+          ),
+          if (_can(Capability.MANAGE_CATALOG))
+            OutlinedButton(
+              key: const ValueKey('nojoom-connect'),
+              onPressed: _busy ? null : () => _connect(s, !st.connected),
+              child: Text(st.connected ? s.disconnect : s.connect),
+            ),
+        ]),
+      ]),
+    );
+  }
+
+  Future<void> _testNow(NojoomStrings s) async {
+    setState(() => _busy = true);
+    try {
+      final now = await _repo.test();
+      if (!mounted) return;
+      setState(() => _status = now);
+      now.down ? showError(context, s.testFailed) : showOk(context, s.testOk);
+    } catch (e) {
+      if (mounted) showError(context, e);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _connect(NojoomStrings s, bool on) async {
+    final yes = await showConfirm(
+      context,
+      title: on ? s.connectTitle : s.disconnectTitle,
+      body: on ? s.connectBody : s.disconnectBody,
+      confirmLabel: on ? s.connect : s.disconnect,
+      destructive: !on,
+    );
+    if (!yes || !mounted) return;
+    await _set(() => _repo.setConnected(on), (now) => now.connected ? s.connected : s.disconnected);
+  }
+
+  // ── Sales that need HQ ─────────────────────────────────────────────────────
 
   Widget _unconfirmedCard(_S s) {
     final cs = Theme.of(context).colorScheme;
@@ -389,7 +499,13 @@ class _SupplierDeskPageState extends ConsumerState<SupplierDeskPage> {
       'NEEDS_REVIEW' => context.status.danger,
       _ => context.status.inFlight,
     };
-    final when = o.createdAt == null ? '' : Formatters.dateTime(o.createdAt!);
+    // What went wrong stays under a sale that ended without a card, not under one that worked in the end. The mark of a
+    // sale Al-Rabiaa refunded says it all.
+    final note = switch (o.status) {
+      'REFUNDED' => null,
+      'SUCCEEDED' => o.resolution,
+      _ => o.resolution ?? o.responseMessage,
+    };
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 6),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -402,8 +518,9 @@ class _SupplierDeskPageState extends ConsumerState<SupplierDeskPage> {
         ]),
         Text(
           [
-            when,
+            if (o.sellerName != null) o.sellerName!,
             if (o.operatorPhone != null) o.operatorPhone!,
+            if (o.createdAt != null) Formatters.dateTime(o.createdAt!),
             if (o.sellerCharge > 0) Formatters.iqdOf(context, o.sellerCharge),
             if (o.cardId != null) '#${o.cardId}',
             if (o.subscriberPhone != null) o.subscriberPhone!,
@@ -427,9 +544,9 @@ class _SupplierDeskPageState extends ConsumerState<SupplierDeskPage> {
             padding: const EdgeInsets.only(top: 4),
             child: Text(o.waiting ? s.waitingHelp : s.needsYouHelp, style: IntesharType.sans(13, color: cs.onSurface)),
           )
-        else if (o.resolution != null || o.responseMessage != null)
-          Text(o.resolution ?? o.responseMessage!, style: IntesharType.sans(12, color: cs.onSurfaceVariant)),
-        if (settle && o.needsHq)
+        else if (note != null)
+          Text(NojoomStrings.of(context).ended(note), style: IntesharType.sans(12, color: cs.onSurfaceVariant)),
+        if (settle && o.needsHq && _can(Capability.MANAGE_CATALOG))
           Padding(
             padding: const EdgeInsets.only(top: 6),
             // A waiting sale settles itself, so its two buttons stay quiet.
@@ -465,7 +582,7 @@ class _SupplierDeskPageState extends ConsumerState<SupplierDeskPage> {
     if (code == null || code.isEmpty || !mounted) return;
     setState(() => _acting.add(o.id));
     await _run(() => _repo.resolve(o.id, action: 'DELIVER', code: code),
-        ok: s.p('Code saved — the shop can reprint the sale', 'تم حفظ الكود — يمكن للمحل إعادة طباعة العملية'));
+        ok: s.p('Code saved — the shop can reprint the sale', 'تم حفظ الكود — يمكن للمتجر إعادة طباعة العملية'));
     if (mounted) setState(() => _acting.remove(o.id));
   }
 
@@ -484,7 +601,7 @@ class _SupplierDeskPageState extends ConsumerState<SupplierDeskPage> {
         SectionLabel(s.recent),
         const SizedBox(height: 6),
         if (_recent.isEmpty)
-          Text(s.p('No Nojoom sales yet.', 'لا توجد مبيعات نجوم بعد.'), style: IntesharType.sans(14, color: cs.onSurface))
+          Text(s.p('No sales yet.', 'لا توجد مبيعات بعد.'), style: IntesharType.sans(14, color: cs.onSurface))
         else
           for (final o in _recent) _orderTile(s, o),
       ]),
@@ -508,6 +625,7 @@ class _SupplierDeskPageState extends ConsumerState<SupplierDeskPage> {
   String _holdFault = 'NONE';
   String _purchaseFault = 'NONE';
   String _beinFault = 'NONE';
+  bool _down = false;
   int _times = 1;
 
   Future<void> _simRefund(_S s) async {
@@ -530,7 +648,7 @@ class _SupplierDeskPageState extends ConsumerState<SupplierDeskPage> {
     );
     if (card == null || card.isEmpty || !mounted) return;
     await _run(() async => _repo.simulateRefund(card),
-        ok: s.p('Refunded on Nojoom\'s side — read their list again on the statement', 'أُرجعت لدى نجوم — اقرأ كشفهم من جديد في الكشف الشهري'));
+        ok: s.p('Refunded on Al-Rabiaa\'s side. Read their list again under Accounts.', 'أُرجعت لدى الرابعة. اقرأ كشفها من جديد في «الحسابات».'));
   }
 
   Widget _simulatorCard(_S s) {
@@ -552,6 +670,7 @@ class _SupplierDeskPageState extends ConsumerState<SupplierDeskPage> {
             ].join(' · '),
             key: const Key('simulator-state'),
             style: IntesharType.sans(12, color: cs.onSurface, w: FontWeight.w700)),
+        if (sim.down) Text(s.simDown, style: IntesharType.sans(12, color: context.status.danger, w: FontWeight.w700)),
         if (sim.holdFault != 'NONE' || sim.purchaseFault != 'NONE' || sim.beinFault != 'NONE')
           Text('${sim.holdFault} / ${sim.purchaseFault} / ${sim.beinFault} × ${sim.remaining < 0 ? '∞' : sim.remaining}',
               style: IntesharType.mono(12, color: context.status.warn, w: FontWeight.w700)),
@@ -586,13 +705,20 @@ class _SupplierDeskPageState extends ConsumerState<SupplierDeskPage> {
           items: [for (final n in const [1, 3, 10]) DropdownMenuItem(value: n, child: Text('$n'))],
           onChanged: (v) => setState(() => _times = v ?? 1),
         ),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: Text(s.simDown),
+          value: _down,
+          onChanged: (v) => setState(() => _down = v),
+        ),
         const SizedBox(height: 10),
         Wrap(spacing: 8, runSpacing: 8, children: [
           FilledButton(
             onPressed: _busy
                 ? null
                 : () => _run(() async {
-                      await _repo.setFaults(hold: _holdFault, purchase: _purchaseFault, bein: _beinFault, remaining: _times);
+                      await _repo.setFaults(
+                          hold: _holdFault, purchase: _purchaseFault, bein: _beinFault, remaining: _times, down: _down);
                     }, ok: s.p('Armed', 'تم التفعيل')),
             child: Text(s.arm),
           ),

@@ -4,32 +4,57 @@ import 'package:inteshar/features/inventory/domain/product_definition.dart';
 import 'package:inteshar/features/suppliers/domain/supplier_models.dart';
 
 void main() {
-  test('a supplier order reads its chain and knows when HQ must act', () {
+  test('a sale carries what the shop and its main agent paid, and says when HQ must act', () {
     final o = SupplierOrder.fromJson({
       'id': 'o1',
       'status': 'NEEDS_REVIEW',
       'sku': 'NJ-NET1',
       'governorate': 'BAGHDAD',
       'charges': [
-        {'entityId': 's1', 'creditorId': 'a2', 'amount': 26000},
-        {'entityId': 'a2', 'creditorId': 'a1', 'amount': 25000},
+        {'entityId': 's1', 'creditorId': 'm1', 'amount': 25000},
+        {'entityId': 'm1', 'creditorId': 'hq', 'amount': 23000},
       ],
       'createdAt': '2026-10-25T10:00:00Z',
     });
     expect(o.needsHq, isTrue);
-    expect(o.sellerCharge, 26000);
-    expect(o.charges, hasLength(2));
+    expect(o.sellerCharge, 25000, reason: 'the shop\'s price');
+    expect(o.charges.last.amount, 23000);
     expect(SupplierOrder.fromJson({'id': 'o2', 'status': 'SUCCEEDED'}).needsHq, isFalse);
   });
 
-  test('status tells the sales Nojoom still has to answer from those only HQ can settle', () {
+  test('the connection: HQ\'s switch, whether Al-Rabiaa answers, our key, the sales that need someone', () {
     final s = SupplierStatus.fromJson({
       'enabled': true,
-      'nojoomMode': 'simulator',
+      'mode': 'live',
+      'keySet': true,
+      'connected': false,
+      'connectionChangedBy': '0770',
+      'connectionChangedAt': '2026-12-25T18:00:00Z',
+      'downSince': '2026-12-25T17:58:00Z',
+      'latencyMs': 240,
+      'key': {'apiKeyPrefix': 'nj_live_ab', 'lastUsedAt': '2026-12-25T17:57:00Z'},
+      'amount': {'walletType': 'limited', 'walletBalance': 40000.0, 'worth': 40000.0},
+      'walletHeld': 85000.0,
+      'walletHeldCards': 1,
+      'walletLow': true,
+      'lowBelow': 50000.0,
+      'losses': 2,
       'orders': {'UNKNOWN': 2, 'NEEDS_REVIEW': 1, 'SUCCEEDED': 9},
     });
-    expect(s.simulated, isTrue);
+    expect((s.simulated, s.connected, s.connectionChangedBy, s.down), (false, false, '0770', true));
+    expect((s.keyPrefix, s.latencyMs, s.losses, s.lowBelow), ('nj_live_ab', 240, 2, 50000));
     expect((s.waiting, s.needsHq), (2, 1));
+    expect((s.walletHeld, s.walletHeldCards), (85000, 1));
+    expect(SupplierStatus.fromJson({'enabled': true}).connected, isTrue, reason: 'connected unless HQ disconnected it');
+    expect(SupplierStatus.fromJson({'enabled': true}).down, isFalse);
+  });
+
+  test('an empty wallet stops sales only when it has a limit', () {
+    SupplierStatus of(String type, double balance) =>
+        SupplierStatus.fromJson({'amount': {'walletType': type, 'walletBalance': balance}});
+    expect(of('limited', 0).walletStopsSales, isTrue);
+    expect(of('limited', 40000).walletStopsSales, isFalse);
+    expect(of('open', -50000).walletStopsSales, isFalse, reason: 'it goes below zero and still sells');
   });
 
   test('a category sends its fulfilment only when set, so the server keeps what it has', () {
@@ -91,10 +116,20 @@ void main() {
     final partial = SupplierStatement.fromJson({'daysMissing': ['2026-10-01'], 'owedToSupplier': 100, 'supplierNet': 0});
     expect(partial.complete, isFalse);
     expect(partial.gap, 100);
+
+    final newer = SupplierStatement.fromJson(
+        {'owedToSupplier': 129000.0, 'supplierNet': 107500.0, 'soldSinceList': 1, 'soldSinceListCost': 21500.0});
+    expect(newer.soldSinceList, 1);
+    expect(newer.gap, 0, reason: 'their list was read before that card was sold');
   });
 
-  test('the simulator state reads the BeIN fault', () {
-    expect(SimulatorState.fromJson({'faults': {'bein': 'PENDING'}}).beinFault, 'PENDING');
-    expect(SimulatorState.fromJson({}).beinFault, 'NONE');
+  test('the test supplier: its faults and its wallet', () {
+    final on = SimulatorState.fromJson({
+      'faults': {'hold': 'WALLET_EMPTY', 'bein': 'PENDING', 'down': true},
+      'wallet': {'type': 'limited', 'balance': 10000},
+    });
+    expect((on.holdFault, on.beinFault, on.down, on.walletType, on.walletBalance), ('WALLET_EMPTY', 'PENDING', true, 'limited', 10000));
+    final off = SimulatorState.fromJson({'wallet': null});
+    expect((off.beinFault, off.down, off.walletType), ('NONE', false, null));
   });
 }

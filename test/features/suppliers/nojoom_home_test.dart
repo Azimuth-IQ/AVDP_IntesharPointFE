@@ -1,0 +1,135 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:inteshar/core/api/api_exception.dart';
+import 'package:inteshar/core/api/endpoints.dart';
+import 'package:inteshar/features/system_activity/presentation/system_activity_page.dart';
+
+import 'rabiaa_kit.dart';
+
+/// PROD-133: HQ's home page has the balance at Al-Rabiaa on a tile, as the client's old system does («رصيد الرابعة»),
+/// and lists what is wrong there. Each line leads to the page where it is settled.
+const _wallet = {
+  'walletType': 'limited', 'walletBalance': 88694750.0, 'walletReadAt': '2026-12-25T18:00:00Z', 'walletUnreadable': false,
+  'limit': null, 'worth': 88694750.0, 'withAgents': 0.0, 'canGive': 88694750.0,
+};
+
+Map<String, dynamic> _status([Map<String, dynamic> more = const {}]) => {
+      'enabled': true, 'mode': 'live', 'keySet': true, 'connected': true, 'amount': _wallet,
+      'orders': const <String, int>{}, ...more,
+    };
+
+FakeServer _server(Object? Function() status) => FakeServer(data: {
+      Endpoints.adminOverview: (_) => {
+            'entities': {'total': 7}, 'users': {'total': 3}, 'transactions': {'total': 9},
+            'activity': {'windowHours': 24, 'events': 10, 'errors': 0, 'warnings': 0},
+          },
+      Endpoints.pricingUnpricedAgents: (_) => const [],
+      Endpoints.supplierStatus: (_) => status(),
+    });
+
+/// The page keeps a live mark moving, so it never «settles»: the clock is stepped instead.
+Future<void> _home(WidgetTester tester, FakeServer server,
+    {String lang = 'en', double width = 1200, FakeSession Function()? session}) async {
+  await open(tester, server, const SystemActivityPage(), lang: lang, width: width, session: session, settle: false);
+  for (var i = 0; i < 6; i++) {
+    await tester.pump(const Duration(milliseconds: 50));
+  }
+}
+
+Future<void> _press(WidgetTester tester, String text) async {
+  await tester.tap(find.text(text));
+  for (var i = 0; i < 6; i++) {
+    await tester.pump(const Duration(milliseconds: 100));
+  }
+}
+
+void main() {
+  setUpAll(loadAppFonts);
+
+  testWidgets('the balance at Al-Rabiaa is a tile, and it opens Al-Rabiaa\'s page', (tester) async {
+    await _home(tester, _server(_status));
+    expect(find.text('Al-Rabiaa'), findsOneWidget);
+    expect(find.text('88,694,750'), findsOneWidget);
+    expect(find.text('Everything is running clean'), findsOneWidget);
+    await _press(tester, 'Al-Rabiaa');
+    expect(find.text('at /hq/nojoom'), findsOneWidget);
+  });
+
+  testWidgets('its name is not cut in either language', (tester) async {
+    for (final (lang, words) in [('en', ['Al-Rabiaa', 'balance now']), ('ar', ['رصيد الرابعة', 'الآن'])]) {
+      await _home(tester, _server(_status), lang: lang, width: 1280);
+      for (final w in words) {
+        final p = tester.renderObject<RenderParagraph>(find.descendant(of: find.text(w), matching: find.byType(RichText)));
+        expect(p.didExceedMaxLines, isFalse, reason: '«$w» in $lang');
+      }
+    }
+  });
+
+  testWidgets('in Arabic it has the name the client knows, and a phone holds the whole figure', (tester) async {
+    await _home(tester, _server(_status), lang: 'ar', width: 360);
+    expect(find.text('رصيد الرابعة'), findsOneWidget);
+    expect(find.text('88,694,750'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('the tile says when the figure is not what it seems', (tester) async {
+    Future<List<String>> tile(Map<String, dynamic> status) async {
+      await _home(tester, _server(() => status));
+      return texts(tester, find.ancestor(of: find.text('Al-Rabiaa'), matching: find.byType(InkWell)).first);
+    }
+
+    expect(await tile(_status()), containsAll(['88,694,750', 'balance now']));
+    expect(await tile(_status({'connected': false})), containsAll(['88,694,750', 'Disconnected']));
+    expect(await tile(_status({'amount': {..._wallet, 'walletUnreadable': true}})), containsAll(['—', 'Not answering']));
+    expect(await tile(_status({'amount': {..._wallet, 'walletType': 'open', 'walletBalance': -50000.0, 'worth': 0.0}})),
+        contains('Needs HQ\'s limit'));
+  });
+
+  group('what is wrong there', () {
+    final cases = <String, (Map<String, dynamic>, String, String)>{
+      'no answer': (
+        {'downSince': '2026-12-25T18:00:00Z', 'amount': {..._wallet, 'walletUnreadable': true}},
+        'Al-Rabiaa has not answered since', '/hq/nojoom'),
+      'a charge without a code': ({'orders': {'NEEDS_REVIEW': 2}}, '2 Al-Rabiaa sales need you', '/hq/nojoom'),
+      'an empty wallet': (
+        {'walletLow': true, 'amount': {..._wallet, 'walletBalance': 0.0, 'worth': 0.0}},
+        'The wallet at Al-Rabiaa is empty', '/hq/nojoom'),
+      'a low wallet': ({'walletLow': true}, 'The wallet at Al-Rabiaa is low: 88,694,750 IQD', '/hq/nojoom'),
+      'a price that loses money': ({'losses': 1}, '1 Al-Rabiaa price loses money', '/hq/nojoom?tab=prices'),
+    };
+    cases.forEach((name, c) {
+      testWidgets('$name is on the list and leads to where it is settled', (tester) async {
+        await _home(tester, _server(() => _status(c.$1)));
+        expect(find.text('Everything is running clean'), findsNothing);
+        final line = find.textContaining(c.$2);
+        expect(line, findsOneWidget);
+        await _press(tester, tester.widget<Text>(line).data!);
+        expect(find.text('at ${c.$3}'), findsOneWidget);
+      });
+    });
+
+    testWidgets('an empty wallet is said once, not also as a low one', (tester) async {
+      await _home(tester, _server(() => _status({'walletLow': true, 'amount': {..._wallet, 'walletBalance': 0.0, 'worth': 0.0}})));
+      expect(find.textContaining('is low'), findsNothing);
+    });
+
+    testWidgets('HQ disconnected it itself: no alarm about an answer nobody asked for', (tester) async {
+      await _home(tester, _server(() => _status({'connected': false, 'downSince': '2026-12-25T18:00:00Z'})));
+      expect(find.textContaining('has not answered'), findsNothing);
+    });
+  });
+
+  testWidgets('the page does not wait for Al-Rabiaa, and an error there changes nothing else', (tester) async {
+    await _home(tester, _server(() => throw const ApiException('SUPPLIER_OFF — supplier cards are switched off', 503)));
+    expect(find.text('Everything is running clean'), findsOneWidget);
+    expect(find.text('Al-Rabiaa'), findsNothing);
+  });
+
+  testWidgets('where Al-Rabiaa\'s cards are switched off, nothing is asked and nothing is shown', (tester) async {
+    final server = _server(_status);
+    await _home(tester, server, session: () => FakeSession(on: false));
+    expect(find.text('Al-Rabiaa'), findsNothing);
+    expect(server.read.map((r) => r.path), isNot(contains(Endpoints.supplierStatus)));
+  });
+}

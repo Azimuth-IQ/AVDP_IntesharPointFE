@@ -88,6 +88,21 @@ void main() {
     }
   });
 
+  testWidgets('a sale that is not confirmed yet: the message names the button that is on the screen', (tester) async {
+    for (final failure in [
+      ApiException('SALE_PROCESSING — the supplier has not confirmed this sale yet', 202),
+      ApiException('Connection lost', null),
+    ]) {
+      for (final (lang, button, said) in [('ar', 'أعد المحاولة', 'اضغط "أعد المحاولة"'), ('en', 'Retry', 'Tap Retry')]) {
+        final server = _server(sale: () => throw failure);
+        await _openCard(tester, server, lang: lang, width: 360);
+        await tap(tester, find.text(lang == 'ar' ? 'بيع وإظهار' : 'Sell & reveal'));
+        expect(find.textContaining(said), findsOneWidget);
+        expect(find.text(button), findsOneWidget);
+      }
+    }
+  });
+
   testWidgets('a balance that does not cover the card: asked once more, then said, and nothing is sold', (tester) async {
     final server = _server(affordable: 0, balance: 10000);
     await _openCard(tester, server);

@@ -69,7 +69,7 @@ PosSaleFailure posSaleFailure(
         ? 'لم يصل رد من الخادم — قد تكون البطاقة قد بيعت فعلاً.'
         : 'No answer from the server — the card may already be sold.',
     detail: ar
-        ? 'اضغط "إعادة المحاولة": ستُعاد نفس العملية ولن تُخصم بطاقة ثانية. '
+        ? 'اضغط "أعد المحاولة": ستُعاد نفس العملية ولن تُخصم بطاقة ثانية. '
             'إذا خرجت من هذه الشاشة، ابحث عن العملية في تبويب التقارير وأعد طباعتها من هناك.'
         : 'Tap Retry: it re-serves the SAME sale — it cannot charge you twice. '
             'If you leave this screen, look the sale up in the التقارير (Reports) tab and reprint it from there.',
@@ -102,7 +102,7 @@ PosSaleFailure? supplierSaleFailure(Object? e, {required bool ar}) {
         outcomeUnknown: true,
         headline: ar ? 'المورّد لم يؤكد هذا البيع بعد.' : 'The supplier has not confirmed this sale yet.',
         detail: ar
-            ? 'لا تبع البطاقة مرة ثانية. اضغط "إعادة المحاولة" بعد دقيقة لعرض الكود إن اكتمل، '
+            ? 'لا تبع البطاقة مرة ثانية. اضغط "أعد المحاولة" بعد دقيقة لعرض الكود إن اكتمل، '
                 'أو تابعها لاحقاً من تبويب التقارير. لن تُحسب عليك مرتين.'
             : 'Do not sell it again. Tap Retry in a minute to show the code once it completes, '
                 'or follow it up in the Reports tab. It is never charged twice.',

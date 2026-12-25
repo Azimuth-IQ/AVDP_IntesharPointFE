@@ -68,15 +68,23 @@ void main() {
     expect(find.textContaining('12345', findRichText: true), findsNothing);
   });
 
-  testWidgets('the supplier refuses: nothing was sold, and the button to try again keeps its whole word', (tester) async {
-    for (final lang in ['ar', 'en']) {
+  testWidgets('the supplier refuses: nothing was sold; the buttons keep their whole words on a narrow phone', (tester) async {
+    void whole(String label) {
+      final drawn = tester.renderObject<RenderParagraph>(find.descendant(of: find.text(label), matching: find.byType(RichText)));
+      expect(drawn.didExceedMaxLines, isFalse, reason: '«$label» is cut');
+    }
+
+    for (final (lang, cancel, sell, again, said) in [
+      ('ar', 'إلغاء', 'بيع وإظهار', 'أعد المحاولة', 'لم تُبَع أي بطاقة'),
+      ('en', 'Cancel', 'Sell & reveal', 'Retry', 'No card was sold'),
+    ]) {
       final server = _server(sale: () => throw ApiException('SUPPLIER_FAILED — the supplier did not sell this card', 409));
       await _openCard(tester, server, lang: lang, width: 360);
-      await tap(tester, find.text(lang == 'ar' ? 'بيع وإظهار' : 'Sell & reveal'));
-      expect(find.textContaining(lang == 'ar' ? 'لم تُبَع أي بطاقة' : 'No card was sold'), findsOneWidget);
-      final again = find.text(lang == 'ar' ? 'أعد المحاولة' : 'Retry');
-      final drawn = tester.renderObject<RenderParagraph>(find.descendant(of: again, matching: find.byType(RichText)));
-      expect(drawn.didExceedMaxLines, isFalse, reason: '«$lang» is cut');
+      whole(cancel);
+      whole(sell);
+      await tap(tester, find.text(sell));
+      expect(find.textContaining(said), findsOneWidget);
+      whole(again);
     }
   });
 

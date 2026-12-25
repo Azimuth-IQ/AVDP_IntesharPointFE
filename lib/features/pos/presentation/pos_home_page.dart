@@ -2544,11 +2544,14 @@ class _VoucherSheetState extends ConsumerState<_VoucherSheet> {
           const SizedBox(height: 14),
           Row(
             children: [
+              // The sale gets the wider part: «Sell & reveal» was cut on a phone.
               Expanded(
+                flex: 2,
                 child: BrandCTAButton(label: l.posHomeCancel, variant: BrandCTAVariant.outline, onPressed: _revealing ? null : () => Navigator.pop(context)),
               ),
               const SizedBox(width: 12),
               Expanded(
+                flex: 3,
                 child: BrandCTAButton(
                   // The button that actually performs the irreversible draw+debit; its
                   // label names the consequence ("Sell & reveal") rather than reading like

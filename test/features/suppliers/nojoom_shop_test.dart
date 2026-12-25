@@ -33,9 +33,10 @@ FakeServer _server({int affordable = 1, num balance = 32000, Object? Function()?
       Endpoints.productDraw: (_) => sale == null ? _sold() : sale(),
     });
 
-Future<void> _openCard(WidgetTester tester, FakeServer server) async {
+Future<void> _openCard(WidgetTester tester, FakeServer server, {String lang = 'en', double width = 390}) async {
   await open(tester, server, const PosHomePage(),
-      width: 390, height: 1400, session: () => FakeSession(type: 'STORE'), overrides: [posUnlockedProvider.overrideWith((_) => true)]);
+      lang: lang, width: width, height: 1400, session: () => FakeSession(type: 'STORE'),
+      overrides: [posUnlockedProvider.overrideWith((_) => true)]);
   await tap(tester, find.text('نجوم الرابعة'));
   await tap(tester, find.text('Nojoom Alrabiaa 1 Month'));
 }
@@ -65,6 +66,18 @@ void main() {
     await tap(tester, find.text('Sell & reveal'));
     expect(find.text('Your main agent has run out of this card.'), findsOneWidget);
     expect(find.textContaining('12345', findRichText: true), findsNothing);
+  });
+
+  testWidgets('the supplier refuses: nothing was sold, and the button to try again keeps its whole word', (tester) async {
+    for (final lang in ['ar', 'en']) {
+      final server = _server(sale: () => throw ApiException('SUPPLIER_FAILED — the supplier did not sell this card', 409));
+      await _openCard(tester, server, lang: lang, width: 360);
+      await tap(tester, find.text(lang == 'ar' ? 'بيع وإظهار' : 'Sell & reveal'));
+      expect(find.textContaining(lang == 'ar' ? 'لم تُبَع أي بطاقة' : 'No card was sold'), findsOneWidget);
+      final again = find.text(lang == 'ar' ? 'أعد المحاولة' : 'Retry');
+      final drawn = tester.renderObject<RenderParagraph>(find.descendant(of: again, matching: find.byType(RichText)));
+      expect(drawn.didExceedMaxLines, isFalse, reason: '«$lang» is cut');
+    }
   });
 
   testWidgets('a balance that does not cover the card: asked once more, then said, and nothing is sold', (tester) async {

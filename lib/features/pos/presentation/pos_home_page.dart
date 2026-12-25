@@ -2556,7 +2556,7 @@ class _VoucherSheetState extends ConsumerState<_VoucherSheet> {
                   label: (_revealing && !_copyMode)
                       ? l.posRevealing
                       : (_saleError != null
-                          ? l.retryButton
+                          ? (ar ? 'أعد المحاولة' : 'Retry')
                           : (_qty > 1
                               // Name the consequence: how many cards and for how much.
                               ? (ar
@@ -2565,7 +2565,8 @@ class _VoucherSheetState extends ConsumerState<_VoucherSheet> {
                               : (autoPrintAfterSale(ref.watch(printerServiceProvider))
                                   ? (ar ? 'بيع وطباعة' : 'Sell & print')
                                   : (ar ? 'بيع وإظهار' : 'Sell & reveal')))),
-                  leading: _revealing
+                  // No icon beside «try again»: the word needs the width of this half button.
+                  leading: _revealing || _saleError != null
                       ? null
                       : (autoPrintAfterSale(ref.watch(printerServiceProvider))
                           ? Icons.print_outlined

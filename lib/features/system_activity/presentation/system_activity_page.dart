@@ -427,7 +427,7 @@ class _SystemActivityPageState extends ConsumerState<SystemActivityPage> {
           icon: Icons.satellite_alt_outlined,
           color: context.status.danger,
           title: s.notAnswering(Formatters.dateTime(rabiaa.downSince!)),
-          subtitle: s.disconnectedHelp,
+          subtitle: s.notAnsweringHelp,
           onTap: toRabiaa,
         ));
       }

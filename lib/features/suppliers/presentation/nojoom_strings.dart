@@ -80,6 +80,8 @@ class NojoomStrings {
   String get testSupplier => p('Test supplier', 'مورّد تجريبي');
   String get answering => p('Al-Rabiaa is answering', 'الرابعة تجيب');
   String notAnswering(String since) => p('Al-Rabiaa has not answered since $since', 'الرابعة لا تجيب منذ $since');
+  String get notAnsweringHelp =>
+      p('Sales of these cards are refused, and nothing is charged.', 'يُرفض بيع هذه البطاقات، ولا يُخصم أي مبلغ.');
   String get neverAsked => p('Not asked yet', 'لم تُسأل بعد');
   String asked(String when, int? ms) => p('Last asked at $when${ms == null ? '' : ', answered in $ms ms'}',
       'آخر سؤال في $when${ms == null ? '' : '، والجواب خلال $ms ملّي ثانية'}');

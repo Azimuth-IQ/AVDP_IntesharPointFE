@@ -363,14 +363,16 @@ class _NojoomOverviewViewState extends ConsumerState<NojoomOverviewView> {
             icon: Icons.link_off,
             color: cs.onSurface,
           )
-        else if (st.down)
-          NojoomNote(s.notAnswering(at(st.downSince!)), key: const ValueKey('nojoom-down'), color: context.status.danger)
-        else
+        else if (st.down) ...[
+          NojoomNote(s.notAnswering(at(st.downSince!)), key: const ValueKey('nojoom-down'), color: context.status.danger),
+          const SizedBox(height: 4),
+          Text(s.notAnsweringHelp, style: small.copyWith(color: cs.onSurface)),
+        ] else
           NojoomNote(st.okAt == null ? s.neverAsked : s.answering,
               icon: Icons.check_circle_outline, color: st.okAt == null ? cs.onSurfaceVariant : context.status.success),
         if (st.checkedAt != null) ...[
           const SizedBox(height: 4),
-          Text(s.asked(at(st.checkedAt!), st.latencyMs), style: small),
+          Text(s.asked(at(st.checkedAt!), st.connected && st.down ? null : st.latencyMs), style: small),
         ],
         if (st.connected && st.down && (st.lastError ?? '').isNotEmpty) Text(st.lastError!, style: small),
         if (!st.simulated && !st.keySet) ...[

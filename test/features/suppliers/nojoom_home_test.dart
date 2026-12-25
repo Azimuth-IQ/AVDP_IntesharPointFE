@@ -109,6 +109,12 @@ void main() {
       });
     });
 
+    testWidgets('no answer does not mean the shops lost the cards: their sales are refused', (tester) async {
+      await _home(tester, _server(() => _status({'downSince': '2026-12-25T18:00:00Z'})));
+      expect(find.text('Sales of these cards are refused, and nothing is charged.'), findsOneWidget);
+      expect(find.textContaining('do not see these cards'), findsNothing);
+    });
+
     testWidgets('an empty wallet is said once, not also as a low one', (tester) async {
       await _home(tester, _server(() => _status({'walletLow': true, 'amount': {..._wallet, 'walletBalance': 0.0, 'worth': 0.0}})));
       expect(find.textContaining('is low'), findsNothing);

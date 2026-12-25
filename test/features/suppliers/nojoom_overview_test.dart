@@ -134,7 +134,9 @@ void main() {
       await open(tester, _server(status: _status({'downSince': '2026-12-25T17:58:00Z', 'lastError': 'No answer within 6 s'})),
           const NojoomPage());
       expect(byKey('nojoom-down'), findsOneWidget);
+      expect(find.text('Sales of these cards are refused, and nothing is charged.'), findsOneWidget);
       expect(find.text('No answer within 6 s'), findsOneWidget);
+      expect(find.textContaining('answered in'), findsNothing);
     });
 
     testWidgets('disconnecting asks first and says what stays; connecting again asks too', (tester) async {

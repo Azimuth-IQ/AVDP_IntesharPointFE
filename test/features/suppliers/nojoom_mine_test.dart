@@ -137,6 +137,18 @@ void main() {
       expect(find.text('at /hq/nojoom'), findsOneWidget);
     });
 
+    testWidgets('HQ\'s when Al-Rabiaa stopped saying what is in the wallet it goes by: not known, not 0', (tester) async {
+      final server = FakeServer(data: {
+        Endpoints.nojoomMe: (_) => {
+              'enabled': true, 'type': 'INTESHAR',
+              'hq': {'typed': false, 'typedLeft': 483500, 'walletUnreadable': true, 'worth': 0, 'withAgents': 77000, 'canGive': 0},
+            },
+      });
+      await open(tester, server, const NojoomInventoryCard());
+      expect(texts(tester, line).sublist(0, 2), ['Al-Rabiaa inventory', '—']);
+      expect(texts(tester, line).last, startsWith('Al-Rabiaa no longer gives our wallet\'s amount'));
+    });
+
     testWidgets('HQ looking at a main agent sees that agent\'s, and at anyone else nothing', (tester) async {
       final server = FakeServer(data: {
         Endpoints.nojoomAgents: (_) => [

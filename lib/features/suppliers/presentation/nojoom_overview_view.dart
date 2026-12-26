@@ -275,7 +275,7 @@ class _NojoomOverviewViewState extends ConsumerState<NojoomOverviewView> {
         const SizedBox(height: 8),
         FittedBox(
           fit: BoxFit.scaleDown,
-          child: Text(money(a.worth),
+          child: Text(nojoomWorth(context, a),
               key: const ValueKey('nojoom-worth'),
               style: IntesharType.mono(28, color: trouble ? context.status.danger : cs.onSurface, w: FontWeight.w800)),
         ),

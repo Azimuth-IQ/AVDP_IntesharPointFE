@@ -7,6 +7,7 @@ import 'package:inteshar/core/utils/formatters.dart';
 import 'package:inteshar/features/suppliers/data/nojoom_repository.dart';
 import 'package:inteshar/features/suppliers/domain/nojoom_models.dart';
 import 'package:inteshar/features/suppliers/presentation/nojoom_strings.dart';
+import 'package:inteshar/features/suppliers/presentation/nojoom_widgets.dart';
 import 'package:inteshar/shared/widgets/design_system.dart';
 
 /// Al-Rabiaa's line on an inventory page (PROD-133): cards bought at the sale are no rows of the list, so what stands
@@ -89,7 +90,7 @@ class _NojoomInventoryCardState extends ConsumerState<NojoomInventoryCard> {
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(s.inventory, style: IntesharType.sans(13, color: cs.onSurfaceVariant, w: FontWeight.w700)),
-              Text(hq != null ? money(hq.worth) : (a!.wholeWallet ? s.whole : money(a.left)),
+              Text(hq != null ? nojoomWorth(context, hq) : (a!.wholeWallet ? s.whole : money(a.left)),
                   style: IntesharType.sans(18, color: cs.onSurface, w: FontWeight.w800)),
               Text(under, style: small),
             ]),

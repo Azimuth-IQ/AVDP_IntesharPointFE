@@ -114,6 +114,9 @@ class NojoomNote extends StatelessWidget {
       ]);
 }
 
+/// What is in the wallet HQ goes by. A dash when Al-Rabiaa stopped saying it: not known is not nothing.
+String nojoomWorth(BuildContext context, NojoomHq a) => a.walletGone ? '—' : Formatters.iqdOf(context, a.worth);
+
 /// What stops HQ from giving now, or null: what is in the wallet is not known, it is empty, or the main agents hold more
 /// than it has.
 Widget? nojoomWalletNote(BuildContext context, NojoomHq a) {

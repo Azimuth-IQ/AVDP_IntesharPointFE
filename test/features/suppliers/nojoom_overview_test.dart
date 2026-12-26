@@ -197,6 +197,7 @@ void main() {
         'amount': {..._theirs(0, typedLeft: 5000), 'walletType': null, 'walletBalance': null, 'walletUnreadable': true},
       })), const NojoomPage());
       expect(find.textContaining('Nothing can be given until you go by the amount HQ types'), findsOneWidget);
+      expect(worth(tester), '—', reason: 'not known is not 0');
       expect(byKey('nojoom-empty'), findsNothing);
       expect((counts(tester, theirLine), mayChoose(tester, typedLine)), (true, true));
     });

@@ -99,7 +99,7 @@ class NojoomStrings {
   String added(String v) => p('$v added', 'أُضيف $v');
   String tookOff(String v) => p('$v taken off', 'خُصم $v');
   String useTitle(bool typed) => typed
-      ? p('Go by the amount HQ types?', 'اعتماد المبلغ الذي تكتبه الإدارة؟')
+      ? p('Go by the amount HQ types?', 'اعتماد مبلغ الإدارة؟')
       : p('Go by Al-Rabiaa\'s wallet?', 'اعتماد محفظة الرابعة؟');
   String useBody(String worth) => p(
       'HQ\'s inventory becomes $worth. The other amount stays as it is, and you can return to it at any time.',

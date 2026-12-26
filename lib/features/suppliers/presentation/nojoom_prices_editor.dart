@@ -14,6 +14,7 @@ import 'package:inteshar/shared/widgets/confirm_dialog.dart';
 import 'package:inteshar/shared/widgets/design_system.dart';
 import 'package:inteshar/shared/widgets/empty_state.dart';
 import 'package:inteshar/shared/widgets/error_state.dart';
+import 'package:inteshar/shared/widgets/own_direction_text.dart';
 
 /// Opens one account's prices over the page it was asked from ([entityId] null = HQ's, for everyone). The sheet has a
 /// messenger of its own: a toast on the page below — «saved», or the warning that a price loses money — would sit
@@ -304,7 +305,7 @@ class _NojoomPricesEditorState extends ConsumerState<NojoomPricesEditor> {
         Row(children: [
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(first.name.isEmpty ? first.sku : first.name,
+              OwnDirectionText(first.name.isEmpty ? first.sku : first.name,
                   style: IntesharType.sans(14, color: cs.onSurface, w: FontWeight.w800)),
               if ((first.company ?? '').isNotEmpty)
                 Text(first.company!, style: IntesharType.sans(12, color: cs.onSurfaceVariant)),

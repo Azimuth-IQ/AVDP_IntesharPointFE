@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:inteshar/app/theme.dart';
 import 'package:inteshar/core/utils/image_decode.dart';
 import 'package:inteshar/shared/widgets/design_system.dart';
+import 'package:inteshar/shared/widgets/own_direction_text.dart';
 import 'package:inteshar/shared/widgets/responsive.dart';
 import 'package:inteshar/core/images/net_picture.dart';
 
@@ -147,12 +148,14 @@ class _Name extends StatelessWidget {
           w: FontWeight.w700,
           letterSpacing: -0.2,
         );
+    // An English name keeps its order on the Arabic page: «1 Month …», not «Month … 1».
+    final reads = readingDirection(name) ?? Directionality.of(context);
     return LayoutBuilder(builder: (context, box) {
       final two = TextPainter(
         text: TextSpan(text: name, style: DefaultTextStyle.of(context).style.merge(style(14))),
         maxLines: 2,
         textAlign: TextAlign.center,
-        textDirection: Directionality.of(context),
+        textDirection: reads,
         textScaler: MediaQuery.textScalerOf(context),
       )..layout(maxWidth: box.maxWidth);
       final long = two.didExceedMaxLines;
@@ -162,6 +165,7 @@ class _Name extends StatelessWidget {
         maxLines: long ? 3 : 2,
         overflow: TextOverflow.ellipsis,
         textAlign: TextAlign.center,
+        textDirection: reads,
         // Three lines fill the band as they are: with the device's larger text the last one would be cut.
         textScaler: long ? TextScaler.noScaling : null,
         style: style(long ? 12 : 14),

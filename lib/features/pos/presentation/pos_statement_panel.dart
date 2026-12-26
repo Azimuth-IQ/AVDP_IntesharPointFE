@@ -7,6 +7,7 @@ import 'package:inteshar/core/utils/formatters.dart';
 import 'package:inteshar/features/pos/data/pos_self_repository.dart';
 import 'package:inteshar/shared/widgets/design_system.dart';
 import 'package:inteshar/shared/widgets/error_state.dart';
+import 'package:inteshar/shared/widgets/own_direction_text.dart';
 
 /// الحسابات (سستم A93): the shop's account statement — a date window, every
 /// balance addition from the agent and every purchased card with its price,
@@ -313,7 +314,7 @@ class _PosStatementPanelState extends ConsumerState<PosStatementPanel> {
               // tells which card it was (PROD-133).
               Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Expanded(
-                  child: Text(
+                  child: OwnDirectionText(
                     refund
                         ? (ar ? 'مبلغ مُعاد: ${r.label}' : 'Refunded: ${r.label}')
                         : takenBack

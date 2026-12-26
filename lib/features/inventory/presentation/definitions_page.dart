@@ -22,6 +22,7 @@ import 'package:inteshar/shared/widgets/image_upload_field.dart';
 import 'package:inteshar/shared/widgets/error_state.dart';
 import 'package:inteshar/shared/widgets/loading_state.dart';
 import 'package:inteshar/shared/widgets/multi_select.dart';
+import 'package:inteshar/shared/widgets/own_direction_text.dart';
 import 'package:inteshar/shared/widgets/responsive.dart';
 import 'package:inteshar/shared/widgets/sheet_frame.dart';
 
@@ -575,7 +576,7 @@ class _DefinitionRowState extends State<_DefinitionRow> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
+                    OwnDirectionText(
                       widget.def.name,
                       style: IntesharType.sans(
                         16,

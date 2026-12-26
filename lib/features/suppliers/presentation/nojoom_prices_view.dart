@@ -14,6 +14,7 @@ import 'package:inteshar/shared/widgets/app_search_field.dart';
 import 'package:inteshar/shared/widgets/design_system.dart';
 import 'package:inteshar/shared/widgets/empty_state.dart';
 import 'package:inteshar/shared/widgets/error_state.dart';
+import 'package:inteshar/shared/widgets/own_direction_text.dart';
 
 /// The prices of Al-Rabiaa's cards, which only HQ sets (PROD-133; the owner, 25 Dec 2026). On top the ones that lose
 /// money, then the prices for everyone, then every main agent with its sub-agents: open one, give the card a price,
@@ -154,7 +155,7 @@ class _NojoomPricesViewState extends ConsumerState<NojoomPricesView> {
               child: Row(children: [
                 Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text('${l.name.isEmpty ? l.sku : l.name} · ${s.gov(l.governorate)}',
+                    OwnDirectionText('${l.name.isEmpty ? l.sku : l.name} · ${s.gov(l.governorate)}',
                         style: IntesharType.sans(14, color: cs.onSurface, w: FontWeight.w700)),
                     Text(s.loss(l, Formatters.money(l.pays), Formatters.money(l.costs)),
                         style: IntesharType.sans(13, color: context.status.danger)),

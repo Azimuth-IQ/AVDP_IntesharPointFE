@@ -7,6 +7,7 @@
 // and the banner visibly changes.
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -74,6 +75,14 @@ Future<_FakeInbox> _pumpBanner(WidgetTester tester, List<AppNotification> items,
 }
 
 void main() {
+  testWidgets('PROD-133: an Arabic alert keeps its closing mark at its end on the English page', (tester) async {
+    const title = 'نفد مبلغ بطاقات الرابعة عند «الانتشار»';
+    await _pumpBanner(tester, [_alert('a1', title, 'لن يرى متاجرهم هذه البطاقات.')]);
+    final p = tester.renderObject<RenderParagraph>(find.descendant(of: find.text(title), matching: find.byType(RichText)));
+    Rect at(int i) => p.getBoxesForSelection(TextSelection(baseOffset: i, extentOffset: i + 1)).first.toRect();
+    expect(at(title.length - 1).right, lessThanOrEqualTo(at(0).left));
+  });
+
   testWidgets('in the real shell on a phone, the X clears the alert and marks it read', (tester) async {
     tester.view.physicalSize = const Size(360, 800);
     tester.view.devicePixelRatio = 1.0;

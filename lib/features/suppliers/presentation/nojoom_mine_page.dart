@@ -14,6 +14,7 @@ import 'package:inteshar/features/suppliers/presentation/nojoom_widgets.dart';
 import 'package:inteshar/shared/widgets/design_system.dart';
 import 'package:inteshar/shared/widgets/empty_state.dart';
 import 'package:inteshar/shared/widgets/error_state.dart';
+import 'package:inteshar/shared/widgets/own_direction_text.dart';
 import 'package:inteshar/shared/widgets/responsive.dart';
 
 /// A main agent's Al-Rabiaa page (`/agent1/nojoom`, PROD-133), read only: what HQ gave it and what is left, what it
@@ -161,7 +162,7 @@ class _NojoomMinePageState extends ConsumerState<NojoomMinePage> {
     final cs = Theme.of(context).colorScheme;
     final first = rows.first;
     return Column(key: ValueKey('nojoom-mine-${first.sku}'), crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Text(first.name.isEmpty ? first.sku : first.name,
+      OwnDirectionText(first.name.isEmpty ? first.sku : first.name,
           style: IntesharType.sans(15, color: cs.onSurface, w: FontWeight.w800)),
       NojoomTable(head: [s.governorate, s.youPay, s.shopsPay, s.yourProfit], lines: [
         for (final r in rows)

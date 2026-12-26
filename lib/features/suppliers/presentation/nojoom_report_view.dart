@@ -11,6 +11,7 @@ import 'package:inteshar/features/suppliers/presentation/supplier_statement_card
 import 'package:inteshar/shared/widgets/design_system.dart';
 import 'package:inteshar/shared/widgets/empty_state.dart';
 import 'package:inteshar/shared/widgets/error_state.dart';
+import 'package:inteshar/shared/widgets/own_direction_text.dart';
 import 'package:inteshar/shared/widgets/sheet_frame.dart';
 
 /// HQ's accounts with Al-Rabiaa (PROD-133): what its cards brought in, and the month checked against Al-Rabiaa's own
@@ -174,7 +175,7 @@ class _NojoomReportSectionState extends ConsumerState<NojoomReportSection> {
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Expanded(
-                  child: Text(
+                  child: OwnDirectionText(
                     [l.title, if (l.sku.isNotEmpty) s.gov(l.governorate)].join(' · '),
                     style: IntesharType.sans(14, color: cs.onSurface, w: FontWeight.w700),
                   ),

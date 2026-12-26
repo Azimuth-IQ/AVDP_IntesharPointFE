@@ -24,6 +24,7 @@ import 'package:inteshar/features/reports/domain/report_rows.dart';
 import 'package:inteshar/shared/widgets/design_system.dart';
 import 'package:inteshar/shared/widgets/entity_search_picker.dart';
 import 'package:inteshar/shared/widgets/error_state.dart';
+import 'package:inteshar/shared/widgets/own_direction_text.dart';
 import 'package:inteshar/shared/widgets/responsive.dart';
 import 'package:inteshar/core/utils/image_decode.dart';
 import 'package:inteshar/core/images/net_picture.dart';
@@ -2418,7 +2419,7 @@ class _StockReport extends StatelessWidget {
               ),
             ),
             const SizedBox(height: IntesharSpacing.sm),
-            Text(sku.name,
+            OwnDirectionText(sku.name,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 textAlign: TextAlign.center,

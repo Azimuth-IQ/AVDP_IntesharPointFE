@@ -24,6 +24,7 @@ import 'package:inteshar/features/pos/domain/pos_report_summary.dart';
 import 'package:inteshar/features/pos/presentation/print_queue_indicator.dart';
 import 'package:inteshar/shared/widgets/design_system.dart';
 import 'package:inteshar/shared/widgets/error_state.dart';
+import 'package:inteshar/shared/widgets/own_direction_text.dart';
 import 'package:inteshar/shared/widgets/sheet_frame.dart';
 import 'package:share_plus/share_plus.dart';
 
@@ -783,7 +784,7 @@ class _PosSalesPanelState extends ConsumerState<PosSalesPanel> {
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
             Expanded(
-              child: Text('${op.productName.isNotEmpty ? op.productName : op.sku}  ·  #${op.receiptNo}',
+              child: OwnDirectionText('${op.productName.isNotEmpty ? op.productName : op.sku}  ·  #${op.receiptNo}',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: IntesharType.sans(14, color: cs.onSurface, w: FontWeight.w700)),

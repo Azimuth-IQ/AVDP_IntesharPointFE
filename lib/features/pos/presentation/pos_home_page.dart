@@ -59,6 +59,7 @@ import 'package:inteshar/shared/widgets/brand_cta.dart';
 import 'package:inteshar/shared/widgets/design_system.dart';
 import 'package:inteshar/shared/widgets/empty_state.dart';
 import 'package:inteshar/shared/widgets/error_state.dart';
+import 'package:inteshar/shared/widgets/own_direction_text.dart';
 import 'package:inteshar/shared/widgets/responsive.dart';
 import 'package:inteshar/shared/widgets/sheet_frame.dart';
 import 'package:inteshar/core/images/net_picture.dart';
@@ -1918,6 +1919,7 @@ class _VoucherSheetState extends ConsumerState<_VoucherSheet> {
                         Text(
                           (_categoryName ?? def.name).trim(),
                           textAlign: TextAlign.center,
+                          textDirection: readingDirection(_categoryName ?? def.name),
                           style: IntesharType.codec(size: 13, color: cs.onSurfaceVariant, w: IntesharWeight.semibold),
                         ),
                       ],
@@ -1926,6 +1928,7 @@ class _VoucherSheetState extends ConsumerState<_VoucherSheet> {
                         Text(
                           def.name,
                           textAlign: TextAlign.center,
+                          textDirection: readingDirection(def.name),
                           style: IntesharType.codec(size: 22, color: cs.onSurface, w: FontWeight.w900, letterSpacing: -0.4),
                         ),
                       ],

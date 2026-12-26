@@ -26,6 +26,7 @@ import 'package:inteshar/shared/widgets/design_system.dart';
 import 'package:inteshar/shared/widgets/empty_state.dart';
 import 'package:inteshar/shared/widgets/error_state.dart';
 import 'package:inteshar/shared/widgets/loading_state.dart';
+import 'package:inteshar/shared/widgets/own_direction_text.dart';
 import 'package:inteshar/shared/widgets/responsive.dart';
 
 /// Where the cards pulled out of an agent's warehouse are headed (C-19).
@@ -1369,7 +1370,7 @@ class _SkuGroupCardState extends ConsumerState<SkuGroupCard> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
+                      OwnDirectionText(
                         s.name,
                         style: IntesharType.sans(16, color: cs.onSurface, w: FontWeight.w800),
                         maxLines: 1,

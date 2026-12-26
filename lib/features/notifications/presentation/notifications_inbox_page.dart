@@ -11,6 +11,7 @@ import 'package:inteshar/features/notifications/domain/app_notification.dart';
 import 'package:inteshar/shared/widgets/design_system.dart';
 import 'package:inteshar/shared/widgets/empty_state.dart';
 import 'package:inteshar/shared/widgets/error_state.dart';
+import 'package:inteshar/shared/widgets/own_direction_text.dart';
 import 'package:inteshar/shared/widgets/responsive.dart';
 import 'package:inteshar/shared/widgets/sheet_frame.dart';
 
@@ -322,7 +323,7 @@ class _NotifCard extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
+                OwnDirectionText(
                   n.title,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
@@ -334,7 +335,7 @@ class _NotifCard extends StatelessWidget {
                 ),
                 if (n.body.isNotEmpty) ...[
                   const SizedBox(height: IntesharSpacing.xs),
-                  Text(
+                  OwnDirectionText(
                     n.body,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
@@ -411,7 +412,7 @@ class _DetailSheet extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text(
+          OwnDirectionText(
             n.body,
             style: IntesharText.title(
               color: cs.onSurface,

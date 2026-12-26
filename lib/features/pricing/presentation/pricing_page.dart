@@ -27,6 +27,7 @@ import 'package:inteshar/features/pricing/domain/pricing_models.dart';
 import 'package:inteshar/shared/widgets/design_system.dart';
 import 'package:inteshar/shared/widgets/entity_search_picker.dart';
 import 'package:inteshar/shared/widgets/error_state.dart';
+import 'package:inteshar/shared/widgets/own_direction_text.dart';
 import 'package:inteshar/shared/widgets/responsive.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -2174,7 +2175,7 @@ class _PriceRow extends StatelessWidget {
           Row(
             children: [
               Expanded(
-                child: Text(
+                child: OwnDirectionText(
                   row.name,
                   style: IntesharType.sans(
                     16,

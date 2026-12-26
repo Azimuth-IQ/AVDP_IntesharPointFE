@@ -4,6 +4,7 @@ import 'package:inteshar/app/theme.dart';
 import 'package:inteshar/features/auth/application/auth_controller.dart';
 import 'package:inteshar/features/notifications/application/notification_provider.dart';
 import 'package:inteshar/features/notifications/domain/app_notification.dart';
+import 'package:inteshar/shared/widgets/own_direction_text.dart';
 
 /// Alerts dismissed this session — so a dismiss sticks even when the markRead call
 /// fails offline (otherwise the refetch resurfaced the same alert; B-080).
@@ -107,11 +108,11 @@ class AlertBanner extends ConsumerWidget {
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 if (alert.title.isNotEmpty)
-                  Text(alert.title,
+                  OwnDirectionText(alert.title,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: IntesharText.bodyLg(color: onFill, w: IntesharWeight.heavy)),
-                Text(alert.body,
+                OwnDirectionText(alert.body,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: IntesharText.body(color: onFill)),

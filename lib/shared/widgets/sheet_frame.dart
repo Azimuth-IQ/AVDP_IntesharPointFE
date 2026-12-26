@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:inteshar/app/theme.dart';
 import 'package:inteshar/shared/widgets/design_system.dart';
+import 'package:inteshar/shared/widgets/own_direction_text.dart';
 
 /// Fraction of the viewport a modal sheet may occupy. Sheets in the app were
 /// split between 0.75, 0.85 and no cap at all; 0.85 is the majority and leaves
@@ -130,7 +131,7 @@ class SheetFrame extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.center,
                       children: [
                         Expanded(
-                          child: Text(
+                          child: OwnDirectionText(
                             title!,
                             style: IntesharText.display(color: cs.onSurface),
                           ),
@@ -143,7 +144,7 @@ class SheetFrame extends StatelessWidget {
                     ),
                   if (subtitle != null) ...[
                     const SizedBox(height: 6),
-                    Text(
+                    OwnDirectionText(
                       subtitle!,
                       style: Theme.of(context)
                           .textTheme

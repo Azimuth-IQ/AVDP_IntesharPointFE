@@ -19,6 +19,7 @@ import 'package:inteshar/shared/widgets/confirm_dialog.dart';
 import 'package:inteshar/shared/widgets/design_system.dart';
 import 'package:inteshar/shared/widgets/empty_state.dart';
 import 'package:inteshar/shared/widgets/error_state.dart';
+import 'package:inteshar/shared/widgets/own_direction_text.dart';
 import 'package:inteshar/shared/widgets/responsive.dart';
 
 /// The companies in Al-Rabiaa's API and their cards (PROD-133; the owner, 25 Dec: «the API may hold multiple
@@ -273,7 +274,7 @@ class _NojoomCompaniesViewState extends ConsumerState<NojoomCompaniesView> {
           const SizedBox(width: 12),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(_name(s, c), style: IntesharType.sans(16, color: cs.onSurface, w: FontWeight.w800)),
+              OwnDirectionText(_name(s, c), style: IntesharType.sans(16, color: cs.onSurface, w: FontWeight.w800)),
               if (c.byHand)
                 Text(s.byHand, style: small)
               else if (c.companyName != null)
@@ -344,7 +345,7 @@ class _NojoomCompaniesViewState extends ConsumerState<NojoomCompaniesView> {
         const SizedBox(width: 12),
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(c.title, style: IntesharType.sans(15, color: cs.onSurface, w: FontWeight.w800)),
+            OwnDirectionText(c.title, style: IntesharType.sans(15, color: cs.onSurface, w: FontWeight.w800)),
             const SizedBox(height: 6),
             // In an open company a card is off sale because HQ hid it, or because it came later and waits for HQ.
             if (c.onSale)

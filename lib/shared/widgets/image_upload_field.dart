@@ -357,6 +357,9 @@ class _ImageUploadFieldState extends ConsumerState<ImageUploadField> {
                   widget.value!,
                   fit: BoxFit.contain,
                   cacheWidth: decodePx(context, _kPreviewW),
+                  // PROD-133: a supplier card's picture lives on the supplier's site, which lets a browser show it but
+                  // not read it. Without this the form drew a broken picture for a card that has one.
+                  webHtmlElementStrategy: WebHtmlElementStrategy.fallback,
                   // UX-150: this preview IS the content being managed — the
                   // logo or slide the operator just uploaded — so unlike the
                   // decorative brand art it needs a name. Flutter announces

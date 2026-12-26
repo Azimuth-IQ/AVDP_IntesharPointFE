@@ -22,7 +22,7 @@ class _FakeApi extends ApiClient {
   @override
   Future<Response<dynamic>> get(String path, {Map<String, dynamic>? params}) async => _ok(path, [
         if (path == Endpoints.definitionReadAll) ...[
-          {'id': 'd1', 'name': '1 Month Qamar', 'sku': 'NJ-1', 'defaultPrice': 19000, 'fulfilment': 'LIVE', 'supplierId': 'NOJOOM', 'imageUrl': ''},
+          {'id': 'd1', 'name': '1 Month Qamar', 'sku': 'NJ-1', 'defaultPrice': 19000, 'fulfilment': 'LIVE', 'supplierId': 'NOJOOM', 'imageUrl': 'https://supplier.example/card.webp'},
           {'id': 'd2', 'name': 'Asiacell 5000', 'sku': 'ASIA-5', 'defaultPrice': 5155},
         ],
       ]);
@@ -62,7 +62,10 @@ void main() {
   testWidgets('a supplier card: its name and picture are here, its price is not, and saving leaves the rest alone', (tester) async {
     final api = await _open(tester, '1 Month Qamar');
     expect(find.byKey(const Key('defs-price')), findsNothing);
-    expect(find.byType(ImageUploadField), findsOneWidget);
+    final picture = tester.widget<Image>(find.descendant(of: find.byType(ImageUploadField), matching: find.byType(Image)));
+    final network = (picture.image as ResizeImage).imageProvider as NetworkImage;
+    expect(network.url, 'https://supplier.example/card.webp');
+    expect(network.webHtmlElementStrategy, WebHtmlElementStrategy.fallback, reason: 'the supplier\'s site refuses a read');
     await tester.enterText(find.widgetWithText(TextField, '1 Month Qamar'), 'قمر النوارس شهر');
     await tester.tap(find.widgetWithText(FilledButton, 'Save'));
     await tester.pumpAndSettle();

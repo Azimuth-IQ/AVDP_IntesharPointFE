@@ -612,14 +612,22 @@ class _DefinitionRowState extends State<_DefinitionRow> {
                             color: IntesharColors.lichen, w: FontWeight.w700),
                       ),
                       const SizedBox(height: 2),
-                      monoText(
-                        // UX-127: was an off-scale 13; this is the row's figure
-                        // and it has a 120px column to itself.
-                        Formatters.iqd(widget.def.defaultPrice),
-                        size: IntesharScale.bodyLg,
-                        color: cs.onSurface,
-                        w: IntesharWeight.bold,
-                      ),
+                      // PROD-133: HQ prices a supplier card on its own page; the number kept here has no effect.
+                      if (widget.def.isLive)
+                        Text(
+                          Localizations.localeOf(context).languageCode == 'ar' ? 'من صفحة «الرابعة»' : 'Set on «Al-Rabiaa»',
+                          textAlign: TextAlign.end,
+                          style: IntesharType.sans(12, color: cs.onSurfaceVariant),
+                        )
+                      else
+                        monoText(
+                          // UX-127: was an off-scale 13; this is the row's figure
+                          // and it has a 120px column to itself.
+                          Formatters.iqd(widget.def.defaultPrice),
+                          size: IntesharScale.bodyLg,
+                          color: cs.onSurface,
+                          w: IntesharWeight.bold,
+                        ),
                     ],
                   ),
                 ),
@@ -737,7 +745,7 @@ class _DefinitionFormSheetState extends State<_DefinitionFormSheet> {
           name.isEmpty ? (ar ? 'الاسم مطلوب' : 'Name is required') : null;
       _skuError =
           sku.isEmpty ? (ar ? 'رمز المنتج مطلوب' : 'SKU is required') : null;
-      _priceError = (price == null || price <= 0)
+      _priceError = !_live && (price == null || price <= 0)
           ? (ar ? 'أدخل سعراً أكبر من صفر' : 'Enter a price greater than 0')
           : null;
     });
@@ -813,25 +821,29 @@ class _DefinitionFormSheetState extends State<_DefinitionFormSheet> {
                 if (_skuError != null) setState(() => _skuError = null);
               },
             ),
-            const SizedBox(height: IntesharSpacing.md),
-            TextField(
-              controller: widget.priceCtrl,
-              keyboardType: TextInputType.number,
-              // UX-70: same three pieces as every other money entry in the app
-              // — group as you type, name the currency, read back with
-              // `parseAmount`. This is the field every unpriced agent inherits,
-              // so it was the worst place to keep a second convention.
-              inputFormatters: const [ThousandsInputFormatter()],
-              decoration: InputDecoration(
-                labelText: l.defsFieldPrice,
-                errorText: _priceError,
-                suffixText: Formatters.currencyUnit(
-                    Localizations.localeOf(context).languageCode),
+            // PROD-133: a supplier card is priced on the «Al-Rabiaa» page (the note under the switch below says so).
+            if (!_live) ...[
+              const SizedBox(height: IntesharSpacing.md),
+              TextField(
+                key: const Key('defs-price'),
+                controller: widget.priceCtrl,
+                keyboardType: TextInputType.number,
+                // UX-70: same three pieces as every other money entry in the app
+                // — group as you type, name the currency, read back with
+                // `parseAmount`. This is the field every unpriced agent inherits,
+                // so it was the worst place to keep a second convention.
+                inputFormatters: const [ThousandsInputFormatter()],
+                decoration: InputDecoration(
+                  labelText: l.defsFieldPrice,
+                  errorText: _priceError,
+                  suffixText: Formatters.currencyUnit(
+                      Localizations.localeOf(context).languageCode),
+                ),
+                onChanged: _priceError == null
+                    ? null
+                    : (_) => setState(() => _priceError = null),
               ),
-              onChanged: _priceError == null
-                  ? null
-                  : (_) => setState(() => _priceError = null),
-            ),
+            ],
             const SizedBox(height: IntesharSpacing.md),
             TextField(
               controller: widget.descCtrl,

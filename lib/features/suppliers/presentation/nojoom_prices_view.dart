@@ -136,7 +136,7 @@ class _NojoomPricesViewState extends ConsumerState<NojoomPricesView> {
     );
   }
 
-  /// Each price that loses money, who pays it and what the card costs. A tap opens where it is set.
+  /// Each price under what Al-Rabiaa charges, whose it is and what the card costs. A tap opens where it is set.
   Widget _lossesCard(NojoomStrings s) {
     final cs = Theme.of(context).colorScheme;
     return InkCard(
@@ -157,7 +157,7 @@ class _NojoomPricesViewState extends ConsumerState<NojoomPricesView> {
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     OwnDirectionText('${l.name.isEmpty ? l.sku : l.name} · ${s.gov(l.governorate)}',
                         style: IntesharType.sans(14, color: cs.onSurface, w: FontWeight.w700)),
-                    Text(s.loss(l, Formatters.money(l.pays), Formatters.money(l.costs)),
+                    Text(s.loss(l, Formatters.money(l.price), Formatters.money(l.cost)),
                         style: IntesharType.sans(13, color: context.status.danger)),
                   ]),
                 ),
@@ -259,12 +259,18 @@ class _NojoomPricesViewState extends ConsumerState<NojoomPricesView> {
               else ...[
                 Text(s.typeLabel(a.type), style: IntesharType.sans(13, color: cs.onSurfaceVariant)),
                 for (final p in a.own.take(_pricesShown))
-                  Text(
-                    '${p.name.isEmpty ? p.sku : p.name}${p.governorate == null ? '' : ' · ${s.gov(p.governorate)}'}: ${[
-                      if (p.cost != null) '${s.paysHq} ${Formatters.money(p.cost!)}',
-                      if (p.price != null) '${s.shopsPay} ${Formatters.money(p.price!)}',
-                    ].join(' · ')}',
-                    style: IntesharType.sans(13, color: cs.onSurface, w: FontWeight.w700),
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Expanded(
+                        child: OwnDirectionText(
+                          '${p.name.isEmpty ? p.sku : p.name}${p.governorate == null ? '' : ' · ${s.gov(p.governorate)}'}',
+                          style: IntesharType.sans(13, color: cs.onSurface),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Text(Formatters.money(p.price), style: IntesharType.mono(13, color: cs.onSurface, w: FontWeight.w700)),
+                    ]),
                   ),
                 if (more > 0) Text('+$more', style: IntesharType.sans(13, color: cs.onSurfaceVariant)),
               ],

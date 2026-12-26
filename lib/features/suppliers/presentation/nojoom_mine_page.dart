@@ -17,8 +17,8 @@ import 'package:inteshar/shared/widgets/error_state.dart';
 import 'package:inteshar/shared/widgets/own_direction_text.dart';
 import 'package:inteshar/shared/widgets/responsive.dart';
 
-/// A main agent's Al-Rabiaa page (`/agent1/nojoom`, PROD-133), read only: what HQ gave it and what is left, what it
-/// pays HQ for each card and what its shops pay, and what was sold. HQ alone changes any of it.
+/// A main agent's Al-Rabiaa page (`/agent1/nojoom`, PROD-133), read only: what HQ gave it and what is left, each card's
+/// price, and what was sold. HQ alone changes any of it.
 class NojoomMinePage extends ConsumerStatefulWidget {
   const NojoomMinePage({super.key});
 
@@ -157,14 +157,14 @@ class _NojoomMinePageState extends ConsumerState<NojoomMinePage> {
     );
   }
 
-  /// One card: what the agent pays HQ, what its shops pay and what it keeps, in each governorate.
+  /// One card's price in each governorate.
   Widget _card(NojoomStrings s, List<NojoomMyPrice> rows) {
     final cs = Theme.of(context).colorScheme;
     final first = rows.first;
     return Column(key: ValueKey('nojoom-mine-${first.sku}'), crossAxisAlignment: CrossAxisAlignment.start, children: [
       OwnDirectionText(first.name.isEmpty ? first.sku : first.name,
           style: IntesharType.sans(15, color: cs.onSurface, w: FontWeight.w800)),
-      NojoomTable(head: [s.governorate, s.youPay, s.shopsPay, s.yourProfit], lines: [
+      NojoomTable(head: [s.governorate, s.price], lines: [
         for (final r in rows)
           [
             Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -172,9 +172,7 @@ class _NojoomMinePageState extends ConsumerState<NojoomMinePage> {
               if (!r.inStock)
                 Text(s.soldOut, style: IntesharType.sans(12, color: context.status.warn, w: FontWeight.w700)),
             ]),
-            NojoomTable.price(context, r.cost, none: s.notPriced),
             NojoomTable.price(context, r.price, none: s.notPriced),
-            NojoomTable.price(context, r.profit, color: (r.profit ?? 0) < 0 ? context.status.danger : null),
           ],
       ]),
     ]);

@@ -39,9 +39,6 @@ class PriceChange {
   final bool? floorBefore;
   final bool? floorAfter;
 
-  /// Of an [apiPrice]: `COST` = what the main agent pays HQ, `PRICE` = what the shops pay.
-  final String side;
-
   /// Of an [apiPrice]; '' = every governorate.
   final String governorate;
 
@@ -65,7 +62,6 @@ class PriceChange {
     this.newPrice,
     this.floorBefore,
     this.floorAfter,
-    this.side = '',
     this.governorate = '',
   });
 
@@ -89,7 +85,6 @@ class PriceChange {
         newPrice: _num(j['newPrice']),
         floorBefore: j['floorBefore'] is bool ? j['floorBefore'] as bool : null,
         floorAfter: j['floorAfter'] is bool ? j['floorAfter'] as bool : null,
-        side: _s(j['side']),
         governorate: _s(j['governorate']),
       );
 

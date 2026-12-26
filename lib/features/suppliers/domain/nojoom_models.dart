@@ -183,19 +183,11 @@ class NojoomMove {
 
 // ── Prices ──────────────────────────────────────────────────────────────────
 
-/// Which of a card's two prices: what a main agent pays HQ, or what the shops pay.
-enum NojoomSide {
-  cost('COST'),
-  price('PRICE');
-
-  final String wire;
-  const NojoomSide(this.wire);
-}
-
-/// One of a card's two prices for one account in one governorate. [own] = its number for this governorate alone (it
-/// wins); [ownAll] = its number for every governorate; with neither it follows [inherited], the number of the agent
-/// named [from] — or, with no name, HQ's number for everyone, else the public price.
-class NojoomPriceSide {
+/// A card's price for one account in one governorate: what the shops pay, and also what comes off the main agent's
+/// amount — always the same number (the owner, 26 Dec 2026). [own] = its number for this governorate alone (it wins);
+/// [ownAll] = its number for every governorate; with neither it follows [inherited], the number of the agent named
+/// [from] — or, with no name, HQ's number for everyone, else the public price.
+class NojoomPrice {
   final double? own;
   final double? ownAll;
   final double? inherited;
@@ -204,9 +196,9 @@ class NojoomPriceSide {
   /// What is paid today.
   final double? now;
 
-  const NojoomPriceSide({this.own, this.ownAll, this.inherited, this.from, this.now});
+  const NojoomPrice({this.own, this.ownAll, this.inherited, this.from, this.now});
 
-  factory NojoomPriceSide.fromJson(Map<String, dynamic> j) => NojoomPriceSide(
+  factory NojoomPrice.fromJson(Map<String, dynamic> j) => NojoomPrice(
         own: _dn(j['own']),
         ownAll: _dn(j['ownAll']),
         inherited: _dn(j['inherited']),
@@ -225,10 +217,10 @@ class NojoomPriceRow {
 
   /// Al-Rabiaa's price to HQ. Only HQ ever reads this page.
   final double? vendorPrice;
-  final NojoomPriceSide cost;
-  final NojoomPriceSide price;
-  final bool costBelowVendor;
-  final bool priceBelowCost;
+  final NojoomPrice price;
+
+  /// Under what Al-Rabiaa charges HQ.
+  final bool belowCost;
   final bool published;
   final bool inStock;
 
@@ -239,15 +231,11 @@ class NojoomPriceRow {
     this.governorate,
     this.publicPrice,
     this.vendorPrice,
-    this.cost = const NojoomPriceSide(),
-    this.price = const NojoomPriceSide(),
-    this.costBelowVendor = false,
-    this.priceBelowCost = false,
+    this.price = const NojoomPrice(),
+    this.belowCost = false,
     this.published = true,
     this.inStock = false,
   });
-
-  NojoomPriceSide side(NojoomSide s) => s == NojoomSide.cost ? cost : price;
 
   factory NojoomPriceRow.fromJson(Map<String, dynamic> j) => NojoomPriceRow(
         sku: j['sku'] as String? ?? '',
@@ -256,10 +244,8 @@ class NojoomPriceRow {
         governorate: j['governorate'] as String?,
         publicPrice: _dn(j['publicPrice']),
         vendorPrice: _dn(j['vendorPrice']),
-        cost: NojoomPriceSide.fromJson(_m(j['cost'])),
-        price: NojoomPriceSide.fromJson(_m(j['price'])),
-        costBelowVendor: j['costBelowVendor'] == true,
-        priceBelowCost: j['priceBelowCost'] == true,
+        price: NojoomPrice.fromJson(_m(j['price'])),
+        belowCost: j['belowCost'] == true,
         published: j['published'] != false,
         inStock: j['inStock'] == true,
       );
@@ -285,11 +271,8 @@ class NojoomPricePage {
   /// HQ's own page: the numbers for everyone, one per governorate.
   bool get isHq => entityType == 'INTESHAR';
 
-  /// The prices set on this page: a sub-agent pays HQ nothing, so it has only the one its shops pay.
-  List<NojoomSide> get sides => entityType == 'AGENT2' ? const [NojoomSide.price] : NojoomSide.values;
-
   /// How many of its prices lose money now.
-  int get losing => rows.where((r) => r.costBelowVendor || r.priceBelowCost).length;
+  int get losing => rows.where((r) => r.belowCost).length;
 
   factory NojoomPricePage.fromJson(Map<String, dynamic> j) => NojoomPricePage(
         entityId: j['entityId'] as String? ?? '',
@@ -300,22 +283,20 @@ class NojoomPricePage {
       );
 }
 
-/// The prices HQ gave one agent for a card. [governorate] null = everywhere it sells.
+/// The price HQ gave one agent for a card. [governorate] null = everywhere it sells.
 class NojoomOwnPrice {
   final String sku;
   final String name;
   final String? governorate;
-  final double? cost;
-  final double? price;
+  final double price;
 
-  const NojoomOwnPrice({required this.sku, this.name = '', this.governorate, this.cost, this.price});
+  const NojoomOwnPrice({required this.sku, this.name = '', this.governorate, this.price = 0});
 
   factory NojoomOwnPrice.fromJson(Map<String, dynamic> j) => NojoomOwnPrice(
         sku: j['sku'] as String? ?? '',
         name: j['name'] as String? ?? '',
         governorate: j['governorate'] as String?,
-        cost: _dn(j['cost']),
-        price: _dn(j['price']),
+        price: _d(j['price']),
       );
 }
 
@@ -338,38 +319,35 @@ class NojoomPricedAccount {
       );
 }
 
-/// A price that loses money: [entityId] (null = everyone who follows HQ's numbers) pays [pays] for a card that costs
-/// [costs].
+/// A price that loses money: [entityId] (null = everyone who follows HQ's numbers) sells for [price] a card Al-Rabiaa
+/// charges HQ [cost] for.
 class NojoomLoss {
-  final bool hqLoses; // COST_BELOW_VENDOR: a main agent pays HQ less than HQ pays; else a main agent loses
   final String sku;
   final String name;
   final String? governorate;
   final String? entityId;
   final String? entityName;
-  final double pays;
-  final double costs;
+  final double price;
+  final double cost;
 
   const NojoomLoss({
-    this.hqLoses = false,
     this.sku = '',
     this.name = '',
     this.governorate,
     this.entityId,
     this.entityName,
-    this.pays = 0,
-    this.costs = 0,
+    this.price = 0,
+    this.cost = 0,
   });
 
   factory NojoomLoss.fromJson(Map<String, dynamic> j) => NojoomLoss(
-        hqLoses: j['kind'] == 'COST_BELOW_VENDOR',
         sku: j['sku'] as String? ?? '',
         name: j['name'] as String? ?? '',
         governorate: j['governorate'] as String?,
         entityId: j['entityId'] as String?,
         entityName: j['entityName'] as String?,
-        pays: _d(j['pays']),
-        costs: _d(j['costs']),
+        price: _d(j['price']),
+        cost: _d(j['cost']),
       );
 }
 
@@ -380,32 +358,26 @@ class NojoomPriceIn {
 
   final String sku;
   final String? governorate;
-  final NojoomSide side;
   final double? value;
-  const NojoomPriceIn(this.sku, this.governorate, this.side, this.value);
+  const NojoomPriceIn(this.sku, this.governorate, this.value);
 
-  Map<String, dynamic> toJson() => {'sku': sku, 'governorate': governorate, 'side': side.wire, 'value': value};
+  Map<String, dynamic> toJson() => {'sku': sku, 'governorate': governorate, 'value': value};
 }
 
-/// A main agent's own view: what it pays HQ for a card, and what its shops pay.
+/// A card's price as a main agent reads it.
 class NojoomMyPrice {
   final String sku;
   final String name;
   final String? governorate;
-  final double? cost;
   final double? price;
   final bool inStock;
 
-  const NojoomMyPrice({required this.sku, this.name = '', this.governorate, this.cost, this.price, this.inStock = false});
-
-  /// What the main agent earns on one card; null while a price is missing.
-  double? get profit => cost == null || price == null ? null : price! - cost!;
+  const NojoomMyPrice({required this.sku, this.name = '', this.governorate, this.price, this.inStock = false});
 
   factory NojoomMyPrice.fromJson(Map<String, dynamic> j) => NojoomMyPrice(
         sku: j['sku'] as String? ?? '',
         name: j['name'] as String? ?? '',
         governorate: j['governorate'] as String?,
-        cost: _dn(j['cost']),
         price: _dn(j['price']),
         inStock: j['inStock'] == true,
       );
@@ -603,65 +575,92 @@ class NojoomCards {
 
 // ── Reports ─────────────────────────────────────────────────────────────────
 
-/// One line of a report: a card in a governorate, or (with [entityId]) an account. The three amounts of a sale:
-/// [paid] by the shops, [toHq] by the main agents, [vendor] to Al-Rabiaa (HQ's report only).
+/// Cards of one kind sold in a period: [cards] of them at [price] each. [cost] = what Al-Rabiaa charged HQ for one, and
+/// [difference] = [cards] × ([price] − [cost]); a main agent's own report has neither. A card whose price changed during
+/// the period has a line for each price.
 class NojoomReportLine {
-  final String entityId;
-  final String type;
   final String sku;
   final String name;
   final String? governorate;
   final int cards;
+  final double price;
+  final double? cost;
   final double paid;
-  final double toHq;
-  final double? vendor;
-  final double profit;
+  final double? difference;
 
   const NojoomReportLine({
-    this.entityId = '',
-    this.type = '',
     this.sku = '',
     this.name = '',
     this.governorate,
     this.cards = 0,
+    this.price = 0,
+    this.cost,
     this.paid = 0,
-    this.toHq = 0,
-    this.vendor,
-    this.profit = 0,
+    this.difference,
   });
 
-  String get title => name.isNotEmpty ? name : (sku.isNotEmpty ? sku : entityId);
+  String get title => name.isEmpty ? sku : name;
 
   factory NojoomReportLine.fromJson(Map<String, dynamic> j) => NojoomReportLine(
-        entityId: j['entityId'] as String? ?? '',
-        type: j['type'] as String? ?? '',
         sku: j['sku'] as String? ?? '',
         name: j['name'] as String? ?? '',
         governorate: j['governorate'] as String?,
         cards: _i(j['cards']),
+        price: _d(j['price']),
+        cost: _dn(j['cost']),
         paid: _d(j['paid']),
-        toHq: _d(j['toHq']),
-        vendor: _dn(j['vendor']),
-        profit: _d(j['profit']),
+        difference: _dn(j['difference']),
       );
 }
 
-/// HQ's report (profit = what the main agents paid − what Al-Rabiaa took) or a main agent's (profit = what its shops
-/// paid − what it paid HQ). [vendor] is HQ's only.
+/// What one account directly under the report's own sold, itself and below it: a main agent on HQ's report.
+class NojoomReportAccount {
+  final String entityId;
+  final String name;
+  final String type;
+  final int cards;
+  final double paid;
+  final double? difference;
+  final List<NojoomReportLine> lines;
+
+  const NojoomReportAccount({
+    this.entityId = '',
+    this.name = '',
+    this.type = '',
+    this.cards = 0,
+    this.paid = 0,
+    this.difference,
+    this.lines = const [],
+  });
+
+  String get title => name.isEmpty ? entityId : name;
+
+  factory NojoomReportAccount.fromJson(Map<String, dynamic> j) => NojoomReportAccount(
+        entityId: j['entityId'] as String? ?? '',
+        name: j['name'] as String? ?? '',
+        type: j['type'] as String? ?? '',
+        cards: _i(j['cards']),
+        paid: _d(j['paid']),
+        difference: _dn(j['difference']),
+        lines: _l(j['lines'], NojoomReportLine.fromJson),
+      );
+}
+
+/// What was sold under an account in a period. [paid] = by the shops, [charged] = by Al-Rabiaa to HQ, and [difference] =
+/// the one less the other, which HQ settles with each main agent outside the system. The last two are HQ's to read.
 class NojoomReport {
   final String entityId;
   final String name;
   final String type;
   final int cards;
   final double paid;
-  final double toHq;
-  final double? vendor;
-  final double profit;
+  final double? charged;
+  final double? difference;
   final int inDoubt;
   final int needsReview;
   final int refunded;
   final List<NojoomReportLine> lines;
-  final List<NojoomReportLine> accounts;
+  final List<NojoomReportAccount> accounts;
 
   const NojoomReport({
     this.entityId = '',
@@ -669,9 +668,8 @@ class NojoomReport {
     this.type = '',
     this.cards = 0,
     this.paid = 0,
-    this.toHq = 0,
-    this.vendor,
-    this.profit = 0,
+    this.charged,
+    this.difference,
     this.inDoubt = 0,
     this.needsReview = 0,
     this.refunded = 0,
@@ -687,13 +685,12 @@ class NojoomReport {
         type: j['type'] as String? ?? '',
         cards: _i(j['cards']),
         paid: _d(j['paid']),
-        toHq: _d(j['toHq']),
-        vendor: _dn(j['vendor']),
-        profit: _d(j['profit']),
+        charged: _dn(j['charged']),
+        difference: _dn(j['difference']),
         inDoubt: _i(j['inDoubt']),
         needsReview: _i(j['needsReview']),
         refunded: _i(j['refunded']),
         lines: _l(j['lines'], NojoomReportLine.fromJson),
-        accounts: _l(j['accounts'], NojoomReportLine.fromJson),
+        accounts: _l(j['accounts'], NojoomReportAccount.fromJson),
       );
 }

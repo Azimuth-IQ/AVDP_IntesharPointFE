@@ -24,14 +24,20 @@ FakeServer _agentServer({bool whole = false, bool on = true, double given = 1000
             'agent': on ? {'entityId': 'm1', 'given': given, 'used': used, 'left': given - used, 'wholeWallet': whole} : null,
           },
       Endpoints.nojoomMyPrices: (_) => [
-            {'sku': 'NJ-1M', 'name': 'شهر واحد', 'governorate': 'BAGHDAD', 'cost': 23000, 'price': 25000, 'inStock': true},
-            {'sku': 'NJ-1M', 'name': 'شهر واحد', 'governorate': 'NAJAF', 'cost': 22000, 'price': 21000, 'inStock': false},
+            {'sku': 'NJ-1M', 'name': 'شهر واحد', 'governorate': 'BAGHDAD', 'price': 23000, 'inStock': true},
+            {'sku': 'NJ-1M', 'name': 'شهر واحد', 'governorate': 'NAJAF', 'price': 21000, 'inStock': false},
           ],
       Endpoints.nojoomMyMoves: (_) => [
             {'id': '1', 'type': 'GIVE', 'agentId': 'm1', 'amount': 100000, 'leftAfter': 100000, 'at': '2026-12-25T18:00:00Z'},
           ],
       Endpoints.nojoomMyReport: (_) => {
-            'type': 'AGENT1', 'cards': 1, 'paid': 25000, 'toHq': 23000, 'vendor': null, 'profit': 2000, 'lines': const [], 'accounts': const [],
+            'type': 'AGENT1', 'cards': 5, 'paid': 115000, 'charged': null, 'difference': null,
+            'lines': [
+              {'sku': 'NJ-1M', 'name': 'شهر واحد', 'governorate': 'BAGHDAD', 'cards': 5, 'price': 23000, 'cost': null, 'paid': 115000, 'difference': null},
+            ],
+            'accounts': [
+              {'entityId': 's1', 'name': 'محل الكرادة', 'type': 'STORE', 'cards': 5, 'paid': 115000, 'charged': null, 'difference': null, 'lines': const []},
+            ],
           },
     });
 
@@ -67,19 +73,23 @@ void main() {
   setUpAll(loadAppFonts);
 
   group('a main agent\'s page', () {
-    testWidgets('what is left for its shops, what it pays HQ, what they pay, and what it keeps', (tester) async {
+    testWidgets('what is left for its shops, each card\'s price, and what they sold; never the difference', (tester) async {
       await open(tester, _agentServer(), const NojoomMinePage(), session: _mainAgent);
       expect(tester.widget<Text>(byKey('nojoom-mine-left')).data, '77,000 IQD');
       expect(texts(tester, byKey('nojoom-mine')), containsAllInOrder(['Given', '100,000 IQD', 'Used by sales', '23,000 IQD']));
       expect(texts(tester, byKey('nojoom-mine-NJ-1M')), [
         'شهر واحد',
-        'Governorate', 'You pay HQ', 'Shops pay', 'Your profit',
-        'Baghdad', '23,000', '25,000', '2,000',
-        'Najaf', 'Sold out', '22,000', '21,000', '-1,000',
+        'Governorate', 'Price',
+        'Baghdad', '23,000',
+        'Najaf', 'Sold out', '21,000',
       ]);
-      expect(find.text('You paid HQ'), findsOneWidget, reason: 'its own report is under it');
+      expect(texts(tester, byKey('nojoom-report')), ['Cards sold', '5', 'Paid by the shops', '115,000 IQD']);
+      expect(find.text('5 cards × 23,000 = 115,000'), findsOneWidget);
+      expect(find.text('5 cards · Paid by the shops 115,000'), findsOneWidget, reason: 'by account');
       expect(find.byType(TextField), findsNothing, reason: 'nothing here can be typed');
-      expect(find.textContaining('Al-Rabiaa charged'), findsNothing, reason: 'what Al-Rabiaa takes is HQ\'s to know');
+      for (final hqs in ['Difference', 'Our cost', 'Paid to Al-Rabiaa', 'outside the system']) {
+        expect(find.textContaining(hqs), findsNothing, reason: 'HQ\'s to know: $hqs');
+      }
     });
 
     testWidgets('one that sells from the whole wallet has no amount to run out of', (tester) async {

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:inteshar/app/theme.dart';
 import 'package:inteshar/core/api/api_exception.dart';
 import 'package:inteshar/core/api/endpoints.dart';
 import 'package:inteshar/core/auth/capabilities.dart';
@@ -179,24 +180,40 @@ void main() {
 
   // ── Accounts ─────────────────────────────────────────────────────────────
 
-  Map<String, dynamic> report(String type, {required double? vendor}) => {
-        'entityId': type == 'INTESHAR' ? 'hq' : 'm1', 'type': type, 'cards': 12, 'paid': 300000.0, 'toHq': 276000.0,
-        'vendor': vendor, 'profit': vendor == null ? 24000.0 : 276000 - vendor, 'needsReview': 1, 'refunded': 2,
-        'lines': [
-          {'sku': 'NJ-1M', 'name': '1 Month', 'governorate': 'BAGHDAD', 'cards': 12, 'paid': 300000.0, 'toHq': 276000.0, 'vendor': vendor,
-            'profit': vendor == null ? 24000.0 : 276000 - vendor},
-        ],
-        'accounts': [
-          {'entityId': 'm1', 'name': 'الانتشار', 'type': 'AGENT1', 'cards': 12, 'paid': 300000.0, 'toHq': 276000.0, 'vendor': vendor,
-            'profit': vendor == null ? 24000.0 : 276000 - vendor},
-        ],
+  /// [cards] of one kind at [price] each, that cost HQ [cost] each.
+  Map<String, dynamic> sold(String name, int cards, double price, double cost) => {
+        'sku': 'NJ', 'name': name, 'governorate': 'BAGHDAD', 'cards': cards, 'price': price, 'cost': cost, 'paid': cards * price,
+        'difference': cards * (price - cost),
       };
 
+  Map<String, dynamic> total(String id, String name, String type, List<Map<String, dynamic>> lines) {
+    double sum(double Function(Map<String, dynamic>) of) => lines.fold(0, (a, l) => a + of(l));
+    return {
+      'entityId': id, 'name': name, 'type': type, 'lines': lines,
+      'cards': sum((l) => (l['cards'] as int).toDouble()),
+      'paid': sum((l) => l['paid'] as double),
+      'charged': sum((l) => (l['cards'] as int) * (l['cost'] as double)),
+      'difference': sum((l) => l['difference'] as double),
+    };
+  }
+
+  /// The owner's own example (26 Dec 2026): HQ's cost 20,000, the price 23,000, five cards.
+  final m1 = total('m1', 'الانتشار', 'AGENT1', [sold('1 Month', 5, 23000, 20000), sold('3 Months', 2, 49000, 47000)]);
+  final m2 = total('m2', 'تجريبي', 'AGENT1', [sold('1 Month', 5, 24000, 20000)]);
+
   FakeServer accounts() => FakeServer(data: {
-        Endpoints.nojoomReport: (p) => p['entityId'] == null ? report('INTESHAR', vendor: 258000) : report('AGENT1', vendor: null),
+        Endpoints.nojoomReport: (p) => p['entityId'] == null
+            ? {
+                ...total('hq', 'HQ', 'INTESHAR', [...(m1['lines'] as List).cast(), ...(m2['lines'] as List).cast()]),
+                'needsReview': 1, 'refunded': 2, 'accounts': [m1, m2],
+              }
+            : {...m1, 'accounts': [total('s1', 'وكيل الكرادة', 'AGENT2', (m1['lines'] as List).cast())]},
         Endpoints.supplierStatement: (p) => {
               'month': p['month'], 'daysSynced': 25, 'daysInPeriod': 25, 'complete': true,
               'cards': 12, 'cost': 258000, 'income': 276000, 'margin': 18000, 'owedToSupplier': 258000, 'supplierNet': 236500,
+              'lines': [
+                {'sku': 'NJ-1M', 'category': '1 Month', 'governorate': 'BAGHDAD', 'cards': 11, 'cost': 236500, 'direct': 1, 'directCost': 21500},
+              ],
               'differenceCount': 1,
               'differences': [
                 {'kind': 'SUPPLIER_REFUND', 'orderId': 'o1', 'cardId': '172966', 'sku': 'NJ-1M', 'governorate': 'BAGHDAD', 'status': 'SUCCEEDED', 'theirPrice': 21500},
@@ -205,21 +222,35 @@ void main() {
         ..._Wallet().server.data,
       });
 
-  testWidgets('HQ\'s accounts: what the shops paid, what reached HQ, what Al-Rabiaa took, and the profit', (tester) async {
+  testWidgets('HQ\'s accounts: for each main agent how many of each card it sold, and the difference on them', (tester) async {
     await open(tester, accounts(), const NojoomAccountsView(), width: 1280);
-    expect(texts(tester, byKey('nojoom-report')), containsAllInOrder([
-      'Cards sold', '12', 'Paid by the shops', '300,000 IQD', 'Main agents paid HQ', '276,000 IQD',
-      'Paid to Al-Rabiaa', '258,000 IQD', 'HQ\'s profit', '18,000 IQD', 'Need HQ: 1', 'Refunded: 2',
-    ]));
-    expect(find.text('1 Month · Baghdad'), findsOneWidget);
-    expect(find.text('By main agent'), findsOneWidget);
+    expect(texts(tester, byKey('nojoom-report')), [
+      'Cards sold', '12', 'Paid by the shops', '333,000 IQD', 'Paid to Al-Rabiaa', '294,000 IQD', 'Difference', '39,000 IQD',
+      'What the shops paid, less what was paid to Al-Rabiaa. HQ settles it with the main agent outside the system.',
+      'Need HQ: 1', 'Refunded: 2',
+    ]);
+    expect(texts(tester, byKey('nojoom-report-m1')), [
+      'الانتشار', 'Difference', '19,000 IQD', 'Cards sold', '7', 'Paid by the shops', '213,000 IQD',
+      '1 Month · Baghdad', '5 cards × 3,000 = 15,000', 'Price 23,000 · Our cost 20,000',
+      '3 Months · Baghdad', '2 cards × 2,000 = 4,000', 'Price 49,000 · Our cost 47,000',
+    ]);
+    expect(texts(tester, byKey('nojoom-report-m2')), containsAllInOrder(['تجريبي', '20,000 IQD', '5 cards × 4,000 = 20,000']));
+
+    await open(tester, accounts(), const NojoomAccountsView(key: ValueKey('ar')), lang: 'ar');
+    expect(find.text('5 بطاقات × 3,000 = 15,000'), findsOneWidget);
   });
 
-  testWidgets('one main agent\'s report never says what Al-Rabiaa took', (tester) async {
+  testWidgets('one main agent\'s report says the same of it alone, and a price under the cost stands in red', (tester) async {
     await open(tester, accounts(), page);
     await tap(tester, find.descendant(of: byKey('nojoom-agent-m1'), matching: find.text('Report')));
-    expect(texts(tester, byKey('nojoom-report')), containsAllInOrder(['Main agent paid HQ', '276,000 IQD', 'Main agent\'s profit', '24,000 IQD']));
-    expect(find.textContaining('Paid to Al-Rabiaa'), findsNothing);
+    expect(texts(tester, byKey('nojoom-report')), containsAllInOrder(['Paid to Al-Rabiaa', '194,000 IQD', 'Difference', '19,000 IQD']));
+    expect(texts(tester, byKey('nojoom-report-cards')), containsAllInOrder(['5 cards × 3,000 = 15,000', '2 cards × 2,000 = 4,000']));
+    expect(find.text('7 cards · Paid by the shops 213,000 · Difference 19,000'), findsOneWidget, reason: 'by account');
+
+    final losing = FakeServer(data: {Endpoints.nojoomReport: (_) => {...total('m1', 'الانتشار', 'AGENT1', [sold('1 Month', 2, 19500, 20000)]), 'accounts': const []}});
+    await open(tester, losing, const NojoomReportSection(entityId: 'm1'));
+    final line = find.text('2 cards × -500 = -1,000');
+    expect(tester.widget<Text>(line).style!.color, tester.element(line).status.danger);
   });
 
   testWidgets('the monthly check: a card sold after their list was read is named, not an alarm', (tester) async {
@@ -240,7 +271,7 @@ void main() {
   testWidgets('HQ\'s totals stand side by side on a wide screen, two on a phone\'s line', (tester) async {
     double y(String label) => tester.getTopLeft(find.descendant(of: byKey('nojoom-report'), matching: find.text(label))).dy;
     await open(tester, accounts(), const NojoomAccountsView(), width: 1280);
-    expect(y('HQ\'s profit'), y('Cards sold'));
+    expect(y('Difference'), y('Cards sold'));
     await open(tester, accounts(), const NojoomAccountsView());
     expect(y('Paid by the shops'), y('Cards sold'));
   });
@@ -249,8 +280,9 @@ void main() {
     final server = accounts();
     await open(tester, server, const NojoomAccountsView());
     expect(find.text('Differs by 21,500 IQD'), findsOneWidget);
+    expect(find.text('12 cards · Al-Rabiaa charged 258,000 IQD'), findsOneWidget, reason: 'by category, as on their invoice');
     await tap(tester, find.text('Give the shop its money back'));
-    expect(find.textContaining('the main agent gets back what it paid HQ'), findsOneWidget);
+    expect(find.textContaining('goes back to the shop\'s balance and to the main agent\'s amount'), findsOneWidget);
     expect(server.posted, isEmpty);
     server.read.clear();
     await confirm(tester);

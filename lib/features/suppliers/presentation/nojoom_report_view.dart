@@ -12,6 +12,7 @@ import 'package:inteshar/shared/widgets/design_system.dart';
 import 'package:inteshar/shared/widgets/empty_state.dart';
 import 'package:inteshar/shared/widgets/error_state.dart';
 import 'package:inteshar/shared/widgets/own_direction_text.dart';
+import 'package:inteshar/shared/widgets/responsive.dart';
 import 'package:inteshar/shared/widgets/sheet_frame.dart';
 
 /// HQ's accounts with Al-Rabiaa (PROD-133): what its cards brought in, and the month checked against Al-Rabiaa's own
@@ -50,9 +51,10 @@ Future<void> showNojoomReport(BuildContext context, {required String entityId, r
       ),
     );
 
-/// Al-Rabiaa's cards sold in a period: how many, what the shops paid, what the main agents paid HQ, what HQ paid
-/// Al-Rabiaa (HQ's own report only) and the profit, then the same by card and by account. Of HQ, of one main agent
-/// ([entityId]), or of the main agent that is signed in ([mine]).
+/// Al-Rabiaa's cards sold in a period: of HQ, of one main agent ([entityId]), or of the main agent that is signed in
+/// ([mine]). HQ reads the difference here — what the shops paid less what was paid to Al-Rabiaa — for each main agent and
+/// each of its cards, «5 cards × 3,000 = 15,000», and settles it with the agent outside the system (the owner, 26 Dec
+/// 2026). A main agent reads what its shops sold and paid, never the difference.
 class NojoomReportSection extends ConsumerStatefulWidget {
   final String? entityId;
   final bool mine;
@@ -124,12 +126,12 @@ class _NojoomReportSectionState extends ConsumerState<NojoomReportSection> {
     ]);
   }
 
-  /// Whose money it is, by who reads it: HQ over everyone, HQ over one agent, or the agent itself.
-  String _toHq(NojoomStrings s, NojoomReport r) => widget.mine ? s.youPaidHq : (r.isHq ? s.paidToHq : s.agentPaidHq);
-  String _profit(NojoomStrings s, NojoomReport r) => widget.mine ? s.yourProfit : (r.isHq ? s.hqProfit : s.agentProfit);
+  Color? _tint(double? difference) => (difference ?? 0) < 0 ? context.status.danger : null;
 
   List<Widget> _body(NojoomStrings s, NojoomReport r) {
+    final cs = Theme.of(context).colorScheme;
     String money(double v) => Formatters.iqdOf(context, v);
+    final (charged, difference) = (r.charged, r.difference);
     return [
       InkCard(
         key: const ValueKey('nojoom-report'),
@@ -137,14 +139,14 @@ class _NojoomReportSectionState extends ConsumerState<NojoomReportSection> {
           NojoomTotals([
             (label: s.cardsSold, value: Formatters.money(r.cards), color: null),
             (label: s.paidByShops, value: money(r.paid), color: null),
-            (label: _toHq(s, r), value: money(r.toHq), color: null),
-            if (r.vendor != null) (label: s.paidToVendor, value: money(r.vendor!), color: null),
-            (
-              label: _profit(s, r),
-              value: money(r.profit),
-              color: r.profit < 0 ? context.status.danger : context.status.success,
-            ),
+            if (charged != null) (label: s.paidToVendor, value: money(charged), color: null),
+            if (difference != null)
+              (label: s.difference, value: money(difference), color: _tint(difference) ?? context.status.success),
           ]),
+          if (difference != null) ...[
+            const SizedBox(height: 10),
+            Text(s.differenceHelp, style: IntesharType.sans(13, color: cs.onSurfaceVariant)),
+          ],
           if (r.inDoubt > 0 || r.needsReview > 0 || r.refunded > 0) ...[
             const SizedBox(height: 10),
             Wrap(spacing: 6, runSpacing: 6, children: [
@@ -156,51 +158,85 @@ class _NojoomReportSectionState extends ConsumerState<NojoomReportSection> {
         ]),
       ),
       const SizedBox(height: 12),
-      if (r.lines.isEmpty) EmptyState(message: s.noSales, dense: true) else _lines(s, r, s.byCard, r.lines),
-      if (r.accounts.isNotEmpty) ...[
-        const SizedBox(height: 12),
-        _lines(s, r, r.isHq ? s.byMainAgent : s.byAccount, r.accounts),
+      if (r.lines.isEmpty)
+        EmptyState(message: s.noSales, dense: true)
+      else if (r.isHq) ...[
+        // HQ settles with each main agent, so each has its own cards; what all of them sold is in the monthly check below.
+        SectionLabel(s.byMainAgent),
+        AdaptiveColumns(minColumnWidth: 400, maxColumns: 2, children: [for (final a in r.accounts) _agent(s, a)]),
+      ] else ...[
+        InkCard(
+          key: const ValueKey('nojoom-report-cards'),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            SectionLabel(s.byCard, padding: const EdgeInsets.only(bottom: 4)),
+            for (final l in r.lines) _card(s, l),
+          ]),
+        ),
+        if (r.accounts.isNotEmpty) ...[const SizedBox(height: 12), _accounts(s, r.accounts)],
       ],
     ];
   }
 
-  Widget _lines(NojoomStrings s, NojoomReport r, String title, List<NojoomReportLine> lines) {
+  /// A main agent on HQ's report: its difference, and what it is made of.
+  Widget _agent(NojoomStrings s, NojoomReportAccount a) {
+    final cs = Theme.of(context).colorScheme;
+    return InkCard(
+      key: ValueKey('nojoom-report-${a.entityId}'),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(a.title, style: IntesharType.sans(15, color: cs.onSurface, w: FontWeight.w800)),
+        const SizedBox(height: 4),
+        Wrap(spacing: 24, runSpacing: 8, children: [
+          NojoomFigure(s.difference, Formatters.iqdOf(context, a.difference ?? 0), color: _tint(a.difference)),
+          NojoomFigure(s.cardsSold, Formatters.money(a.cards)),
+          NojoomFigure(s.paidByShops, Formatters.iqdOf(context, a.paid)),
+        ]),
+        const SizedBox(height: 8),
+        Divider(height: 1, color: cs.outlineVariant),
+        for (final l in a.lines) _card(s, l),
+      ]),
+    );
+  }
+
+  /// «5 cards × 3,000 = 15,000»: for HQ the difference on each card, for a main agent what its shops paid for each.
+  Widget _card(NojoomStrings s, NojoomReportLine l) {
+    final cs = Theme.of(context).colorScheme;
+    final cost = l.cost;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        OwnDirectionText('${l.title} · ${s.gov(l.governorate)}',
+            style: IntesharType.sans(14, color: cs.onSurface, w: FontWeight.w700)),
+        const SizedBox(height: 2),
+        Text(
+          s.times(l.cards, Formatters.money(l.price - (cost ?? 0)), Formatters.money(l.difference ?? l.paid)),
+          style: IntesharType.sans(14, color: _tint(l.difference) ?? cs.onSurface, w: FontWeight.w700),
+        ),
+        if (cost != null)
+          Text('${s.price} ${Formatters.money(l.price)} · ${s.ourCost} ${Formatters.money(cost)}',
+              style: IntesharType.sans(13, color: cs.onSurfaceVariant)),
+      ]),
+    );
+  }
+
+  /// The accounts under a main agent, each with what it sold.
+  Widget _accounts(NojoomStrings s, List<NojoomReportAccount> accounts) {
     final cs = Theme.of(context).colorScheme;
     return InkCard(
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        SectionLabel(title, padding: const EdgeInsets.only(bottom: 4)),
-        for (final l in lines)
+        SectionLabel(s.byAccount, padding: const EdgeInsets.only(bottom: 4)),
+        for (final a in accounts)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 8),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Expanded(
-                  child: OwnDirectionText(
-                    [l.title, if (l.sku.isNotEmpty) s.gov(l.governorate)].join(' · '),
-                    style: IntesharType.sans(14, color: cs.onSurface, w: FontWeight.w700),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Text(s.cardsN(l.cards), style: IntesharType.sans(13, color: cs.onSurface, w: FontWeight.w700)),
-              ]),
+              Text(a.title, style: IntesharType.sans(14, color: cs.onSurface, w: FontWeight.w700)),
               const SizedBox(height: 2),
-              Text.rich(
-                TextSpan(children: [
-                  TextSpan(
-                    text: [
-                      '${s.paidByShops} ${Formatters.money(l.paid)}',
-                      '${_toHq(s, r)} ${Formatters.money(l.toHq)}',
-                      if (l.vendor != null) '${s.paidToVendor} ${Formatters.money(l.vendor!)}',
-                      '',
-                    ].join(' · '),
-                  ),
-                  TextSpan(
-                    text: '${s.profit} ${Formatters.money(l.profit)}',
-                    style: TextStyle(
-                        color: l.profit < 0 ? context.status.danger : cs.onSurface, fontWeight: FontWeight.w700),
-                  ),
-                ]),
-                style: IntesharType.sans(13, color: cs.onSurfaceVariant),
+              Text(
+                [
+                  s.cardsN(a.cards),
+                  '${s.paidByShops} ${Formatters.money(a.paid)}',
+                  if (a.difference != null) '${s.difference} ${Formatters.money(a.difference!)}',
+                ].join(' · '),
+                style: IntesharType.sans(13, color: _tint(a.difference) ?? cs.onSurfaceVariant),
               ),
             ]),
           ),

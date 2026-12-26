@@ -176,7 +176,7 @@ class _NojoomAgentsViewState extends ConsumerState<NojoomAgentsView> {
       key: ValueKey('nojoom-agent-${a.entityId}'),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text(a.title, style: IntesharType.sans(16, color: cs.onSurface, w: FontWeight.w800)),
-        if (a.governorates.isNotEmpty) Text(a.governorates.map(s.gov).join('، '), style: small),
+        if (a.governorates.isNotEmpty) Text(a.governorates.map(s.gov).join(s.p(', ', '، ')), style: small),
         const SizedBox(height: 12),
         Wrap(spacing: 24, runSpacing: 8, children: [
           NojoomFigure(s.left, money(m.left),

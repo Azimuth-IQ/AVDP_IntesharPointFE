@@ -10,10 +10,12 @@ import 'package:inteshar/core/utils/formatters.dart';
 import 'package:inteshar/features/auth/application/auth_controller.dart';
 import 'package:inteshar/features/suppliers/data/supplier_repository.dart';
 import 'package:inteshar/features/suppliers/domain/supplier_models.dart';
+import 'package:inteshar/features/suppliers/presentation/nojoom_strings.dart';
 import 'package:inteshar/features/suppliers/presentation/nojoom_widgets.dart';
 import 'package:inteshar/shared/widgets/app_snackbar.dart';
 import 'package:inteshar/shared/widgets/confirm_dialog.dart';
 import 'package:inteshar/shared/widgets/design_system.dart';
+import 'package:inteshar/shared/widgets/own_direction_text.dart';
 
 class _S {
   final bool ar;
@@ -31,8 +33,8 @@ class _S {
   String asOf(String t) => p('as of $t', 'حتى $t');
   String get cards => p('Cards sold', 'بطاقات مُباعة');
   String get cost => p('Al-Rabiaa charged', 'احتسبته الرابعة');
-  String get income => p('Main agents paid HQ', 'دفعه الوكلاء للإدارة');
-  String get margin => p('HQ\'s profit', 'ربح الإدارة');
+  String get income => p('Paid by the shops', 'دفعته المتاجر');
+  String get margin => p('Difference', 'الفرق');
   String direct(int n, String cost) => p('Sold by HQ itself: $n · $cost', 'باعتها الإدارة مباشرة: $n · $cost');
   String refunded(int n) => p('Refunded: $n', 'مُرجَعة: $n');
   String inDoubt(int n, String cost) => p('Not settled yet: $n (up to $cost)', 'لم تُحسم بعد: $n (حتى $cost)');
@@ -42,7 +44,7 @@ class _S {
   String sinceList(int n, String cost) =>
       p('Sold since their list was read: $n ($cost)', 'بيعت بعد قراءة كشفها: $n ($cost)');
   String get match => p('Match', 'متطابق');
-  String differs(String v) => p('Differs by $v', 'الفرق $v');
+  String differs(String v) => p('Differs by $v', 'غير متطابق، بفارق $v');
   String get incomplete => p('Not every day is read yet', 'لم تُقرأ كل الأيام بعد');
   String get byCategory => p('By category', 'حسب الفئة');
   String get differences => p('Differences', 'الفروقات');
@@ -51,8 +53,8 @@ class _S {
   String get passDown => p('Give the shop its money back', 'إعادة المبلغ إلى المتجر');
   String get passDownTitle => p('Give the shop its money back?', 'إعادة المبلغ إلى المتجر؟');
   String get passDownBody => p(
-      'Al-Rabiaa refunded this card. The shop gets the price back on its balance, and the main agent gets back what it paid HQ. The sale stays in the records.',
-      'أرجعت الرابعة مبلغ هذه البطاقة. يعود السعر إلى رصيد المتجر، ويعود إلى الوكيل ما دفعه للإدارة. تبقى العملية في السجلات.');
+      'Al-Rabiaa refunded this card. The price goes back to the shop\'s balance and to the main agent\'s amount. The sale stays in the records.',
+      'أرجعت الرابعة مبلغ هذه البطاقة. يعود السعر إلى رصيد المتجر وإلى مبلغ الوكيل الرئيسي. تبقى العملية في السجلات.');
   String kind(String k) => switch (k) {
         'CHARGED_BUT_REFUNDED' => p('Charged by Al-Rabiaa, refunded by us', 'احتسبتها الرابعة وأعدنا مبلغها'),
         'NOT_OURS' => p('Not one of our sales', 'ليست من عملياتنا'),
@@ -270,17 +272,13 @@ class _SupplierStatementCardState extends ConsumerState<SupplierStatementCard> {
         for (final l in st.lines)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 4),
-            child: Row(children: [
-              Expanded(
-                child: Text(
-                  '${l.category} · ${l.governorate == null ? s.p('Any governorate', 'كل المحافظات') : governorateLabel(l.governorate!, Localizations.localeOf(context).languageCode)}',
-                  style: IntesharType.sans(13, color: cs.onSurface, w: FontWeight.w700),
-                ),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              OwnDirectionText(
+                '${l.category} · ${l.governorate == null ? s.p('Any governorate', 'كل المحافظات') : governorateLabel(l.governorate!, Localizations.localeOf(context).languageCode)}',
+                style: IntesharType.sans(13, color: cs.onSurface, w: FontWeight.w700),
               ),
-              Text(
-                '${Formatters.money(l.cards + l.direct)} · ${money(l.margin)}',
-                style: IntesharType.mono(12, color: l.margin >= 0 ? cs.onSurface : context.status.danger, w: FontWeight.w700),
-              ),
+              Text('${NojoomStrings.of(context).cardsN(l.cards + l.direct)} · ${s.cost} ${money(l.cost + l.directCost)}',
+                  style: IntesharType.sans(12, color: cs.onSurfaceVariant)),
             ]),
           ),
       ],

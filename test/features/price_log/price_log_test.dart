@@ -263,9 +263,9 @@ void main() {
           });
       final repo = _FakeRepo([
         [
-          api({'forEntityId': 'a1', 'forEntityName': 'تجريبي', 'forEntityType': 'AGENT1', 'side': 'COST', 'governorate': 'BAGHDAD', 'oldPrice': null, 'newPrice': 23000}),
-          api({'forEntityId': 'a1', 'forEntityName': 'تجريبي', 'forEntityType': 'AGENT1', 'side': 'PRICE', 'governorate': null, 'oldPrice': 25000, 'newPrice': null}),
-          api({'side': 'PRICE', 'governorate': 'BASRA', 'oldPrice': 20000, 'newPrice': 21000}),
+          api({'forEntityId': 'a1', 'forEntityName': 'تجريبي', 'forEntityType': 'AGENT1', 'governorate': 'BAGHDAD', 'oldPrice': null, 'newPrice': 23000}),
+          api({'forEntityId': 'a1', 'forEntityName': 'تجريبي', 'forEntityType': 'AGENT1', 'governorate': null, 'oldPrice': 25000, 'newPrice': null}),
+          api({'governorate': 'BASRA', 'oldPrice': 20000, 'newPrice': 21000}),
         ],
       ]);
       await _pump(tester, repo,
@@ -274,11 +274,11 @@ void main() {
             role: UserRole.ADMIN,
           ));
 
-      expect(find.text('تجريبي — 1 Month · Baghdad — Main agent pays HQ'), findsOneWidget);
+      expect(find.text('تجريبي — 1 Month · Baghdad'), findsOneWidget);
       expect(find.text('— → 23,000'), findsOneWidget, reason: 'it followed the level above before');
-      expect(find.text('تجريبي — 1 Month — Shops pay'), findsOneWidget, reason: 'one number for every governorate');
+      expect(find.text('تجريبي — 1 Month'), findsOneWidget, reason: 'one number for every governorate');
       expect(find.text('25,000 → —'), findsOneWidget, reason: 'it follows the level above again');
-      expect(find.text('Everyone — 1 Month · Basra — Shops pay'), findsOneWidget, reason: 'HQ\'s number for everyone');
+      expect(find.text('Everyone — 1 Month · Basra'), findsOneWidget, reason: 'HQ\'s number for everyone');
       expect(find.textContaining('Al-Rabiaa page'), findsNWidgets(3));
 
       await tester.tap(find.text('All kinds'));

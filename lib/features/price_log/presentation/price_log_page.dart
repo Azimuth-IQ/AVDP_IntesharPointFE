@@ -192,10 +192,6 @@ class _PriceLogPageState extends ConsumerState<PriceLogPage> {
         _ => type,
       };
 
-  /// PROD-133: which of an Al-Rabiaa card's two prices.
-  String _side(PriceChange c) =>
-      c.side == 'COST' ? _t('الوكيل يدفع للإدارة', 'Main agent pays HQ') : _t('المتجر يدفع', 'Shops pay');
-
   /// Whose number it is: an agent's, or HQ's for everyone.
   String _for(PriceChange c) => c.forEntityName.isNotEmpty
       ? c.forEntityName
@@ -210,7 +206,7 @@ class _PriceLogPageState extends ConsumerState<PriceLogPage> {
 
   /// Whose price / what rule changed.
   String _subject(PriceChange c) => switch (c.kind) {
-        PriceChange.apiPrice => '${_for(c)} — ${_card(c)} — ${_side(c)}',
+        PriceChange.apiPrice => '${_for(c)} — ${_card(c)}',
         PriceChange.agentPrice =>
           '${c.forEntityName.isEmpty ? c.forEntityId : c.forEntityName} — ${c.category}',
         PriceChange.officialPrice => '${_t('السعر الرسمي', 'Official price')} — ${c.category}',
@@ -270,7 +266,7 @@ class _PriceLogPageState extends ConsumerState<PriceLogPage> {
           for (final c in rows)
             [
               _when(c),
-              c.kind == PriceChange.apiPrice ? '${_kindLabel(c.kind)} · ${_side(c)}' : _kindLabel(c.kind),
+              _kindLabel(c.kind),
               c.byEntityName.isEmpty ? _t('النظام', 'System') : c.byEntityName,
               c.byPhone,
               _for(c),

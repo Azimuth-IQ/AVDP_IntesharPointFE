@@ -34,7 +34,7 @@ class NojoomStrings {
   String get allGovernorates => p('Every governorate', 'كل المحافظات');
   String gov(String? code) =>
       (code ?? '').isEmpty ? allGovernorates : governorateLabel(code!, ar ? 'ar' : 'en');
-  String cardsN(int n) => p(n == 1 ? '1 card' : '$n cards', '$n بطاقة');
+  String cardsN(int n) => p(n == 1 ? '1 card' : '$n cards', '$n ${n % 100 >= 3 && n % 100 <= 10 ? 'بطاقات' : 'بطاقة'}');
   String typeLabel(String t) => switch (t) {
         'INTESHAR' => p('HQ', 'الإدارة'),
         'AGENT1' => p('Main agent', 'وكيل رئيسي'),
@@ -326,9 +326,7 @@ class NojoomStrings {
   // Prices
   String get onlyHq => p('Only HQ sets these prices. A price left empty follows the one above it.',
       'الإدارة وحدها تحدد هذه الأسعار. السعر الفارغ يتبع السعر الأعلى منه.');
-  String side(NojoomSide side) => side == NojoomSide.cost ? paysHq : shopsPay;
-  String get paysHq => p('Main agent pays HQ', 'الوكيل يدفع للإدارة');
-  String get shopsPay => p('Shops pay', 'المتجر يدفع');
+  String get price => p('Price', 'السعر');
   String get forEveryone => p('Prices for everyone', 'الأسعار للجميع');
   String get forEveryoneHelp => p('They hold for every agent without a price of its own.', 'تسري على كل وكيل ليس له سعر خاص.');
   String get publicPrices => p('Al-Rabiaa\'s public prices', 'أسعار الرابعة العامة');
@@ -346,14 +344,14 @@ class NojoomStrings {
   String get perGovernorate => p('A different price per governorate', 'سعر مختلف لكل محافظة');
   String get notPriced => p('No price', 'بلا سعر');
   String get editorHelpHq => p(
-      'One number per governorate. Empty = Al-Rabiaa\'s public price.',
-      'رقم لكل محافظة. الحقل الفارغ = سعر الرابعة العام.');
+      'What the shops pay in each governorate. The same comes off the main agent\'s amount. Empty = Al-Rabiaa\'s public price.',
+      'ما يدفعه المتجر في كل محافظة، وهو نفسه ما يُخصم من مبلغ الوكيل الرئيسي. الحقل الفارغ = سعر الرابعة العام.');
   String get editorHelpMain => p(
-      'What this main agent pays HQ for a card, and what its shops pay. Empty = the prices for everyone.',
-      'ما يدفعه هذا الوكيل للإدارة عن البطاقة، وما تدفعه متاجره. الحقل الفارغ = الأسعار للجميع.');
+      'What this main agent\'s shops pay. The same comes off its amount. Empty = the prices for everyone.',
+      'ما تدفعه متاجر هذا الوكيل، وهو نفسه ما يُخصم من مبلغه. الحقل الفارغ = الأسعار للجميع.');
   String get editorHelpSub => p(
-      'What this sub-agent\'s shops pay. Empty = its main agent\'s price.',
-      'ما تدفعه متاجر هذا الوكيل الفرعي. الحقل الفارغ = سعر وكيله الرئيسي.');
+      'What this sub-agent\'s shops pay. The same comes off its main agent\'s amount. Empty = its main agent\'s price.',
+      'ما تدفعه متاجر هذا الوكيل الفرعي، وهو نفسه ما يُخصم من مبلغ وكيله الرئيسي. الحقل الفارغ = سعر وكيله الرئيسي.');
   String get followAll => p('Follow the level above', 'اتباع المستوى الأعلى');
   String get followPublic => p('Follow the public prices', 'اتباع الأسعار العامة');
   String get followConfirmTitle => p('Drop every own price?', 'حذف كل الأسعار الخاصة؟');
@@ -361,8 +359,7 @@ class NojoomStrings {
       'تعود كل البطاقات إلى اتباع المستوى الأعلى.');
   String get hasOwn => p('Has its own prices', 'له أسعار خاصة');
   String get followsAbove => p('Follows the level above on every card', 'يتبع المستوى الأعلى في كل البطاقات');
-  String get belowVendor => p('HQ loses here', 'الإدارة تخسر هنا');
-  String get belowCost => p('The main agent loses here', 'الوكيل يخسر هنا');
+  String get belowCost => p('HQ loses here', 'الإدارة تخسر هنا');
   String get abovePublic => p('Above the public price', 'أعلى من السعر العام');
   String savedLosing(int n) => p('Saved, but $n of the prices lose money. They are marked in red.',
       'حُفظت، لكن $n من الأسعار خاسرة. وهي معلّمة بالأحمر.');
@@ -371,22 +368,21 @@ class NojoomStrings {
   String get notOnSale => p('Not on sale', 'غير معروضة');
   String get noCards => p('No Al-Rabiaa cards yet.', 'لا توجد بطاقات للرابعة بعد.');
   String get lossesTitle => p('Prices that lose money', 'أسعار خاسرة');
-  String loss(NojoomLoss l, String pays, String costs) => l.hqLoses
-      ? p('${lossWho(l)} pays HQ $pays, and HQ pays Al-Rabiaa $costs', '${lossWho(l)}: يدفع للإدارة $pays، والإدارة تدفع للرابعة $costs')
-      : p('${lossWho(l)}: shops pay $pays, and the main agent pays HQ $costs', '${lossWho(l)}: يدفع المتجر $pays، ويدفع الوكيل للإدارة $costs');
+  String loss(NojoomLoss l, String price, String cost) =>
+      p('${lossWho(l)}: price $price, our cost $cost', '${lossWho(l)}: السعر $price، وكلفتنا $cost');
   String lossWho(NojoomLoss l) => (l.entityName ?? '').isEmpty ? p('Everyone', 'الجميع') : l.entityName!;
 
   // Accounts
   String get cardsSold => p('Cards sold', 'البطاقات المباعة');
   String get paidByShops => p('Paid by the shops', 'دفعته المتاجر');
-  String get paidToHq => p('Main agents paid HQ', 'دفعه الوكلاء للإدارة');
-  String get agentPaidHq => p('Main agent paid HQ', 'دفعه الوكيل للإدارة');
-  String get youPaidHq => p('You paid HQ', 'دفعته للإدارة');
   String get paidToVendor => p('Paid to Al-Rabiaa', 'دُفع للرابعة');
-  String get hqProfit => p('HQ\'s profit', 'ربح الإدارة');
-  String get agentProfit => p('Main agent\'s profit', 'ربح الوكيل');
-  String get profit => p('Profit', 'الربح');
-  String get yourProfit => p('Your profit', 'ربحك');
+  String get difference => p('Difference', 'الفرق');
+  String get differenceHelp => p(
+      'What the shops paid, less what was paid to Al-Rabiaa. HQ settles it with the main agent outside the system.',
+      'ما دفعته المتاجر ناقص ما دُفع للرابعة. تسوّيه الإدارة مع الوكيل الرئيسي خارج النظام.');
+
+  /// «5 cards × 3,000 = 15,000».
+  String times(int cards, String each, String total) => '${cardsN(cards)} × $each = $total';
   String get inDoubt => p('Waiting for Al-Rabiaa', 'بانتظار الرابعة');
   String get needsReview => p('Need HQ', 'تحتاج الإدارة');
   String get refunded => p('Refunded', 'مُرجعة');
@@ -401,9 +397,8 @@ class NojoomStrings {
   String get mineLeft => p('Left for your shops to sell', 'المتبقي لتبيعه متاجرك');
   String get mineWhole => p('Your shops sell from HQ\'s whole wallet', 'تبيع متاجرك من محفظة الإدارة كلها');
   String get mineHelp => p(
-      'Each sale takes what you pay HQ for the card. Your shops pay from their normal balance.',
-      'كل بيع يأخذ ما تدفعه للإدارة عن البطاقة. وتدفع متاجرك من رصيدها العادي.');
+      'Each sale takes the card\'s price off this amount. The shop pays the same price from its normal balance.',
+      'كل بيع يخصم سعر البطاقة من هذا المبلغ. ويدفع المتجر السعر نفسه من رصيده العادي.');
   String get minePrices => p('Prices', 'الأسعار');
-  String get youPay => p('You pay HQ', 'تدفع للإدارة');
   String get notOpened => p('HQ has not opened any of these cards for you yet.', 'لم تفتح لك الإدارة أياً من هذه البطاقات بعد.');
 }

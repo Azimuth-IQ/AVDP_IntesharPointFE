@@ -172,7 +172,7 @@ class SupplierOrder {
   final double? vendorPrice;
   final String? responseMessage;
   final String? resolution;
-  /// What the sale took: the shop's price first, then what its main agent paid HQ.
+  /// What the sale took: the price from the shop's balance first, then the same from its main agent's amount.
   final List<({String entityId, String creditorId, double amount})> charges;
   final DateTime? createdAt;
 
@@ -243,8 +243,8 @@ class SupplierOrder {
       );
 }
 
-/// HQ's month with Al-Rabiaa (`GET /api/supplier/statement`): our sales against their list. [income] = what the main
-/// agents paid HQ.
+/// HQ's month with Al-Rabiaa (`GET /api/supplier/statement`): our sales against their list. [cost] = what they charged
+/// HQ, [income] = what the shops paid, [margin] = the difference.
 class SupplierStatement {
   final String month;
   final int cards;
@@ -355,7 +355,10 @@ class StatementLine {
   final double cost;
   final double income;
   final double margin;
+
+  /// Sold by HQ itself, not counted in [cards] and [cost].
   final int direct;
+  final double directCost;
   final int refunded;
 
   const StatementLine({
@@ -367,6 +370,7 @@ class StatementLine {
     this.income = 0,
     this.margin = 0,
     this.direct = 0,
+    this.directCost = 0,
     this.refunded = 0,
   });
 
@@ -379,6 +383,7 @@ class StatementLine {
         income: _d(j['income']),
         margin: _d(j['margin']),
         direct: _i(j['direct']),
+        directCost: _d(j['directCost']),
         refunded: _i(j['refunded']),
       );
 }

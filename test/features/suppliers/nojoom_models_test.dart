@@ -50,44 +50,29 @@ void main() {
     expect(of({'typed': true, 'walletType': null}).walletGone, isFalse, reason: 'HQ does not go by it');
   });
 
-  test('a price page: two prices for HQ and a main agent, one for a sub-agent', () {
-    NojoomPricePage page(String type) => NojoomPricePage.fromJson({
-          'entityId': 'x',
-          'entityType': type,
-          'follows': false,
-          'rows': [
-            {
-              'sku': 'NJ-1M', 'name': 'شهر', 'governorate': 'BAGHDAD', 'publicPrice': 25000.0, 'vendorPrice': 21500.0,
-              'cost': {'own': null, 'ownAll': 21000.0, 'inherited': 25000.0, 'from': null, 'now': 21000.0},
-              'price': {'own': 24500.0, 'ownAll': null, 'inherited': 25000.0, 'from': 'وكيل', 'now': 24500.0},
-              'costBelowVendor': true, 'priceBelowCost': false, 'published': true, 'inStock': true,
-            },
-            {'sku': 'NJ-1M', 'governorate': 'BASRA'},
-          ],
-        });
-    expect(page('INTESHAR').sides, NojoomSide.values);
-    expect(page('AGENT1').sides, NojoomSide.values);
-    expect(page('AGENT2').sides, [NojoomSide.price]);
-    final row = page('AGENT1').rows.first;
-    expect((row.cost.ownAll, row.cost.now, row.price.own, row.price.from), (21000, 21000, 24500, 'وكيل'));
-    expect(page('AGENT1').losing, 1);
+  test('a price page: a card\'s price in each governorate, and how many are under what it costs HQ', () {
+    final page = NojoomPricePage.fromJson({
+      'entityId': 'x',
+      'entityType': 'AGENT1',
+      'follows': false,
+      'rows': [
+        {
+          'sku': 'NJ-1M', 'name': 'شهر', 'governorate': 'BAGHDAD', 'publicPrice': 25000.0, 'vendorPrice': 21500.0,
+          'price': {'own': 21000.0, 'ownAll': 24500.0, 'inherited': 25000.0, 'from': 'وكيل', 'now': 21000.0},
+          'belowCost': true, 'published': true, 'inStock': true,
+        },
+        {'sku': 'NJ-1M', 'governorate': 'BASRA'},
+      ],
+    });
+    final p = page.rows.first.price;
+    expect((p.own, p.ownAll, p.inherited, p.from, p.now), (21000, 24500, 25000, 'وكيل', 21000));
+    expect((page.isHq, page.losing), (false, 1));
   });
 
-  test('a price goes out with its side; no value puts the card back to following', () {
-    expect(const NojoomPriceIn('NJ-6M', NojoomPriceIn.everywhere, NojoomSide.cost, 100000).toJson(),
-        {'sku': 'NJ-6M', 'governorate': '*', 'side': 'COST', 'value': 100000.0});
-    expect(const NojoomPriceIn('NJ-6M', 'BASRA', NojoomSide.price, null).toJson(),
-        {'sku': 'NJ-6M', 'governorate': 'BASRA', 'side': 'PRICE', 'value': null});
-  });
-
-  test('a loss is HQ\'s or a main agent\'s', () {
-    expect(NojoomLoss.fromJson({'kind': 'COST_BELOW_VENDOR', 'pays': 21000, 'costs': 21500}).hqLoses, isTrue);
-    expect(NojoomLoss.fromJson({'kind': 'PRICE_BELOW_COST', 'pays': 20000, 'costs': 21000}).hqLoses, isFalse);
-  });
-
-  test('what a main agent keeps is not known while a price is missing', () {
-    expect(NojoomMyPrice.fromJson({'sku': 'NJ-1M', 'cost': 23000, 'price': 25000}).profit, 2000);
-    expect(NojoomMyPrice.fromJson({'sku': 'NJ-1M', 'cost': 23000, 'price': null}).profit, isNull);
+  test('a price goes out with where it holds; no value puts the card back to following', () {
+    expect(const NojoomPriceIn('NJ-6M', NojoomPriceIn.everywhere, 100000).toJson(),
+        {'sku': 'NJ-6M', 'governorate': '*', 'value': 100000.0});
+    expect(const NojoomPriceIn('NJ-6M', 'BASRA', null).toJson(), {'sku': 'NJ-6M', 'governorate': 'BASRA', 'value': null});
   });
 
   test('a company is closed until it is opened to all or to some', () {
@@ -121,22 +106,31 @@ void main() {
     expect(c.lastSyncedAt, isNotNull);
   });
 
-  test('a report: only HQ\'s says what Al-Rabiaa took', () {
-    Map<String, dynamic> report(String type, double? vendor, double profit) => {
-          'entityId': 'x', 'type': type, 'cards': 3, 'paid': 75000.0, 'toHq': 69000.0, 'vendor': vendor, 'profit': profit,
-          'inDoubt': 1,
-          'lines': [
-            {'sku': 'NJ-1M', 'name': 'شهر', 'governorate': 'BAGHDAD', 'cards': 3, 'paid': 75000.0, 'toHq': 69000.0, 'vendor': vendor, 'profit': profit},
-          ],
-          'accounts': [
-            {'entityId': 'm1', 'name': 'وكيل', 'type': 'AGENT1', 'cards': 3, 'paid': 75000.0, 'toHq': 69000.0, 'vendor': vendor, 'profit': profit},
-          ],
-        };
-    final hq = NojoomReport.fromJson(report('INTESHAR', 64500, 4500));
-    expect((hq.isHq, hq.vendor, hq.profit, hq.inDoubt), (true, 64500, 4500, 1));
-    expect((hq.lines.single.title, hq.accounts.single.title), ('شهر', 'وكيل'));
-    final agent = NojoomReport.fromJson(report('AGENT1', null, 6000));
-    expect((agent.isHq, agent.vendor, agent.lines.single.vendor), (false, null, null));
+  test('a report: the difference on each card and for each main agent, in HQ\'s only', () {
+    Map<String, dynamic> report(String type, {double? charged, double? cost, double? difference}) {
+      final line = {
+        'sku': 'NJ-1M', 'name': 'شهر', 'governorate': 'BAGHDAD', 'cards': 5, 'price': 23000.0, 'cost': cost, 'paid': 115000.0,
+        'difference': difference,
+      };
+      return {
+        'entityId': 'x', 'type': type, 'cards': 5, 'paid': 115000.0, 'charged': charged, 'difference': difference, 'inDoubt': 1,
+        'lines': [line],
+        'accounts': [
+          {'entityId': 'm1', 'name': 'وكيل', 'type': 'AGENT1', 'cards': 5, 'paid': 115000.0, 'charged': charged, 'difference': difference, 'lines': [line]},
+        ],
+      };
+    }
+
+    final hq = NojoomReport.fromJson(report('INTESHAR', charged: 100000, cost: 20000, difference: 15000));
+    expect((hq.isHq, hq.paid, hq.charged, hq.difference, hq.inDoubt), (true, 115000, 100000, 15000, 1));
+    final m1 = hq.accounts.single;
+    expect((m1.title, m1.cards, m1.difference), ('وكيل', 5, 15000));
+    final line = m1.lines.single;
+    expect((line.title, line.cards, line.price, line.cost, line.difference), ('شهر', 5, 23000, 20000, 15000));
+
+    final agent = NojoomReport.fromJson(report('AGENT1'));
+    expect((agent.isHq, agent.charged, agent.difference), (false, null, null));
+    expect((agent.lines.single.price, agent.lines.single.cost, agent.lines.single.difference), (23000, null, null));
   });
 
   test('report periods are Baghdad days, also across a new year', () {

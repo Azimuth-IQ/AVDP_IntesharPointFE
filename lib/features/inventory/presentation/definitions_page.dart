@@ -771,6 +771,9 @@ class _DefinitionFormSheetState extends State<_DefinitionFormSheet> {
           children: [
             TextField(
               controller: widget.nameCtrl,
+              // Read as it is written, like the name on the shop's tile (PROD-133): «1 Month …», not «Month … 1».
+              textDirection: readingDirection(widget.nameCtrl.text),
+              textAlign: ar ? TextAlign.right : TextAlign.left,
               decoration: InputDecoration(
                   labelText: l.defsFieldName, errorText: _nameError),
               onChanged: (v) {

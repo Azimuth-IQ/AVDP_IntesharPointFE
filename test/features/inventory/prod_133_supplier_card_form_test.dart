@@ -34,7 +34,7 @@ class _FakeApi extends ApiClient {
   }
 }
 
-Future<_FakeApi> _open(WidgetTester tester, String card) async {
+Future<_FakeApi> _open(WidgetTester tester, String card, {String lang = 'en'}) async {
   tester.view.physicalSize = const Size(600, 1400);
   tester.view.devicePixelRatio = 1.0;
   addTearDown(tester.view.resetPhysicalSize);
@@ -43,7 +43,7 @@ Future<_FakeApi> _open(WidgetTester tester, String card) async {
   await tester.pumpWidget(ProviderScope(
     overrides: [apiClientProvider.overrideWithValue(api)],
     child: MaterialApp(
-      locale: const Locale('en'),
+      locale: Locale(lang),
       localizationsDelegates: AppLocalizations.localizationsDelegates,
       supportedLocales: AppLocalizations.supportedLocales,
       home: const DefinitionsPage(),
@@ -52,7 +52,7 @@ Future<_FakeApi> _open(WidgetTester tester, String card) async {
   await tester.pumpAndSettle();
   expect(find.text('5,155 د.ع'), findsOneWidget);
   expect(find.text('19,000 د.ع'), findsNothing);
-  expect(find.text('Set on «Al-Rabiaa»'), findsOneWidget);
+  expect(find.text(lang == 'ar' ? 'من صفحة «الرابعة»' : 'Set on «Al-Rabiaa»'), findsOneWidget);
   await tester.tap(find.text(card));
   await tester.pumpAndSettle();
   return api;
@@ -72,6 +72,15 @@ void main() {
     expect(api.saved?['name'], 'قمر النوارس شهر');
     expect(api.saved?['fulfilment'], 'LIVE');
     expect(num.parse('${api.saved?['defaultPrice']}'), 19000);
+  });
+
+  testWidgets('on the Arabic page the name reads in its own order and the picture button is Arabic', (tester) async {
+    await _open(tester, '1 Month Qamar', lang: 'ar');
+    final name = tester.widget<TextField>(find.widgetWithText(TextField, '1 Month Qamar'));
+    expect(name.textDirection, TextDirection.ltr);
+    expect(name.textAlign, TextAlign.right);
+    expect(find.widgetWithText(OutlinedButton, 'تغيير'), findsOneWidget);
+    expect(find.text('Change'), findsNothing);
   });
 
   testWidgets('a card of ours keeps its price field, and a supplier card gets it back when it becomes one of ours', (tester) async {

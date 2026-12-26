@@ -388,7 +388,9 @@ class _ImageUploadFieldState extends ConsumerState<ImageUploadField> {
               OutlinedButton.icon(
                 onPressed: _pick,
                 icon: const Icon(Icons.upload_outlined, size: 16),
-                label: Text(hasImage ? 'Change' : 'Upload'),
+                label: Text(Localizations.localeOf(context).languageCode == 'ar'
+                    ? (hasImage ? 'تغيير' : 'رفع صورة')
+                    : (hasImage ? 'Change' : 'Upload')),
                 style: OutlinedButton.styleFrom(
                   padding:
                       const EdgeInsets.symmetric(horizontal: 14, vertical: IntesharSpacing.sm2),

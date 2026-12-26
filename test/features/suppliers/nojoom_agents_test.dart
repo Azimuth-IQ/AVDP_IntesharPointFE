@@ -32,12 +32,16 @@ class _Wallet {
     Endpoints.nojoomMe: (_) => {
           'enabled': true,
           'type': 'INTESHAR',
-          'hq': {'walletType': 'limited', 'walletBalance': worth, 'walletUnreadable': unreadable, 'worth': worth, 'canGive': left},
+          'hq': {'typed': !unreadable, 'typedLeft': worth, 'walletType': 'limited', 'walletUnreadable': unreadable, 'worth': worth, 'canGive': left},
         },
     Endpoints.nojoomAgents: (_) => [_row('m1'), _row('m2')],
     Endpoints.nojoomMoves: (p) => p['from'] == p['to']
         ? const [] // «today»
         : [
+            {'id': '7', 'type': 'SOMETHING_NEW', 'byPhone': '0770', 'at': '2026-12-26T18:15:00Z'},
+            {'id': '6', 'type': 'USE_SUPPLIER', 'leftAfter': 483500, 'byPhone': '0770', 'at': '2026-12-26T18:10:00Z'},
+            {'id': '5', 'type': 'WALLET_OFF', 'amount': 1000000, 'leftAfter': 9000000, 'byPhone': '0770', 'at': '2026-12-26T18:05:00Z'},
+            {'id': '4', 'type': 'WALLET_ADD', 'amount': 10000000, 'leftAfter': 10000000, 'byPhone': '0770', 'at': '2026-12-26T18:00:00Z'},
             {'id': '3', 'type': 'WHOLE_ON', 'agentId': 'm2', 'agentName': 'تجريبي', 'byPhone': '0770', 'at': '2026-12-25T18:10:00Z'},
             {'id': '2', 'type': 'TAKE_BACK', 'agentId': 'm1', 'agentName': 'الانتشار', 'amount': 5000, 'leftAfter': 77000, 'byPhone': '0770', 'at': '2026-12-25T18:05:00Z'},
             {'id': '1', 'type': 'GIVE', 'agentId': 'm1', 'agentName': 'الانتشار', 'amount': 100000, 'leftAfter': 100000, 'byPhone': '0770', 'at': '2026-12-25T18:00:00Z'},
@@ -142,7 +146,7 @@ void main() {
     expect(tester.widget<OutlinedButton>(byKey('nojoom-take-back-m1')).onPressed, isNotNull, reason: 'HQ can still take back');
   });
 
-  testWidgets('who gave what: every main agent\'s moves, by period', (tester) async {
+  testWidgets('who gave what: every main agent\'s moves and the wallet\'s own, by period', (tester) async {
     final wallet = _Wallet();
     await open(tester, wallet.server, page);
     await tap(tester, byKey('nojoom-moves-all'));
@@ -152,6 +156,12 @@ void main() {
     expect(find.text('Given · الانتشار'), findsOneWidget);
     expect(find.text('+100,000'), findsOneWidget);
     expect(find.textContaining('0770 · Left after it: 100,000'), findsOneWidget);
+    expect(find.text('Added to HQ\'s amount'), findsOneWidget);
+    expect(find.text('+10,000,000'), findsOneWidget);
+    expect(find.text('Taken off HQ\'s amount'), findsOneWidget);
+    expect(find.text('−1,000,000'), findsOneWidget);
+    expect(find.text('The wallet that counts: Al-Rabiaa\'s wallet'), findsOneWidget);
+    expect(find.text('SOMETHING_NEW'), findsOneWidget, reason: 'a newer server\'s word is still a line, not a crash');
     expect(wallet.server.read.last.params.containsKey('entityId'), isFalse, reason: 'of every agent');
     await tap(tester, byKey('nojoom-period-today'));
     expect(find.text('No moves in this period.'), findsOneWidget);

@@ -12,8 +12,8 @@ class NojoomStrings {
   // Page
   String get eyebrow => p('Catalog', 'الكتالوج');
   String get title => p('Al-Rabiaa', 'الرابعة');
-  String get subtitle => p('HQ\'s wallet at Al-Rabiaa is its inventory. Shops pay from their normal balance.',
-      'محفظة الإدارة لدى الرابعة هي مخزونها. المتاجر تدفع من رصيدها العادي.');
+  String get subtitle => p('HQ\'s wallet is its inventory of these cards. Shops pay from their normal balance.',
+      'محفظة الإدارة هي مخزونها من هذه البطاقات. المتاجر تدفع من رصيدها العادي.');
   String get off => p('Al-Rabiaa\'s cards are switched off on this server.', 'بطاقات الرابعة متوقفة على هذا الخادم.');
   String get tabOverview => p('Overview', 'نظرة عامة');
   String get tabCompanies => p('Companies', 'الشركات');
@@ -45,33 +45,69 @@ class NojoomStrings {
 
   // HQ's inventory: the wallet
   String get inventory => p('Al-Rabiaa inventory', 'مخزون الرابعة');
-  String get inventoryHelp => p(
-      'This is the wallet at Al-Rabiaa. Top it up there and it changes here by itself.',
-      'هذه هي المحفظة لدى الرابعة. عبّئها هناك وتتغيّر هنا تلقائياً.');
+  String inventoryHelp(bool typed) => typed
+      ? p('How much HQ can still buy from Al-Rabiaa. Each card sold takes Al-Rabiaa\'s price off it; a refund puts it back.',
+          'كم يمكن للإدارة أن تشتري بعد من الرابعة. كل بطاقة تُباع تخصم منه سعر الرابعة، والإرجاع يعيده.')
+      : p('This is the wallet at Al-Rabiaa. Top it up there and it changes here by itself.',
+          'هذه هي المحفظة لدى الرابعة. عبّئها هناك وتتغيّر هنا تلقائياً.');
   String get withAgents => p('With main agents', 'لدى الوكلاء الرئيسيين');
   String get canGive => p('Left to give', 'المتبقي للمنح');
-  String get walletBalance => p('Wallet balance', 'رصيد المحفظة');
   String readAt(String when) => p('Read at $when', 'قُرئ في $when');
   String get walletUnreadable => p('Al-Rabiaa is not answering about the wallet. Nothing can be given until it does.',
       'الرابعة لا تجيب عن المحفظة. لا يمكن منح أي مبلغ حتى تجيب.');
-  String get overGiven => p('The main agents hold more than the wallet has. Top it up, or take some back.',
-      'لدى الوكلاء أكثر مما في المحفظة. عبّئها، أو استرجع بعض المبالغ.');
+  String get walletGone => p('Al-Rabiaa no longer gives our wallet\'s amount', 'لم تعد الرابعة تعطي رصيد محفظتنا');
+  String get walletGoneHelp => p('Nothing can be given until you go by the amount HQ types',
+      'لا يمكن منح أي مبلغ حتى تعتمد المبلغ الذي تكتبه الإدارة');
+  String unreadable(NojoomHq a) => a.walletGone ? '$walletGone. $walletGoneHelp.' : walletUnreadable;
+  String walletEmpty(bool typed) => typed
+      ? p('The wallet is empty. Add to it: until then no card sells and nothing can be given.',
+          'المحفظة فارغة. أضف إليها: قبل ذلك لا تُباع أي بطاقة ولا يمكن منح أي مبلغ.')
+      : p('The wallet is empty. Top it up at Al-Rabiaa: until then no card sells and nothing can be given.',
+          'المحفظة فارغة. عبّئها لدى الرابعة: قبل ذلك لا تُباع أي بطاقة ولا يمكن منح أي مبلغ.');
+  String overGiven(String v) => p('The main agents hold $v more than the wallet has. Top it up, or take some back.',
+      'لدى الوكلاء أكثر مما في المحفظة بـ $v. عبّئها، أو استرجع بعض المبالغ.');
   String get walletLow => p('Low — top it up', 'منخفضة — عبّئها');
   String walletHeld(int cards, String amount) =>
       p('Reserved right now: ${cardsN(cards)}, $amount', 'محجوز الآن: ${cardsN(cards)}، $amount');
-  String walletRefused(String when) => p(
-      'A sale was refused at $when because the wallet could not cover it. These cards do not sell until it is topped up.',
-      'رُفض بيع في $when لأن المحفظة لا تغطيه. لن تُباع هذه البطاقات حتى تُعبّأ.');
-  String get limit => p('HQ\'s limit', 'حد الإدارة');
-  String get limitHelp => p('Al-Rabiaa sets no limit on this wallet, so HQ sets how far below zero it may go.',
-      'لا تضع الرابعة حداً لهذه المحفظة، لذا تحدد الإدارة كم يمكن أن تنزل تحت الصفر.');
-  String get needsLimit => p('Set a limit first. Without one, nothing can be given to the main agents.',
-      'اكتب حداً أولاً. بدونه لا يمكن منح الوكلاء أي مبلغ.');
-  String get setLimit => p('Set the limit', 'تحديد الحد');
+  String walletRefused(String when, {required bool atSupplier}) => atSupplier
+      ? p('Al-Rabiaa refused a sale at $when: our account there could not cover it. Top it up with them.',
+          'رفضت الرابعة بيعاً في $when لأن حسابنا لديها لا يغطيه. عبّئه لديها.')
+      : p('A sale was refused at $when because the wallet could not cover it.', 'رُفض بيع في $when لأن المحفظة لا تغطيه.');
   String get emptyRemoves => p('Leave it empty to remove it.', 'اتركه فارغاً لإزالته.');
   String get lowAlert => p('Low-wallet alert', 'تنبيه انخفاض المحفظة');
   String lowAlertAt(String v) => p('HQ is told when the wallet falls below $v', 'تُنبَّه الإدارة عندما تنزل المحفظة عن $v');
-  String get lowAlertNone => p('HQ is told when Al-Rabiaa says the wallet is low', 'تُنبَّه الإدارة عندما تقول الرابعة إن المحفظة منخفضة');
+  String lowAlertNone(bool typed) => typed
+      ? p('HQ is told when less than a tenth of the last amount is left', 'تُنبَّه الإدارة عندما يبقى أقل من عُشر آخر مبلغ')
+      : p('HQ is told when Al-Rabiaa says the wallet is low', 'تُنبَّه الإدارة عندما تقول الرابعة إن المحفظة منخفضة');
+
+  // The two wallets: the amount HQ types, and ours at Al-Rabiaa. HQ chooses the one that counts.
+  String get whichWallet => p('The wallet that counts', 'المحفظة المعتمدة');
+  String walletName(bool typed) =>
+      typed ? p('The amount HQ types', 'المبلغ الذي تكتبه الإدارة') : p('Al-Rabiaa\'s wallet', 'محفظة الرابعة');
+  String get theirsNone => p('Al-Rabiaa gives no amount for our account', 'لا تعطي الرابعة رصيداً لحسابنا');
+  String get theirsOpen =>
+      p('It has no limit, so it does not say how much can be sold', 'لا حد لها، فلا تقول كم يمكن البيع منها');
+  String get add => p('Add', 'إضافة');
+  String get takeOff => p('Take off', 'خصم');
+  String get addTitle => p('Add to the amount', 'إضافة إلى المبلغ');
+  String get addHelp => p(
+      'How much HQ can buy from Al-Rabiaa: what you paid them, or agreed with them. It is added to what is left.',
+      'كم يمكن للإدارة أن تشتري من الرابعة: ما دفعته لها، أو ما اتفقتم عليه. يُضاف إلى المتبقي.');
+  String get takeOffTitle => p('Take off the amount', 'خصم من المبلغ');
+  String takeOffHelp(String v) => p('To correct a figure, or when Al-Rabiaa gave money back. Up to $v.',
+      'لتصحيح رقم، أو إذا أعادت الرابعة مبلغاً. حتى $v.');
+  String added(String v) => p('$v added', 'أُضيف $v');
+  String tookOff(String v) => p('$v taken off', 'خُصم $v');
+  String useTitle(bool typed) => typed
+      ? p('Go by the amount HQ types?', 'اعتماد المبلغ الذي تكتبه الإدارة؟')
+      : p('Go by Al-Rabiaa\'s wallet?', 'اعتماد محفظة الرابعة؟');
+  String useBody(String worth) => p(
+      'HQ\'s inventory becomes $worth. The other amount stays as it is, and you can return to it at any time.',
+      'يصبح مخزون الإدارة $worth. يبقى المبلغ الآخر كما هو، ويمكنك الرجوع إليه في أي وقت.');
+  String useShort(String held, String missing) => p(
+      'The main agents hold $held, which is $missing more than that. Top it up, or take some back.',
+      'لدى الوكلاء الرئيسيين $held، أي أكثر من ذلك بـ $missing. عبّئها، أو استرجع بعض المبالغ.');
+  String get useIt => p('Use it', 'اعتماد');
 
   // Connection
   String get connection => p('Connection', 'الاتصال');
@@ -140,10 +176,11 @@ class NojoomStrings {
   String get homeTile => p('Al-Rabiaa', 'رصيد الرابعة');
   String get homeNow => p('balance now', 'الآن');
   String get homeUnread => p('Not answering', 'لا تجيب');
-  String get homeNeedsLimit => p('Needs HQ\'s limit', 'تحتاج حد الإدارة');
-  String get homeEmpty => p('The wallet at Al-Rabiaa is empty', 'محفظة الرابعة فارغة');
-  String get homeEmptyHelp => p('Its cards do not sell until it is topped up', 'لا تُباع بطاقاتها حتى تُعبّأ');
-  String homeLow(String v) => p('The wallet at Al-Rabiaa is low: $v', 'محفظة الرابعة منخفضة: $v');
+  String get homeGone => p('No amount given', 'لا تعطي رصيداً');
+  String get homeEmpty => p('The wallet for Al-Rabiaa\'s cards is empty', 'محفظة بطاقات الرابعة فارغة');
+  String get homeEmptyHelp => p('They do not sell until it is topped up', 'لا تُباع حتى تُعبّأ');
+  String homeLow(String v) => p('The wallet for Al-Rabiaa\'s cards is low: $v', 'محفظة بطاقات الرابعة منخفضة: $v');
+  String get homeLowHelp => p('Top it up before it runs out', 'عبّئها قبل أن تنفد');
   String homeNeedsHq(int n) => p(n == 1 ? '1 Al-Rabiaa sale needs you' : '$n Al-Rabiaa sales need you', 'مبيعات من الرابعة تحتاج قرارك: $n');
   String get homeNeedsHqHelp => p('Al-Rabiaa charged us, but the code never arrived', 'احتسبتها الرابعة علينا ولم يصل الكود');
   String homeLosing(int n) => p(n == 1 ? '1 Al-Rabiaa price loses money' : '$n Al-Rabiaa prices lose money', 'أسعار خاسرة على بطاقات الرابعة: $n');
@@ -194,7 +231,9 @@ class NojoomStrings {
       'TAKE_BACK' => mine ? p('Taken back by HQ', 'استرجعته الإدارة') : p('Taken back$who', 'استرجاع$who'),
       'WHOLE_ON' => p('Sells from the whole wallet$who', 'يبيع من المحفظة كلها$who'),
       'WHOLE_OFF' => p('Sells only its amount$who', 'يبيع من مبلغه فقط$who'),
-      'LIMIT' => m.amount == null ? p('HQ\'s limit removed', 'إزالة حد الإدارة') : p('HQ\'s limit set', 'تحديد حد الإدارة'),
+      'WALLET_ADD' => p('Added to HQ\'s amount', 'إضافة إلى مبلغ الإدارة'),
+      'WALLET_OFF' => p('Taken off HQ\'s amount', 'خصم من مبلغ الإدارة'),
+      'USE_TYPED' || 'USE_SUPPLIER' => '$whichWallet: ${walletName(m.type == 'USE_TYPED')}',
       _ => m.type,
     };
   }

@@ -20,8 +20,14 @@ class SupplierRepository {
   /// Asks the supplier now; the answer also carries the start of our key.
   Future<SupplierStatus> test() => _set(Endpoints.supplierTest, null);
 
-  /// HQ's own limit for a wallet that has none; null removes it.
-  Future<SupplierStatus> setLimit(double? amount) => _set(Endpoints.supplierLimit, {'amount': amount});
+  /// HQ adds to the wallet it keeps by hand.
+  Future<SupplierStatus> addToWallet(double amount) => _set(Endpoints.supplierWalletAdd, {'amount': amount});
+
+  /// HQ takes off the wallet it keeps by hand; refused under what its main agents hold.
+  Future<SupplierStatus> takeOffWallet(double amount) => _set(Endpoints.supplierWalletTakeOff, {'amount': amount});
+
+  /// Which wallet HQ goes by: the amount it types, or ours at the supplier.
+  Future<SupplierStatus> useWallet({required bool typed}) => _set(Endpoints.supplierWalletUse, {'typed': typed});
 
   /// HQ is told when the wallet falls below [amount]; null removes it.
   Future<SupplierStatus> setLowBelow(double? amount) => _set(Endpoints.supplierLowBelow, {'amount': amount});

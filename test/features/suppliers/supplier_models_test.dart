@@ -49,12 +49,13 @@ void main() {
     expect(SupplierStatus.fromJson({'enabled': true}).down, isFalse);
   });
 
-  test('an empty wallet stops sales only when it has a limit', () {
-    SupplierStatus of(String type, double balance) =>
-        SupplierStatus.fromJson({'amount': {'walletType': type, 'walletBalance': balance}});
-    expect(of('limited', 0).walletStopsSales, isTrue);
-    expect(of('limited', 40000).walletStopsSales, isFalse);
-    expect(of('open', -50000).walletStopsSales, isFalse, reason: 'it goes below zero and still sells');
+  test('an empty wallet stops every sale: the one HQ goes by, not the other', () {
+    bool stops(Map<String, dynamic> amount, {bool connected = true}) =>
+        SupplierStatus.fromJson({'connected': connected, 'amount': amount}).walletStopsSales;
+    expect(stops({'typed': true, 'worth': 0.0, 'walletType': 'limited', 'walletBalance': 90000.0}), isTrue);
+    expect(stops({'typed': true, 'worth': 40000.0, 'walletType': 'limited', 'walletBalance': 0.0}), isFalse);
+    expect(stops({'typed': false, 'worth': 0.0, 'walletType': 'limited', 'walletBalance': 0.0}), isTrue);
+    expect(stops({'typed': true, 'worth': 0.0}, connected: false), isFalse, reason: 'HQ stopped the sales itself');
   });
 
   test('a category sends its fulfilment only when set, so the server keeps what it has', () {

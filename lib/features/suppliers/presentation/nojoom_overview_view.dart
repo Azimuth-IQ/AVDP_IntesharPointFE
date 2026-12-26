@@ -8,7 +8,9 @@ import 'package:inteshar/core/utils/formatters.dart';
 import 'package:inteshar/features/auth/application/auth_controller.dart';
 import 'package:inteshar/features/suppliers/data/nojoom_repository.dart';
 import 'package:inteshar/features/suppliers/data/supplier_repository.dart';
+import 'package:inteshar/features/suppliers/domain/nojoom_models.dart';
 import 'package:inteshar/features/suppliers/domain/supplier_models.dart';
+import 'package:inteshar/features/suppliers/presentation/nojoom_moves_sheet.dart';
 import 'package:inteshar/features/suppliers/presentation/nojoom_strings.dart';
 import 'package:inteshar/features/suppliers/presentation/nojoom_widgets.dart';
 import 'package:inteshar/shared/widgets/app_snackbar.dart';
@@ -90,8 +92,8 @@ class _S {
       };
 }
 
-/// The first tab of HQ's Al-Rabiaa page (PROD-133): HQ's inventory — its wallet at Al-Rabiaa — the connection and
-/// whether it answers, the sales that need HQ, and, on a test server, the test supplier.
+/// The first tab of HQ's Al-Rabiaa page (PROD-133): HQ's inventory — its wallet — the connection and whether it
+/// answers, the sales that need HQ, and, on a test server, the test supplier.
 class NojoomOverviewView extends ConsumerStatefulWidget {
   /// Opens another tab of the page.
   final void Function(String tab) onOpenTab;
@@ -250,8 +252,8 @@ class _NojoomOverviewViewState extends ConsumerState<NojoomOverviewView> {
 
   // ── HQ's inventory ─────────────────────────────────────────────────────────
 
-  /// The wallet at Al-Rabiaa as HQ's inventory (the owner, 25 Dec): what it is worth, what the main agents hold of it
-  /// and what is left to give. A wallet without a limit shows what HQ owes, so HQ types how far it may go.
+  /// HQ's wallet as its inventory (the owner, 25 and 26 Dec): what it is worth, what the main agents hold of it and what
+  /// is left to give; under it the two wallets, of which HQ chooses the one that counts.
   Widget _inventoryCard(NojoomStrings s, SupplierStatus st) {
     final cs = Theme.of(context).colorScheme;
     final a = st.amount;
@@ -263,7 +265,7 @@ class _NojoomOverviewViewState extends ConsumerState<NojoomOverviewView> {
     final mayGive = _can(Capability.CREATE_TRANSACTIONS);
     return InkCard(
       key: const ValueKey('nojoom-inventory'),
-      ruleColor: trouble ? context.status.danger : (st.walletLow || a.needsLimit ? context.status.warn : null),
+      ruleColor: trouble ? context.status.danger : (st.walletLow ? context.status.warn : null),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         SectionLabel(
           s.inventory,
@@ -277,52 +279,128 @@ class _NojoomOverviewViewState extends ConsumerState<NojoomOverviewView> {
               key: const ValueKey('nojoom-worth'),
               style: IntesharType.mono(28, color: trouble ? context.status.danger : cs.onSurface, w: FontWeight.w800)),
         ),
-        if (a.walletReadAt != null) Text(s.readAt(Formatters.dateTime(a.walletReadAt!)), style: small),
         const SizedBox(height: 12),
         Wrap(spacing: 24, runSpacing: 8, children: [
-          if (!a.isLimited) ...[
-            NojoomFigure(s.walletBalance, money(a.walletBalance ?? 0)),
-            if (a.limit != null) NojoomFigure(s.limit, money(a.limit!)),
-          ],
           NojoomFigure(s.withAgents, money(a.withAgents)),
           NojoomFigure(s.canGive, money(a.canGive), color: a.canGive < 0 ? context.status.danger : null),
         ]),
         const SizedBox(height: 12),
-        nojoomWalletNote(context, a) ?? Text(a.isLimited ? s.inventoryHelp : s.limitHelp, style: small),
+        nojoomWalletNote(context, a) ?? Text(s.inventoryHelp(a.typed), style: small),
         if (refusedLately) ...[
           const SizedBox(height: 6),
-          NojoomNote(s.walletRefused(Formatters.dateTime(refusedAt)), color: context.status.danger),
+          NojoomNote(s.walletRefused(Formatters.dateTime(refusedAt), atSupplier: st.emptyAtSupplier), color: context.status.danger),
         ],
-        if ((st.walletHeldCards ?? 0) > 0) ...[
-          const SizedBox(height: 6),
-          Text(s.walletHeld(st.walletHeldCards!, money(st.walletHeld ?? 0)), style: small),
-        ],
-        const SizedBox(height: 6),
-        Text(st.lowBelow == null ? s.lowAlertNone : s.lowAlertAt(money(st.lowBelow!)), style: small),
-        if (mayGive)
-          Wrap(spacing: 4, children: [
-            if (!a.isLimited)
-              TextButton(
-                key: const ValueKey('nojoom-set-limit'),
-                onPressed: _busy ? null : () => _askLimit(s, a.limit),
-                child: Text(s.setLimit),
-              ),
+        const SizedBox(height: 16),
+        _wallets(s, st, mayGive),
+        const SizedBox(height: 8),
+        Text(st.lowBelow == null ? s.lowAlertNone(a.typed) : s.lowAlertAt(money(st.lowBelow!)), style: small),
+        Wrap(spacing: 4, children: [
+          if (mayGive)
             TextButton(
               key: const ValueKey('nojoom-set-low'),
               onPressed: _busy ? null : () => _askLow(s, st.lowBelow),
               child: Text(s.lowAlert),
             ),
-            TextButton(onPressed: () => widget.onOpenTab('agents'), child: Text(s.tabAgents)),
-          ]),
+          TextButton(onPressed: () => widget.onOpenTab('agents'), child: Text(s.tabAgents)),
+          TextButton(
+            key: const ValueKey('nojoom-wallet-moves'),
+            onPressed: () => showNojoomMoves(context,
+                title: s.inventory,
+                named: true,
+                load: (from, to) => NojoomRepository(ref.read(apiClientProvider)).moves(from: from, to: to)),
+            child: Text(s.moves),
+          ),
+        ]),
       ]),
     );
   }
 
-  Future<void> _askLimit(NojoomStrings s, double? now) async {
-    final v = await askNojoomAmount(context,
-        title: s.limit, help: '${s.limitHelp} ${s.emptyRemoves}', initial: now, emptyIsNone: true);
-    if (v == null || !mounted) return;
-    await _set(() => _repo.setLimit(v.amount), (_) => s.saved);
+  /// The amount HQ types and our wallet at Al-Rabiaa side by side, the one that counts marked. Only HQ changes which
+  /// (the owner, 26 Dec: «manual not automatic»), and Al-Rabiaa's only while it says how much can be sold.
+  Widget _wallets(NojoomStrings s, SupplierStatus st, bool mayGive) {
+    final cs = Theme.of(context).colorScheme;
+    final a = st.amount;
+    final small = IntesharType.sans(13, color: cs.onSurfaceVariant);
+    final (theirs, why) = a.isLimited
+        ? (Formatters.iqdOf(context, a.walletBalance ?? 0), null)
+        : a.walletType != null
+            ? (Formatters.iqdOf(context, a.walletBalance ?? 0), s.theirsOpen)
+            : (null, a.walletReadAt == null ? s.neverAsked : s.theirsNone);
+    Widget line(bool typed, String? amount, List<String> under, {bool enabled = true}) => RadioListTile<bool>(
+          key: ValueKey(typed ? 'nojoom-use-typed' : 'nojoom-use-theirs'),
+          value: typed,
+          enabled: enabled && mayGive && !_busy,
+          dense: true,
+          contentPadding: EdgeInsets.zero,
+          title: Text(s.walletName(typed), style: IntesharType.sans(14, color: cs.onSurface, w: FontWeight.w700)),
+          subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            if (amount != null) Text(amount, style: IntesharType.mono(14, color: cs.onSurface, w: FontWeight.w700)),
+            for (final u in under) Text(u, style: small),
+          ]),
+        );
+    return RadioGroup<bool>(
+      groupValue: a.typed,
+      onChanged: (typed) => typed == null || typed == a.typed ? null : _askUse(s, a, typed),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(s.whichWallet, style: small.copyWith(fontWeight: FontWeight.w700)),
+        line(true, Formatters.iqdOf(context, a.typedLeft), const []),
+        if (mayGive)
+          Padding(
+            padding: const EdgeInsetsDirectional.only(start: 40, bottom: 4),
+            child: Wrap(spacing: 8, runSpacing: 8, children: [
+              FilledButton.tonal(
+                key: const ValueKey('nojoom-wallet-add'),
+                onPressed: _busy ? null : () => _askAdd(s),
+                child: Text(s.add),
+              ),
+              OutlinedButton(
+                key: const ValueKey('nojoom-wallet-off'),
+                onPressed: _busy || _mayTakeOff(a) <= 0 ? null : () => _askTakeOff(s, _mayTakeOff(a)),
+                child: Text(s.takeOff),
+              ),
+            ]),
+          ),
+        line(false, theirs, [
+          ?why,
+          if (theirs != null && a.walletReadAt != null) s.readAt(Formatters.dateTime(a.walletReadAt!)),
+          if ((st.walletHeldCards ?? 0) > 0) s.walletHeld(st.walletHeldCards!, Formatters.iqdOf(context, st.walletHeld ?? 0)),
+        ], enabled: why == null),
+      ]),
+    );
+  }
+
+  /// What can come off the amount HQ typed: all that is left, but not what the main agents hold of it while it counts.
+  static double _mayTakeOff(NojoomHq a) => a.typed && a.canGive < a.typedLeft ? a.canGive : a.typedLeft;
+
+  Future<void> _askAdd(NojoomStrings s) async {
+    final amount = (await askNojoomAmount(context, title: s.addTitle, help: s.addHelp, confirm: s.add))?.amount;
+    if (amount == null || !mounted) return;
+    await _set(() => _repo.addToWallet(amount), (_) => s.added(Formatters.iqdOf(context, amount)));
+  }
+
+  Future<void> _askTakeOff(NojoomStrings s, double most) async {
+    final amount = (await askNojoomAmount(context,
+            title: s.takeOffTitle, help: s.takeOffHelp(Formatters.iqdOf(context, most)), confirm: s.takeOff))
+        ?.amount;
+    if (amount == null || !mounted) return;
+    await _set(() => _repo.takeOffWallet(amount), (_) => s.tookOff(Formatters.iqdOf(context, amount)));
+  }
+
+  /// Before the other wallet counts: what HQ's inventory becomes, and what is missing when the main agents hold more.
+  Future<void> _askUse(NojoomStrings s, NojoomHq a, bool typed) async {
+    final worth = typed ? a.typedLeft : a.walletBalance ?? 0;
+    String money(double v) => Formatters.iqdOf(context, v);
+    final yes = await showConfirm(
+      context,
+      title: s.useTitle(typed),
+      body: [
+        s.useBody(money(worth)),
+        if (a.withAgents > worth) s.useShort(money(a.withAgents), money(a.withAgents - worth)),
+      ].join('\n\n'),
+      confirmLabel: s.useIt,
+    );
+    if (!yes || !mounted) return;
+    await _set(() => _repo.useWallet(typed: typed), (_) => s.saved);
   }
 
   Future<void> _askLow(NojoomStrings s, double? now) async {

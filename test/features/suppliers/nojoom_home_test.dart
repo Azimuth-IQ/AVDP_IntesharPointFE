@@ -10,9 +10,14 @@ import 'rabiaa_kit.dart';
 /// PROD-133: HQ's home page has the balance at Al-Rabiaa on a tile, as the client's old system does («رصيد الرابعة»),
 /// and lists what is wrong there. Each line leads to the page where it is settled.
 const _wallet = {
+  'typed': false, 'typedLeft': 0.0,
   'walletType': 'limited', 'walletBalance': 88694750.0, 'walletReadAt': '2026-12-25T18:00:00Z', 'walletUnreadable': false,
-  'limit': null, 'worth': 88694750.0, 'withAgents': 0.0, 'canGive': 88694750.0,
+  'worth': 88694750.0, 'withAgents': 0.0, 'canGive': 88694750.0,
 };
+
+/// HQ goes by the amount it types; the account at Al-Rabiaa has no wallet, as on production.
+Map<String, dynamic> _typed(double left) =>
+    {'typed': true, 'typedLeft': left, 'walletType': null, 'walletUnreadable': false, 'worth': left, 'withAgents': 0.0, 'canGive': left};
 
 Map<String, dynamic> _status([Map<String, dynamic> more = const {}]) => {
       'enabled': true, 'mode': 'live', 'keySet': true, 'connected': true, 'amount': _wallet,
@@ -82,8 +87,14 @@ void main() {
     expect(await tile(_status()), containsAll(['88,694,750', 'balance now']));
     expect(await tile(_status({'connected': false})), containsAll(['88,694,750', 'Disconnected']));
     expect(await tile(_status({'amount': {..._wallet, 'walletUnreadable': true}})), containsAll(['—', 'Not answering']));
-    expect(await tile(_status({'amount': {..._wallet, 'walletType': 'open', 'walletBalance': -50000.0, 'worth': 0.0}})),
-        contains('Needs HQ\'s limit'));
+    expect(await tile(_status({'amount': {..._wallet, 'walletType': null, 'walletUnreadable': true, 'worth': 0.0}})),
+        containsAll(['—', 'No amount given']));
+  });
+
+  testWidgets('with no wallet at Al-Rabiaa the tile is the amount HQ typed', (tester) async {
+    await _home(tester, _server(() => _status({'amount': _typed(9979000)})));
+    expect(find.text('9,979,000'), findsOneWidget);
+    expect(find.text('Everything is running clean'), findsOneWidget);
   });
 
   group('what is wrong there', () {
@@ -94,8 +105,15 @@ void main() {
       'a charge without a code': ({'orders': {'NEEDS_REVIEW': 2}}, '2 Al-Rabiaa sales need you', '/hq/nojoom'),
       'an empty wallet': (
         {'walletLow': true, 'amount': {..._wallet, 'walletBalance': 0.0, 'worth': 0.0}},
-        'The wallet at Al-Rabiaa is empty', '/hq/nojoom'),
-      'a low wallet': ({'walletLow': true}, 'The wallet at Al-Rabiaa is low: 88,694,750 IQD', '/hq/nojoom'),
+        'The wallet for Al-Rabiaa\'s cards is empty', '/hq/nojoom'),
+      'no amount typed yet': ({'amount': _typed(0)}, 'The wallet for Al-Rabiaa\'s cards is empty', '/hq/nojoom'),
+      'a low wallet': ({'walletLow': true}, 'The wallet for Al-Rabiaa\'s cards is low: 88,694,750 IQD', '/hq/nojoom'),
+      'a low amount of HQ\'s own': (
+        {'walletLow': true, 'amount': {..._typed(23000), 'walletType': 'limited', 'walletBalance': 500000.0}},
+        'The wallet for Al-Rabiaa\'s cards is low: 23,000 IQD', '/hq/nojoom'),
+      'a wallet that no longer says how much is left': (
+        {'amount': {..._wallet, 'walletType': null, 'walletUnreadable': true, 'worth': 0.0}},
+        'Al-Rabiaa no longer gives our wallet\'s amount', '/hq/nojoom'),
       'a price that loses money': ({'losses': 1}, '1 Al-Rabiaa price loses money', '/hq/nojoom?tab=prices'),
     };
     cases.forEach((name, c) {
@@ -120,9 +138,10 @@ void main() {
       expect(find.textContaining('is low'), findsNothing);
     });
 
-    testWidgets('HQ disconnected it itself: no alarm about an answer nobody asked for', (tester) async {
-      await _home(tester, _server(() => _status({'connected': false, 'downSince': '2026-12-25T18:00:00Z'})));
+    testWidgets('HQ disconnected it itself: no alarm about an answer nobody asked for, or an empty wallet', (tester) async {
+      await _home(tester, _server(() => _status({'connected': false, 'downSince': '2026-12-25T18:00:00Z', 'amount': _typed(0)})));
       expect(find.textContaining('has not answered'), findsNothing);
+      expect(find.textContaining('is empty'), findsNothing);
     });
   });
 

@@ -138,7 +138,9 @@ const Map<String, (String, String)> _routes = {
   // ── the link with Al-Rabiaa (PROD-133) ──────────────────────────────────
   '/supplier/connection': ('Al-Rabiaa connected or disconnected', 'وصل الرابعة أو فصلها'),
   '/supplier/test': ('Al-Rabiaa connection tested', 'اختبار الاتصال بالرابعة'),
-  '/supplier/limit': ('HQ\'s Al-Rabiaa limit set', 'تحديد حد الإدارة لدى الرابعة'),
+  '/supplier/wallet/add': ('Added to HQ\'s Al-Rabiaa amount', 'إضافة إلى مبلغ الإدارة لبطاقات الرابعة'),
+  '/supplier/wallet/take-off': ('Taken off HQ\'s Al-Rabiaa amount', 'خصم من مبلغ الإدارة لبطاقات الرابعة'),
+  '/supplier/wallet/use': ('Al-Rabiaa wallet that counts chosen', 'اختيار محفظة الرابعة المعتمدة'),
   '/supplier/low-below': ('Al-Rabiaa low-wallet alert set', 'ضبط تنبيه انخفاض محفظة الرابعة'),
   '/supplier/nojoom/sync': ('Al-Rabiaa card list read again', 'قراءة قائمة الرابعة من جديد'),
   '/supplier/offers/unmap': ('Al-Rabiaa card stopped in a governorate', 'إيقاف بيع بطاقة من الرابعة في محافظة'),

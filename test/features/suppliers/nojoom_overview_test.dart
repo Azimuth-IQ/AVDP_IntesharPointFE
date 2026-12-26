@@ -7,18 +7,28 @@ import 'package:inteshar/features/suppliers/presentation/nojoom_page.dart';
 
 import 'rabiaa_kit.dart';
 
-/// PROD-133, the owner's model of 25 Dec 2026: HQ's wallet at Al-Rabiaa is its inventory of these cards. The first tab
-/// of HQ's page: that inventory, the connection and whether Al-Rabiaa answers, and the sales that need HQ.
-const _wallet = {
-  'walletType': 'limited', 'walletBalance': 483500.0, 'walletReadAt': '2026-12-25T18:00:00Z', 'walletUnreadable': false,
-  'limit': null, 'worth': 483500.0, 'withAgents': 100000.0, 'canGive': 383500.0,
-};
+/// PROD-133, the owner's model of 25 and 26 Dec 2026: HQ's wallet is its inventory of these cards — the amount it types,
+/// or our own wallet at Al-Rabiaa when HQ says so. The first tab of HQ's page: that inventory, the connection and whether
+/// Al-Rabiaa answers, and the sales that need HQ.
+
+/// As on production: our account at Al-Rabiaa has no wallet and HQ typed [left].
+Map<String, dynamic> _typed(double left, {double withAgents = 0}) => {
+      'typed': true, 'typedLeft': left, 'walletType': null, 'walletBalance': null, 'walletReadAt': '2026-12-26T12:00:00Z',
+      'walletUnreadable': false, 'worth': left, 'withAgents': withAgents, 'canGive': left - withAgents,
+    };
+
+/// HQ goes by our wallet at Al-Rabiaa, which has [balance] in it.
+Map<String, dynamic> _theirs(double balance, {double withAgents = 0, double typedLeft = 0}) => {
+      'typed': false, 'typedLeft': typedLeft, 'walletType': 'limited', 'walletBalance': balance,
+      'walletReadAt': '2026-12-26T12:00:00Z', 'walletUnreadable': false, 'worth': balance, 'withAgents': withAgents,
+      'canGive': balance - withAgents,
+    };
 
 /// The server's status with [more] over a healthy one.
 Map<String, dynamic> _status([Map<String, dynamic> more = const {}]) => {
       'enabled': true, 'mode': 'live', 'keySet': true, 'connected': true,
       'checkedAt': '2026-12-25T18:00:00Z', 'okAt': '2026-12-25T18:00:00Z', 'latencyMs': 240,
-      'amount': _wallet, 'offers': 7, 'cardsOnSale': 2, 'soldLastDay': 5, 'failedLastDay': 0, 'orders': const <String, int>{},
+      'amount': _typed(483500, withAgents: 100000), 'offers': 7, 'cardsOnSale': 2, 'soldLastDay': 5, 'failedLastDay': 0, 'orders': const <String, int>{},
       ...more,
     };
 
@@ -42,6 +52,7 @@ FakeServer _server({
     Endpoints.supplierStatus: (_) => status ?? _status(),
     Endpoints.supplierOrders: (p) => p['status'] == 'REVIEW' ? now : (p['status'] == null ? recent : const []),
     Endpoints.nojoomCards: (_) => {'cards': [{'sku': 'NJ-1M', 'name': '1 Month'}]},
+    Endpoints.nojoomMoves: (_) => const [],
     Endpoints.supplierSimulator: (_) => {'faults': const {}, 'sold': 0, 'openHolds': 0},
   }, answer: {
     Endpoints.supplierReconcile: (_) {
@@ -59,41 +70,121 @@ void main() {
   final connection = byKey('nojoom-connection');
 
   group('HQ\'s inventory', () {
-    testWidgets('is the wallet: what it is worth, what main agents hold, what is left to give', (tester) async {
+    final typedLine = byKey('nojoom-use-typed');
+    final theirLine = byKey('nojoom-use-theirs');
+    String worth(WidgetTester tester) => tester.widget<Text>(byKey('nojoom-worth')).data!;
+    bool counts(WidgetTester tester, Finder line) =>
+        tester.widget<RadioListTile<bool>>(line).value == tester.widget<RadioGroup<bool>>(find.byType(RadioGroup<bool>)).groupValue;
+    bool mayChoose(WidgetTester tester, Finder line) => tester.widget<RadioListTile<bool>>(line).enabled ?? true;
+
+    testWidgets('is the amount HQ typed: what is left of it, what main agents hold, what is left to give', (tester) async {
       await open(tester, _server(), const NojoomPage());
-      expect(tester.widget<Text>(byKey('nojoom-worth')).data, '483,500 IQD');
+      expect(worth(tester), '483,500 IQD');
       expect(texts(tester, inventory), containsAllInOrder(['With main agents', '100,000 IQD', 'Left to give', '383,500 IQD']));
-      expect(find.textContaining('Top it up there and it changes here by itself'), findsOneWidget);
-      expect(byKey('nojoom-set-limit'), findsNothing, reason: 'the wallet has its own limit');
+      expect(find.textContaining('Each card sold takes Al-Rabiaa\'s price off it'), findsOneWidget);
+      expect((counts(tester, typedLine), counts(tester, theirLine)), (true, false));
+      expect(find.text('Al-Rabiaa gives no amount for our account'), findsOneWidget);
+      expect(mayChoose(tester, theirLine), isFalse, reason: 'there is nothing to go by');
+      expect(find.text('HQ is told when less than a tenth of the last amount is left'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('a wallet without a limit: HQ types how far it may go, and can remove it', (tester) async {
-      Map<String, dynamic> withLimit(double? v) => _status({
-            'amount': {..._wallet, 'walletType': 'open', 'walletBalance': -50000.0, 'limit': v,
-              'worth': v == null ? 0.0 : v - 50000, 'withAgents': 0.0, 'canGive': v == null ? 0.0 : v - 50000},
-          });
+    testWidgets('nothing typed yet: it says what to do, and HQ adds the first amount', (tester) async {
       final server = _server(
-          status: withLimit(null), answer: {Endpoints.supplierLimit: (b) => withLimit((b['amount'] as num?)?.toDouble())});
+          status: _status({'amount': _typed(0)}),
+          answer: {Endpoints.supplierWalletAdd: (b) => _status({'amount': _typed(b['amount'] as double)})});
       await open(tester, server, const NojoomPage());
-      expect(byKey('nojoom-needs-limit'), findsOneWidget);
+      expect(byKey('nojoom-empty'), findsOneWidget);
+      expect(tester.widget<OutlinedButton>(byKey('nojoom-wallet-off')).onPressed, isNull, reason: 'nothing to take off');
 
-      await tap(tester, byKey('nojoom-set-limit'));
-      await tester.enterText(byKey('nojoom-amount'), '1000000');
+      await tap(tester, byKey('nojoom-wallet-add'));
+      expect(find.textContaining('It is added to what is left'), findsOneWidget);
       await tap(tester, byKey('nojoom-amount-save'));
-      expect(server.posted.single, sent(Endpoints.supplierLimit, {'amount': 1000000.0}));
-      expect(byKey('nojoom-needs-limit'), findsNothing);
-      expect(tester.widget<Text>(byKey('nojoom-worth')).data, '950,000 IQD');
+      expect(server.posted, isEmpty, reason: 'the box waits for an amount');
+      await tester.enterText(byKey('nojoom-amount'), '10000000');
+      await tap(tester, byKey('nojoom-amount-save'));
+      expect(server.posted.single, sent(Endpoints.supplierWalletAdd, {'amount': 10000000.0}));
+      expect(find.text('10,000,000 IQD added'), findsOneWidget);
+      expect(worth(tester), '10,000,000 IQD');
+      expect(byKey('nojoom-empty'), findsNothing);
+    });
 
-      await tap(tester, byKey('nojoom-set-limit'));
-      expect(tester.widget<TextField>(byKey('nojoom-amount')).controller!.text, '1,000,000');
-      await tester.enterText(byKey('nojoom-amount'), '');
+    testWidgets('HQ takes some off again, not what the main agents hold', (tester) async {
+      final server = _server(answer: {
+        Endpoints.supplierWalletTakeOff: (b) => _status({'amount': _typed(483500 - (b['amount'] as double), withAgents: 100000)}),
+      });
+      await open(tester, server, const NojoomPage());
+      await tap(tester, byKey('nojoom-wallet-off'));
+      expect(find.textContaining('Up to 383,500 IQD'), findsOneWidget);
+      await tester.enterText(byKey('nojoom-amount'), '83500');
       await tap(tester, byKey('nojoom-amount-save'));
-      expect(server.posted.last.body, {'amount': null});
+      expect(server.posted.single, sent(Endpoints.supplierWalletTakeOff, {'amount': 83500.0}));
+      expect(find.text('83,500 IQD taken off'), findsOneWidget);
+      expect(worth(tester), '400,000 IQD');
+    });
+
+    testWidgets('Al-Rabiaa gives an amount: it is shown, and counts only once HQ says so — and back', (tester) async {
+      final both = {..._typed(9979000, withAgents: 3975000), 'walletType': 'limited', 'walletBalance': 483500.0};
+      final server = _server(status: _status({'amount': both}), answer: {
+        Endpoints.supplierWalletUse: (b) =>
+            _status({'amount': b['typed'] == true ? both : _theirs(483500, withAgents: 3975000, typedLeft: 9979000)}),
+      });
+      await open(tester, server, const NojoomPage());
+      expect(texts(tester, typedLine), contains('9,979,000 IQD'));
+      expect(texts(tester, theirLine), contains('483,500 IQD'));
+      expect((worth(tester), counts(tester, typedLine)), ('9,979,000 IQD', true));
+
+      await tap(tester, theirLine);
+      expect(find.text('Go by Al-Rabiaa\'s wallet?'), findsOneWidget);
+      expect(find.textContaining('HQ\'s inventory becomes 483,500 IQD'), findsOneWidget);
+      expect(find.textContaining('The main agents hold 3,975,000 IQD, which is 3,491,500 IQD more than that'), findsOneWidget);
+      await tap(tester, find.text('Cancel'));
+      expect((server.posted.length, counts(tester, typedLine)), (0, true), reason: 'nothing changes without a yes');
+
+      await tap(tester, theirLine);
+      await confirm(tester);
+      expect(server.posted.single, sent(Endpoints.supplierWalletUse, {'typed': false}));
+      expect((worth(tester), counts(tester, theirLine)), ('483,500 IQD', true));
+      expect(byKey('nojoom-over-given'), findsOneWidget, reason: 'the page keeps saying what is missing');
+      expect(find.text('HQ is told when Al-Rabiaa says the wallet is low'), findsOneWidget);
+      expect(tester.widget<FilledButton>(byKey('nojoom-wallet-add')).onPressed, isNotNull,
+          reason: 'HQ can put its own amount right before it goes back');
+
+      await tap(tester, typedLine);
+      expect(find.textContaining('HQ\'s inventory becomes 9,979,000 IQD'), findsOneWidget);
+      expect(find.descendant(of: find.byType(AlertDialog), matching: find.textContaining('The main agents hold')), findsNothing,
+          reason: 'it covers them');
+      await confirm(tester);
+      expect(server.posted.last.body, {'typed': true});
+      expect(counts(tester, typedLine), isTrue);
+    });
+
+    testWidgets('a wallet without a limit is shown, and cannot count: it never says stop', (tester) async {
+      await open(tester, _server(status: _status({
+        'amount': {..._typed(1000000), 'walletType': 'open', 'walletBalance': -200000.0},
+      })), const NojoomPage());
+      expect(texts(tester, theirLine), containsAll(['-200,000 IQD', 'It has no limit, so it does not say how much can be sold']));
+      expect(mayChoose(tester, theirLine), isFalse);
+    });
+
+    testWidgets('never asked yet is not «gives no amount»', (tester) async {
+      await open(tester, _server(status: _status({'amount': {..._typed(1000000), 'walletReadAt': null}})), const NojoomPage());
+      expect(texts(tester, theirLine), contains('Not asked yet'));
+    });
+
+    testWidgets('Al-Rabiaa refusing the change says why', (tester) async {
+      final server = _server(
+          status: _status({'amount': {..._typed(1000), 'walletType': 'limited', 'walletBalance': 5.0}}),
+          answer: {Endpoints.supplierWalletUse: (_) => throw const ApiException('The supplier is not answering. Try again in a minute.', 409)});
+      await open(tester, server, const NojoomPage());
+      await tap(tester, theirLine);
+      await confirm(tester);
+      expect(find.textContaining('not answering'), findsOneWidget);
+      expect(counts(tester, typedLine), isTrue);
     });
 
     testWidgets('Al-Rabiaa not answering: HQ reads the whole line on a phone (it was a pill, cut at the edge)', (tester) async {
-      await open(tester, _server(status: _status({'amount': {..._wallet, 'walletUnreadable': true, 'canGive': 0.0}})),
+      await open(tester, _server(status: _status({'amount': {..._theirs(483500), 'walletUnreadable': true, 'canGive': 0.0}})),
           const NojoomPage(), lang: 'ar');
       final line = tester.getRect(byKey('nojoom-not-answering'));
       expect(line.left, greaterThan(16));
@@ -101,24 +192,49 @@ void main() {
       expect(line.height, greaterThan(20), reason: 'it wraps onto a second line');
     });
 
+    testWidgets('Al-Rabiaa stopped giving the amount HQ goes by: it says to go by HQ\'s own', (tester) async {
+      await open(tester, _server(status: _status({
+        'amount': {..._theirs(0, typedLeft: 5000), 'walletType': null, 'walletBalance': null, 'walletUnreadable': true},
+      })), const NojoomPage());
+      expect(find.textContaining('Nothing can be given until you go by the amount HQ types'), findsOneWidget);
+      expect(byKey('nojoom-empty'), findsNothing);
+      expect((counts(tester, theirLine), mayChoose(tester, typedLine)), (true, true));
+    });
+
     testWidgets('low, reserved cards, and a sale refused today — not one of three days ago', (tester) async {
       String ago(Duration d) => DateTime.now().toUtc().subtract(d).toIso8601String();
-      Map<String, dynamic> low(Duration refused) => _status({
+      Map<String, dynamic> low(Duration refused, {bool byThem = false}) => _status({
             'walletLow': true, 'walletHeld': 85000.0, 'walletHeldCards': 1, 'lowBelow': 500000.0, 'walletEmptyAt': ago(refused),
+            'emptyAtSupplier': byThem, 'amount': _theirs(483500, withAgents: 100000),
           });
       await open(tester, _server(status: low(const Duration(minutes: 20))), const NojoomPage());
       expect(find.text('Low — top it up'), findsOneWidget);
       expect(find.text('Reserved right now: 1 card, 85,000 IQD'), findsOneWidget);
+      expect(find.textContaining('Top it up there and it changes here by itself'), findsOneWidget);
       expect(find.textContaining('because the wallet could not cover it'), findsOneWidget);
       expect(find.text('HQ is told when the wallet falls below 500,000 IQD'), findsOneWidget);
+
+      await open(tester, _server(status: low(const Duration(minutes: 20), byThem: true)), const NojoomPage(key: ValueKey('them')));
+      expect(find.textContaining('Al-Rabiaa refused a sale at'), findsOneWidget, reason: 'HQ\'s own amount may say there is some left');
 
       await open(tester, _server(status: low(const Duration(days: 3))), const NojoomPage(key: ValueKey('again')));
       expect(find.textContaining('because the wallet could not cover it'), findsNothing);
     });
 
-    testWidgets('the main agents hold more than the wallet has: said, in red', (tester) async {
-      await open(tester, _server(status: _status({'amount': {..._wallet, 'worth': 60000.0, 'canGive': -40000.0}})), const NojoomPage());
+    testWidgets('the main agents hold more than the wallet has: how much, in red', (tester) async {
+      await open(tester, _server(status: _status({'amount': _typed(60000, withAgents: 100000)})), const NojoomPage());
       expect(byKey('nojoom-over-given'), findsOneWidget);
+      expect(find.textContaining('The main agents hold 40,000 IQD more than the wallet has'), findsOneWidget);
+      expect(tester.widget<OutlinedButton>(byKey('nojoom-wallet-off')).onPressed, isNull);
+    });
+
+    testWidgets('who added, took off and chose is listed from here', (tester) async {
+      final server = _server();
+      await open(tester, server, const NojoomPage());
+      await tap(tester, byKey('nojoom-wallet-moves'));
+      expect(find.text('Moves'), findsWidgets);
+      expect(server.read.last.path, Endpoints.nojoomMoves);
+      expect(server.read.last.params.containsKey('entityId'), isFalse);
     });
   });
 
@@ -186,7 +302,10 @@ void main() {
           session: () => FakeSession(only: {Capability.MANAGE_PRICING}));
       expect(byKey('nojoom-worth'), findsOneWidget);
       expect(byKey('nojoom-connect'), findsNothing);
-      expect(byKey('nojoom-set-low'), findsNothing);
+      for (final change in ['nojoom-set-low', 'nojoom-wallet-add', 'nojoom-wallet-off']) {
+        expect(byKey(change), findsNothing, reason: change);
+      }
+      expect(tester.widget<RadioListTile<bool>>(byKey('nojoom-use-theirs')).enabled, isFalse);
       expect(find.text('Enter code'), findsNothing, reason: 'the server refuses it without the catalog section');
     });
   });
@@ -288,7 +407,8 @@ void main() {
             status: _status({
               'mode': 'simulator', 'walletLow': true, 'walletHeld': 85000.0, 'walletHeldCards': 1, 'losses': 3, 'failedLastDay': 2,
               'lastFailedAt': '2026-12-25T17:00:00Z', 'lastFailure': 'OUT_OF_STOCK', 'lowBelow': 500000.0,
-              'amount': {..._wallet, 'walletType': 'open', 'walletBalance': -1234567890.0, 'limit': 9999999999.0, 'worth': 8765432109.0},
+              'walletEmptyAt': DateTime.now().toUtc().toIso8601String(), 'emptyAtSupplier': true,
+              'amount': {..._typed(8765432109, withAgents: 9999999999), 'walletType': 'open', 'walletBalance': -1234567890.0},
             }),
             waiting: [_sale('a', 'UNKNOWN'), _sale('b', 'NEEDS_REVIEW')],
           ),

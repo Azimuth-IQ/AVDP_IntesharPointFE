@@ -76,7 +76,7 @@ class _NojoomInventoryCardState extends ConsumerState<NojoomInventoryCard> {
     String money(double v) => Formatters.iqdOf(context, v);
     final mine = hq == null && widget.agentId == null;
     final under = hq != null
-        ? (hq.walletUnreadable ? s.walletUnreadable : '${s.withAgents} ${money(hq.withAgents)} · ${s.canGive} ${money(hq.canGive)}')
+        ? (hq.walletUnreadable ? s.unreadable(hq) : '${s.withAgents} ${money(hq.withAgents)} · ${s.canGive} ${money(hq.canGive)}')
         : '${s.givenTotal} ${money(a!.given)} · ${s.used} ${money(a.used)}';
     return Padding(
       padding: widget.padding,

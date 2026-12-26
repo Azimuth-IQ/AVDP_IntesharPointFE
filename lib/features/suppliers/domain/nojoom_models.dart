@@ -1,6 +1,6 @@
-/// Wire models for Al-Rabiaa's cards (`/api/nojoom/**`, PROD-133 — the owner's model of 25 Dec 2026): HQ's wallet there
-/// is its inventory of these cards, HQ gives main agents amounts of it, a shop pays from its normal balance, and only
-/// HQ sets the prices. Hand-written like the rest of the app; amounts are numbers on these endpoints.
+/// Wire models for Al-Rabiaa's cards (`/api/nojoom/**`, PROD-133 — the owner's model of 25 and 26 Dec 2026): HQ's
+/// wallet is its inventory of these cards, HQ gives main agents amounts of it, a shop pays from its normal balance, and
+/// only HQ sets the prices. Hand-written like the rest of the app; amounts are numbers on these endpoints.
 library;
 
 double _d(Object? v) => v is num ? v.toDouble() : double.tryParse('${v ?? ''}') ?? 0;
@@ -14,20 +14,26 @@ List<T> _l<T>(Object? v, T Function(Map<String, dynamic>) f) =>
 
 // ── Amounts ─────────────────────────────────────────────────────────────────
 
-/// HQ's wallet at Al-Rabiaa: its inventory of these cards.
+/// HQ's wallet: its inventory of these cards. Our account at Al-Rabiaa may give no amount, so HQ types what it has
+/// there; where they do give one, HQ may go by that instead. Only HQ ever changes which one counts.
 class NojoomHq {
-  /// limited | open; null = the account has no wallet there.
+  /// HQ goes by the amount it types; false = by our wallet at Al-Rabiaa.
+  final bool typed;
+
+  /// What is left of the amount HQ typed, whether it goes by it or not.
+  final double typedLeft;
+
+  /// Our wallet at Al-Rabiaa: limited | open; null = they give no amount for our account.
   final String? walletType;
   final double? walletBalance;
+
+  /// When Al-Rabiaa last answered about it; null = never.
   final DateTime? walletReadAt;
 
-  /// Al-Rabiaa has not told us the balance for a while: nothing can be given meanwhile.
+  /// HQ goes by Al-Rabiaa's wallet and what is left in it is not known: nothing can be given meanwhile.
   final bool walletUnreadable;
 
-  /// HQ's own limit while the wallet has none: how far below zero it may go. Null = none typed.
-  final double? limit;
-
-  /// The wallet's balance; for a wallet without a limit, the balance plus [limit].
+  /// What the wallet HQ goes by can still pay for.
   final double worth;
 
   /// Given to main agents and not sold yet.
@@ -37,27 +43,34 @@ class NojoomHq {
   final double canGive;
 
   const NojoomHq({
+    this.typed = true,
+    this.typedLeft = 0,
     this.walletType,
     this.walletBalance,
     this.walletReadAt,
     this.walletUnreadable = false,
-    this.limit,
     this.worth = 0,
     this.withAgents = 0,
     this.canGive = 0,
   });
 
+  /// Al-Rabiaa's wallet says how much can be sold, so HQ can go by it. An `open` one never refuses (below zero it is
+  /// what we owe), so it would be no limit at all.
   bool get isLimited => walletType == 'limited';
 
-  /// Al-Rabiaa set no limit, so HQ types one — and has not yet: nothing can be given.
-  bool get needsLimit => !isLimited && !walletUnreadable && limit == null;
+  /// HQ goes by Al-Rabiaa's wallet and they stopped giving its amount. [walletUnreadable] without this = no answer.
+  bool get walletGone => !typed && walletUnreadable && !isLimited;
+
+  /// Nothing left: no card can be bought and nothing given until it is topped up.
+  bool get isEmpty => !walletUnreadable && worth <= 0;
 
   factory NojoomHq.fromJson(Map<String, dynamic> j) => NojoomHq(
+        typed: j['typed'] != false,
+        typedLeft: _d(j['typedLeft']),
         walletType: j['walletType'] as String?,
         walletBalance: _dn(j['walletBalance']),
         walletReadAt: _t(j['walletReadAt']),
         walletUnreadable: j['walletUnreadable'] == true,
-        limit: _dn(j['limit']),
         worth: _d(j['worth']),
         withAgents: _d(j['withAgents']),
         canGive: _d(j['canGive']),
@@ -132,8 +145,9 @@ class NojoomAgent {
       );
 }
 
-/// What HQ did with its wallet. [type] GIVE | TAKE_BACK | WHOLE_ON | WHOLE_OFF (of [agentName]) | LIMIT (HQ's own; then
-/// [amount] null = the limit was removed). [leftAfter] = what the agent had left after it.
+/// What HQ did with its wallet. [type] GIVE | TAKE_BACK | WHOLE_ON | WHOLE_OFF: with [agentName]'s amount, of which
+/// [leftAfter] was left. WALLET_ADD | WALLET_OFF (the amount HQ types) | USE_TYPED | USE_SUPPLIER (which wallet counts):
+/// with the wallet itself, in which [leftAfter] was left.
 class NojoomMove {
   final String id;
   final String type;

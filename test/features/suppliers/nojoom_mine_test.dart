@@ -128,7 +128,7 @@ void main() {
       final server = FakeServer(data: {
         Endpoints.nojoomMe: (_) => {
               'enabled': true, 'type': 'INTESHAR',
-              'hq': {'walletType': 'limited', 'walletBalance': 483500, 'worth': 483500, 'withAgents': 77000, 'canGive': 406500},
+              'hq': {'typed': true, 'typedLeft': 483500, 'worth': 483500, 'withAgents': 77000, 'canGive': 406500},
             },
       });
       await open(tester, server, const NojoomInventoryCard(), lang: 'ar');

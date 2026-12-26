@@ -142,7 +142,7 @@ class _NojoomAgentsViewState extends ConsumerState<NojoomAgentsView> {
     final cs = Theme.of(context).colorScheme;
     final note = nojoomWalletNote(context, hq);
     return InkCard(
-      ruleColor: note == null ? null : (hq.needsLimit ? context.status.warn : context.status.danger),
+      ruleColor: note == null ? null : context.status.danger,
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         SectionLabel(
           s.canGive,

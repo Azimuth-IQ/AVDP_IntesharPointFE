@@ -440,6 +440,15 @@ class _SystemActivityPageState extends ConsumerState<SystemActivityPage> {
           onTap: toRabiaa,
         ));
       }
+      if (rabiaa.amount.walletGone) {
+        out.add(_Exception(
+          icon: Icons.satellite_alt_outlined,
+          color: context.status.danger,
+          title: s.walletGone,
+          subtitle: s.walletGoneHelp,
+          onTap: toRabiaa,
+        ));
+      }
       if (rabiaa.walletStopsSales) {
         out.add(_Exception(
           icon: Icons.satellite_alt_outlined,
@@ -452,8 +461,8 @@ class _SystemActivityPageState extends ConsumerState<SystemActivityPage> {
         out.add(_Exception(
           icon: Icons.satellite_alt_outlined,
           color: context.status.warn,
-          title: s.homeLow(Formatters.iqdOf(context, rabiaa.amount.walletBalance ?? 0)),
-          subtitle: s.inventoryHelp,
+          title: s.homeLow(Formatters.iqdOf(context, rabiaa.amount.worth)),
+          subtitle: s.homeLowHelp,
           onTap: toRabiaa,
         ));
       }
@@ -1363,10 +1372,8 @@ class _StatStrip extends StatelessWidget {
           period: !rabiaa!.connected
               ? s.disconnected
               : wallet.walletUnreadable
-                  ? s.homeUnread
-                  : wallet.needsLimit
-                      ? s.homeNeedsLimit
-                      : s.homeNow,
+                  ? (wallet.walletGone ? s.homeGone : s.homeUnread)
+                  : s.homeNow,
           onTap: () => context.go('/hq/nojoom'),
         ),
       _StatTile(

@@ -10,11 +10,12 @@ void main() {
       'enabled': true,
       'type': 'INTESHAR',
       'hq': {
-        'walletType': 'limited',
-        'walletBalance': 483500.0,
-        'walletReadAt': '2026-12-25T18:00:00Z',
+        'typed': true,
+        'typedLeft': 483500.0,
+        'walletType': null,
+        'walletBalance': null,
+        'walletReadAt': '2026-12-26T12:00:00Z',
         'walletUnreadable': false,
-        'limit': null,
         'worth': 483500.0,
         'withAgents': 100000.0,
         'canGive': 383500.0,
@@ -22,7 +23,7 @@ void main() {
       'agent': null,
     });
     expect((hq.hq!.worth, hq.hq!.withAgents, hq.hq!.canGive), (483500, 100000, 383500));
-    expect(hq.hq!.needsLimit, isFalse, reason: 'the wallet has its own limit');
+    expect((hq.hq!.typed, hq.hq!.typedLeft, hq.hq!.isLimited), (true, 483500, false));
     expect(hq.agent, isNull);
 
     final agent = NojoomMe.fromJson({
@@ -37,10 +38,16 @@ void main() {
     expect((shop.hq, shop.agent), (null, null));
   });
 
-  test('a wallet without a limit gives nothing until HQ types one', () {
-    expect(NojoomHq.fromJson({'walletType': 'open', 'walletBalance': -50000}).needsLimit, isTrue);
-    expect(NojoomHq.fromJson({'walletType': 'open', 'limit': 0}).needsLimit, isFalse, reason: 'zero is a limit');
-    expect(NojoomHq.fromJson({'walletUnreadable': true}).needsLimit, isFalse, reason: 'first it has to answer');
+  test('the wallet HQ goes by: empty, or not known because Al-Rabiaa is silent or stopped giving an amount', () {
+    NojoomHq of(Map<String, dynamic> j) => NojoomHq.fromJson(j);
+    expect((of({'typed': true}).isEmpty, of({'typed': true, 'worth': 10.0}).isEmpty), (true, false));
+    expect(of({'typed': false, 'walletType': 'limited', 'worth': 0.0}).isEmpty, isTrue);
+    final silent = of({'typed': false, 'walletType': 'limited', 'walletBalance': 9.0, 'walletUnreadable': true, 'worth': 9.0});
+    final gone = of({'typed': false, 'walletType': null, 'walletUnreadable': true});
+    final noLimitAnyMore = of({'typed': false, 'walletType': 'open', 'walletBalance': -5.0, 'walletUnreadable': true});
+    expect((silent.walletGone, gone.walletGone, noLimitAnyMore.walletGone), (false, true, true));
+    expect(gone.isEmpty, isFalse, reason: 'not known is not empty');
+    expect(of({'typed': true, 'walletType': null}).walletGone, isFalse, reason: 'HQ does not go by it');
   });
 
   test('a price page: two prices for HQ and a main agent, one for a sub-agent', () {

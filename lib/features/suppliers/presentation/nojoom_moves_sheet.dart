@@ -7,9 +7,9 @@ import 'package:inteshar/features/suppliers/presentation/nojoom_widgets.dart';
 import 'package:inteshar/shared/widgets/error_state.dart';
 import 'package:inteshar/shared/widgets/sheet_frame.dart';
 
-/// What HQ gave main agents of its Al-Rabiaa wallet and took back, newest first (PROD-133). [load] is asked for the
-/// Baghdad days of the chosen period. [named]: the lines are of several agents, so each says whose it is. [mine]: a
-/// main agent reading its own.
+/// What HQ did with its Al-Rabiaa wallet and with the amounts it gives main agents of it, newest first (PROD-133).
+/// [load] is asked for the Baghdad days of the chosen period. [named]: the lines are of several agents, so each says
+/// whose it is. [mine]: a main agent reading its own.
 Future<void> showNojoomMoves(
   BuildContext context, {
   required String title,
@@ -78,8 +78,8 @@ class _MovesSheetState extends State<_MovesSheet> {
   Widget _line(NojoomStrings s, NojoomMove m, TextStyle small) {
     final cs = Theme.of(context).colorScheme;
     final (sign, color) = switch (m.type) {
-      'GIVE' => ('+', context.status.success),
-      'TAKE_BACK' => ('−', context.status.danger),
+      'GIVE' || 'WALLET_ADD' => ('+', context.status.success),
+      'TAKE_BACK' || 'WALLET_OFF' => ('−', context.status.danger),
       _ => ('', cs.onSurface),
     };
     return Padding(

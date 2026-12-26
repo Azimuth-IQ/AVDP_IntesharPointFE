@@ -114,16 +114,18 @@ class NojoomNote extends StatelessWidget {
       ]);
 }
 
-/// What stops HQ from giving now, or null: the wallet cannot be read, it needs HQ's limit, or the main agents hold
-/// more than it has.
+/// What stops HQ from giving now, or null: what is in the wallet is not known, it is empty, or the main agents hold more
+/// than it has.
 Widget? nojoomWalletNote(BuildContext context, NojoomHq a) {
   final s = NojoomStrings.of(context);
-  if (a.walletUnreadable) {
-    return NojoomNote(s.walletUnreadable, key: const ValueKey('nojoom-not-answering'), color: context.status.danger);
-  }
-  if (a.needsLimit) return NojoomNote(s.needsLimit, key: const ValueKey('nojoom-needs-limit'), color: context.status.warn);
-  if (a.canGive < 0) return NojoomNote(s.overGiven, key: const ValueKey('nojoom-over-given'), color: context.status.danger);
-  return null;
+  final (key, text) = a.walletUnreadable
+      ? ('nojoom-not-answering', s.unreadable(a))
+      : a.isEmpty
+          ? ('nojoom-empty', s.walletEmpty(a.typed))
+          : a.canGive < 0
+              ? ('nojoom-over-given', s.overGiven(Formatters.iqdOf(context, -a.canGive)))
+              : ('', '');
+  return text.isEmpty ? null : NojoomNote(text, key: ValueKey(key), color: context.status.danger);
 }
 
 enum NojoomPeriod { today, thisMonth, lastMonth }

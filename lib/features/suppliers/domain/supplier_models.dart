@@ -35,13 +35,16 @@ class SupplierStatus {
   final DateTime? keyLastUsedAt;
 
   final NojoomHq amount;
-  final double? walletHeld; // taken by cards reserved right now; already out of the balance
+  final double? walletHeld; // in Al-Rabiaa's wallet: taken by cards reserved right now, already out of the balance
   final int? walletHeldCards;
   final bool walletLow;
 
-  /// HQ is told when the wallet falls below this; null = only when Al-Rabiaa says it is low.
+  /// HQ is told when the wallet falls below this; null = at the usual mark.
   final double? lowBelow;
   final DateTime? walletEmptyAt; // when a sale was last refused because the wallet could not cover it
+
+  /// That sale was refused by Al-Rabiaa: our account there could not cover it. Otherwise the amount HQ typed did not.
+  final bool emptyAtSupplier;
 
   final int offers;
   final int cardsOnSale;
@@ -75,6 +78,7 @@ class SupplierStatus {
     this.walletLow = false,
     this.lowBelow,
     this.walletEmptyAt,
+    this.emptyAtSupplier = false,
     this.offers = 0,
     this.cardsOnSale = 0,
     this.catalogAt,
@@ -89,8 +93,8 @@ class SupplierStatus {
   bool get simulated => mode != 'live';
   bool get down => downSince != null;
 
-  /// A limited wallet with nothing in it stops every sale.
-  bool get walletStopsSales => amount.isLimited && (amount.walletBalance ?? 0) <= 0;
+  /// Nothing left in the wallet HQ goes by: no shop can sell these cards.
+  bool get walletStopsSales => connected && amount.isEmpty;
 
   /// Sales Al-Rabiaa has not answered about: the server asks again every minute, HQ need not act.
   int get waiting => orders['UNKNOWN'] ?? 0;
@@ -120,6 +124,7 @@ class SupplierStatus {
       walletLow: j['walletLow'] == true,
       lowBelow: j['lowBelow'] == null ? null : _d(j['lowBelow']),
       walletEmptyAt: _t(j['walletEmptyAt']),
+      emptyAtSupplier: j['emptyAtSupplier'] == true,
       offers: _i(j['offers']),
       cardsOnSale: _i(j['cardsOnSale']),
       catalogAt: _t(j['catalogAt']),

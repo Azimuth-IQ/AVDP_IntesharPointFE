@@ -168,7 +168,9 @@ class Endpoints {
   static const supplierStatus = '/api/supplier/status';
   static const supplierConnection = '/api/supplier/connection';
   static const supplierTest = '/api/supplier/test';
-  static const supplierLimit = '/api/supplier/limit';
+  static const supplierWalletAdd = '/api/supplier/wallet/add';
+  static const supplierWalletTakeOff = '/api/supplier/wallet/take-off';
+  static const supplierWalletUse = '/api/supplier/wallet/use';
   static const supplierLowBelow = '/api/supplier/low-below';
   static const supplierSync = '/api/supplier/nojoom/sync';
   static const supplierOfferMap = '/api/supplier/offers/map';

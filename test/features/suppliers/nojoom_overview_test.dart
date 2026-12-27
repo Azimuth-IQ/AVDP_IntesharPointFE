@@ -361,7 +361,9 @@ void main() {
       {..._sale('b', 'FAILED'), 'responseMessage': 'Out of stock at Al-Rabiaa'},
     ]);
     await open(tester, server, const NojoomPage(supplier: Supplier.rabiaa));
-    expect(find.textContaining('موبايلات الكرادة · 07700000005 · '), findsOneWidget);
+    // The name and the number stand alone, so an Arabic name cannot turn the date and the price around.
+    expect(find.text('موبايلات الكرادة · 07700000005'), findsOneWidget);
+    expect(tester.widget<Text>(find.text('موبايلات الكرادة · 07700000005')).textDirection, TextDirection.rtl);
     expect(find.text('Read timed out'), findsNothing, reason: 'the card arrived in the end');
     expect(find.text('Out of stock at Al-Rabiaa'), findsOneWidget);
   });

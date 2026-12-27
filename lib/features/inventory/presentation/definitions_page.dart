@@ -588,6 +588,8 @@ class _DefinitionRowState extends State<_DefinitionRow> {
                         color: cs.onSurface,
                         w: FontWeight.w700,
                       ),
+                      // The end of a name tells two cards apart; on a phone one line cuts it off.
+                      maxLines: 3,
                       overflow: TextOverflow.ellipsis,
                     ),
                     if (widget.def.description.isNotEmpty) ...[

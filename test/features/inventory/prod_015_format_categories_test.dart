@@ -28,6 +28,17 @@ void main() {
       expect(categoriesForFormat(all, const {}, ImportFormat.newSew), all);
       expect(categoriesForFormat(all, const {}, ImportFormat.other), all);
     });
+
+    test('a supplier\'s card is in neither: no file of it is ever uploaded (PROD-133)', () {
+      const bought = ProductDefinition(
+          id: 'd-nj', name: 'Nojoom 1 Month', sku: 'NJ-1', companyId: 'co-asia', defaultPrice: '0', fulfilment: 'LIVE', supplierId: 'NOJOOM');
+      for (final marked in [const <String>{}, const {'co-asia'}]) {
+        for (final format in ImportFormat.values) {
+          expect(categoriesForFormat([bought, ...all], marked, format), isNot(contains(bought)));
+        }
+      }
+      expect(orderDefinitions([bought, ps, asia]), [asia, ps, bought], reason: 'and the catalog lists it after the uploaded cards');
+    });
   });
 
   group('the company switch', () {

@@ -24,6 +24,7 @@ class _FakeApi extends ApiClient {
         if (path == Endpoints.definitionReadAll) ...[
           {'id': 'd1', 'name': '1 Month Qamar', 'sku': 'NJ-1', 'defaultPrice': 19000, 'fulfilment': 'LIVE', 'supplierId': 'NOJOOM', 'imageUrl': 'https://supplier.example/card.webp'},
           {'id': 'd2', 'name': 'Asiacell 5000', 'sku': 'ASIA-5', 'defaultPrice': 5155},
+          {'id': 'd3', 'name': 'تعبئة 5,000', 'sku': 'MA-TOPUP-5000', 'defaultPrice': 0, 'fulfilment': 'LIVE', 'supplierId': 'MASAL', 'companyId': 'c1'},
         ],
       ]);
 
@@ -73,6 +74,25 @@ void main() {
     expect(api.saved?['fulfilment'], 'LIVE');
     expect(num.parse('${api.saved?['defaultPrice']}'), 19000);
   });
+
+  // PROD-057: the form knew one supplier only, and wrote its name over whatever the item had.
+  for (final lang in ['ar', 'en']) {
+    testWidgets('a top-up of Asiacell\'s can be named here and stays Masal\'s ($lang)', (tester) async {
+      final api = await _open(tester, 'تعبئة 5,000', lang: lang);
+      expect(find.text(lang == 'ar' ? 'من صفحة «تعبئة آسياسيل»' : 'Set on «Asiacell top-up»'), findsOneWidget);
+      expect(find.byKey(const Key('defs-price')), findsNothing);
+      expect(find.byType(Switch), findsNothing, reason: 'it cannot be made an uploaded card, or Al-Rabiaa\'s');
+      expect(find.textContaining(lang == 'ar' ? 'تُرسل إلى رقم الزبون' : 'Sent to the customer\'s number'), findsOneWidget);
+      await tester.enterText(find.widgetWithText(TextField, 'تعبئة 5,000'), 'تعبئة 5 آلاف');
+      final save = find.widgetWithText(FilledButton, lang == 'ar' ? 'حفظ' : 'Save');
+      await tester.ensureVisible(save);
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+      expect(api.saved?['name'], 'تعبئة 5 آلاف');
+      expect(api.saved, isNot(contains('supplierId')), reason: 'the server keeps what it has');
+      expect(api.saved, isNot(contains('fulfilment')));
+    });
+  }
 
   testWidgets('on the Arabic page the name reads in its own order and the picture button is Arabic', (tester) async {
     await _open(tester, '1 Month Qamar', lang: 'ar');

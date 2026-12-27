@@ -16,6 +16,8 @@ import 'package:inteshar/features/entities/domain/entity_type.dart';
 import 'package:inteshar/features/chat/application/chat_provider.dart';
 import 'package:inteshar/features/notifications/application/notification_provider.dart';
 import 'package:inteshar/features/notifications/presentation/alert_banner.dart';
+import 'package:inteshar/features/suppliers/domain/supplier.dart';
+import 'package:inteshar/features/suppliers/presentation/nojoom_strings.dart';
 import 'package:inteshar/l10n/app_localizations.dart';
 import 'package:inteshar/shared/widgets/brand_band.dart';
 import 'package:inteshar/shared/widgets/brand_masthead.dart';
@@ -76,9 +78,9 @@ class _NavItem {
   /// Store items, action rows). Ignored by the bottom-bar and NavigationRail.
   final String? group;
 
-  /// Shown only while supplier (live) cards are switched on server-side
-  /// (`/entity/me` → suppliersEnabled), so a deployment without them shows nothing new.
-  final bool suppliersOnly;
+  /// The page of a supplier we buy from at the moment of sale: shown only while that one is switched on server-side
+  /// (`/entity/me`), so a deployment without it shows nothing new.
+  final Supplier? supplier;
   const _NavItem(
     this.icon,
     this.selectedIcon,
@@ -87,7 +89,7 @@ class _NavItem {
     this.required,
     this.orAny = const <Capability>{},
     this.group,
-    this.suppliersOnly = false,
+    this.supplier,
   });
 
   /// Every capability that unlocks this destination.
@@ -282,7 +284,8 @@ class AppShell extends ConsumerWidget {
     final storePosLabel = l.localeName.startsWith('ar') ? 'نقطة البيع' : 'My POS';
     final sliderLabel = l.localeName.startsWith('ar') ? 'شريط الصور' : 'Home slider';
     final appDownloadLabel = l.localeName.startsWith('ar') ? 'تحميل التطبيق' : 'Get the app';
-    final rabiaaLabel = l.localeName.startsWith('ar') ? 'الرابعة' : 'Al-Rabiaa';
+    // Each supplier's page is listed under the name it has at its top.
+    String supplierLabel(Supplier x) => NojoomStrings.forLanguage(x, ar: l.localeName.startsWith('ar')).title;
     switch (type) {
       case EntityType.INTESHAR:
         // Flat order — frequency-first; first 4 = mobile bottom-bar primaries.
@@ -418,17 +421,19 @@ class AppShell extends ConsumerWidget {
             required: Capability.MANAGE_PRICING,
             group: 'catalog',
           ),
-          // PROD-133: one page for everything about Al-Rabiaa's cards; whoever holds one of its sections opens it.
-          _NavItem(
-            Icons.satellite_alt_outlined,
-            Icons.satellite_alt,
-            rabiaaLabel,
-            '/hq/nojoom',
-            required: Capability.MANAGE_CATALOG,
-            orAny: {Capability.CREATE_TRANSACTIONS, Capability.MANAGE_PRICING, Capability.MANAGE_COMPANIES},
-            group: 'catalog',
-            suppliersOnly: true,
-          ),
+          // PROD-133: one page for everything about Al-Rabiaa's cards, and one for Asiacell's top-ups and bundles
+          // (PROD-057); whoever holds one of its sections opens it.
+          for (final x in Supplier.values)
+            _NavItem(
+              x.icon,
+              x.selectedIcon,
+              supplierLabel(x),
+              x.hqPage,
+              required: Capability.MANAGE_CATALOG,
+              orAny: const {Capability.CREATE_TRANSACTIONS, Capability.MANAGE_PRICING, Capability.MANAGE_COMPANIES},
+              group: 'catalog',
+              supplier: x,
+            ),
           _NavItem(
             Icons.receipt_long_outlined,
             Icons.receipt_long,
@@ -570,15 +575,16 @@ class AppShell extends ConsumerWidget {
             '/agent1/batches',
             group: 'operations',
           ),
-          // PROD-133: what HQ gave this main agent of Al-Rabiaa's cards, and their prices (read only).
-          _NavItem(
-            Icons.satellite_alt_outlined,
-            Icons.satellite_alt,
-            rabiaaLabel,
-            '/agent1/nojoom',
-            group: 'operations',
-            suppliersOnly: true,
-          ),
+          // PROD-133, PROD-057: what HQ gave this main agent of each supplier's, and the prices (read only).
+          for (final x in Supplier.values)
+            _NavItem(
+              x.icon,
+              x.selectedIcon,
+              supplierLabel(x),
+              x.agentPage,
+              group: 'operations',
+              supplier: x,
+            ),
           // After the 4 primaries (Dashboard/Transfers/Inventory/Hierarchy) so it
           // lands in the More overflow, not on the phone bar.
           //
@@ -768,14 +774,14 @@ class AppShell extends ConsumerWidget {
     // ceiling-aware (server-resolved effective set beats the ADMIN-role bypass),
     // so a section HQ hid for an agent disappears for its whole subtree. Never
     // produce an empty nav.
-    final suppliersOn = auth is AuthAuthenticated && auth.entity.suppliersEnabled;
+    final suppliersOn = suppliersOf(entity);
     final filtered = base.where((it) {
       // PROD-090: HQ hid this section for this agent (or one above it).
       final hide = _hiddenKeyFor(it.route);
       if (hide != null && (type == EntityType.AGENT1 || type == EntityType.AGENT2) && !optionVisible(entity, hide)) {
         return false;
       }
-      if (it.suppliersOnly && !suppliersOn) return false;
+      if (it.supplier != null && !suppliersOn.contains(it.supplier)) return false;
       if (it.required == null) return true;
       if (auth is! AuthAuthenticated) return false;
       return auth.can(it.unlockedBy);

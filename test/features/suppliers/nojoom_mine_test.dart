@@ -7,6 +7,7 @@ import 'package:inteshar/core/api/endpoints.dart';
 import 'package:inteshar/core/auth/capabilities.dart';
 import 'package:inteshar/features/auth/application/auth_controller.dart';
 import 'package:inteshar/features/inventory/presentation/inventory_page.dart';
+import 'package:inteshar/features/suppliers/domain/supplier.dart';
 import 'package:inteshar/features/suppliers/presentation/nojoom_inventory_card.dart';
 import 'package:inteshar/features/suppliers/presentation/nojoom_mine_page.dart';
 import 'package:inteshar/l10n/app_localizations.dart';
@@ -48,7 +49,7 @@ class _NoContext extends Fake implements BuildContext {}
 class _NoState extends Fake implements GoRouterState {}
 
 /// The app's own menu for an account of [type]. A 2-segment route takes every destination.
-Future<void> _menu(WidgetTester tester, String type, {bool on = true, Set<Capability>? only}) async {
+Future<void> _menu(WidgetTester tester, String type, {bool on = true, bool topUps = false, Set<Capability>? only}) async {
   tester.view.physicalSize = const Size(1400, 1600);
   tester.view.devicePixelRatio = 1.0;
   addTearDown(tester.view.resetPhysicalSize);
@@ -59,7 +60,7 @@ Future<void> _menu(WidgetTester tester, String type, {bool on = true, Set<Capabi
   addTearDown(router.dispose);
   await tester.pumpWidget(ProviderScope(
     key: UniqueKey(),
-    overrides: [authStateProvider.overrideWith(() => FakeSession(type: type, on: on, only: only))],
+    overrides: [authStateProvider.overrideWith(() => FakeSession(type: type, on: on, topUps: topUps, only: only))],
     child: MaterialApp.router(
       routerConfig: router,
       localizationsDelegates: AppLocalizations.localizationsDelegates,
@@ -74,7 +75,7 @@ void main() {
 
   group('a main agent\'s page', () {
     testWidgets('what is left for its shops, each card\'s price, and what they sold; never the difference', (tester) async {
-      await open(tester, _agentServer(), const NojoomMinePage(), session: _mainAgent);
+      await open(tester, _agentServer(), const NojoomMinePage(supplier: Supplier.rabiaa), session: _mainAgent);
       expect(tester.widget<Text>(byKey('nojoom-mine-left')).data, '77,000 IQD');
       expect(texts(tester, byKey('nojoom-mine')), containsAllInOrder(['Given', '100,000 IQD', 'Used by sales', '23,000 IQD']));
       expect(texts(tester, byKey('nojoom-mine-NJ-1M')), [
@@ -93,13 +94,13 @@ void main() {
     });
 
     testWidgets('one that sells from the whole wallet has no amount to run out of', (tester) async {
-      await open(tester, _agentServer(whole: true), const NojoomMinePage(), session: _mainAgent);
+      await open(tester, _agentServer(whole: true), const NojoomMinePage(supplier: Supplier.rabiaa), session: _mainAgent);
       expect(find.text('Your shops sell from HQ\'s whole wallet'), findsOneWidget);
       expect(byKey('nojoom-mine-left'), findsNothing);
     });
 
     testWidgets('its moves are what HQ gave and took back', (tester) async {
-      await open(tester, _agentServer(), const NojoomMinePage(), session: _mainAgent);
+      await open(tester, _agentServer(), const NojoomMinePage(supplier: Supplier.rabiaa), session: _mainAgent);
       await tap(tester, find.text('Moves'));
       expect(find.text('Given by HQ'), findsOneWidget);
       expect(find.text('+100,000'), findsOneWidget);
@@ -107,18 +108,18 @@ void main() {
 
     testWidgets('no report without the reports section; switched off, nothing but that is asked for', (tester) async {
       final server = _agentServer();
-      await open(tester, server, const NojoomMinePage(), session: () => FakeSession(type: 'AGENT1', only: {Capability.MANAGE_POS}));
+      await open(tester, server, const NojoomMinePage(supplier: Supplier.rabiaa), session: () => FakeSession(type: 'AGENT1', only: {Capability.MANAGE_POS}));
       expect(server.read.map((r) => r.path), isNot(contains(Endpoints.nojoomMyReport)));
 
       final off = _agentServer(on: false);
-      await open(tester, off, const NojoomMinePage(key: ValueKey('off')), session: _mainAgent);
+      await open(tester, off, const NojoomMinePage(supplier: Supplier.rabiaa, key: ValueKey('off')), session: _mainAgent);
       expect(find.text('Al-Rabiaa\'s cards are switched off on this server.'), findsOneWidget);
       expect(off.read.map((r) => r.path), [Endpoints.nojoomMe]);
     });
 
     for (final (lang, width) in [('ar', 360.0), ('en', 360.0), ('ar', 1280.0)]) {
       testWidgets('fits in $lang at $width', (tester) async {
-        await open(tester, _agentServer(given: 1234567890), const NojoomMinePage(), lang: lang, width: width, session: _mainAgent);
+        await open(tester, _agentServer(given: 1234567890), const NojoomMinePage(supplier: Supplier.rabiaa), lang: lang, width: width, session: _mainAgent);
         expect(tester.takeException(), isNull);
       });
     }
@@ -128,7 +129,7 @@ void main() {
     final line = byKey('nojoom-inventory-card');
 
     testWidgets('a main agent\'s own, and it leads to its page', (tester) async {
-      await open(tester, _agentServer(), const NojoomInventoryCard(), session: _mainAgent);
+      await open(tester, _agentServer(), const NojoomInventoryCard(supplier: Supplier.rabiaa), session: _mainAgent);
       expect(texts(tester, line), ['Al-Rabiaa inventory', '77,000 IQD', 'Given 100,000 IQD · Used by sales 23,000 IQD']);
       await tap(tester, line);
       expect(find.text('at /agent1/nojoom'), findsOneWidget);
@@ -141,7 +142,7 @@ void main() {
               'hq': {'typed': true, 'typedLeft': 483500, 'worth': 483500, 'withAgents': 77000, 'canGive': 406500},
             },
       });
-      await open(tester, server, const NojoomInventoryCard(), lang: 'ar');
+      await open(tester, server, const NojoomInventoryCard(supplier: Supplier.rabiaa), lang: 'ar');
       expect(texts(tester, line), ['مخزون الرابعة', '483,500 د.ع', 'لدى الوكلاء الرئيسيين 77,000 د.ع · المتبقي للمنح 406,500 د.ع']);
       await tap(tester, line);
       expect(find.text('at /hq/nojoom'), findsOneWidget);
@@ -154,7 +155,7 @@ void main() {
               'hq': {'typed': false, 'typedLeft': 483500, 'walletUnreadable': true, 'worth': 0, 'withAgents': 77000, 'canGive': 0},
             },
       });
-      await open(tester, server, const NojoomInventoryCard());
+      await open(tester, server, const NojoomInventoryCard(supplier: Supplier.rabiaa));
       expect(texts(tester, line).sublist(0, 2), ['Al-Rabiaa inventory', '—']);
       expect(texts(tester, line).last, startsWith('Al-Rabiaa no longer gives our wallet\'s amount'));
     });
@@ -165,13 +166,24 @@ void main() {
               {'entityId': 'm1', 'name': 'الانتشار', 'amount': {'given': 100000, 'used': 23000, 'left': 77000}},
             ],
       });
-      await open(tester, server, const NojoomInventoryCard(agentId: 'm1'));
+      await open(tester, server, const NojoomInventoryCard(supplier: Supplier.rabiaa, agentId: 'm1'));
       expect(texts(tester, line)[1], '77,000 IQD');
       await tap(tester, line);
       expect(find.text('at /hq/nojoom?tab=agents'), findsOneWidget);
 
-      await open(tester, server, const NojoomInventoryCard(key: ValueKey('sub'), agentId: 's1'));
+      await open(tester, server, const NojoomInventoryCard(supplier: Supplier.rabiaa, key: ValueKey('sub'), agentId: 's1'));
       expect(line, findsNothing);
+    });
+
+    testWidgets('each supplier that is switched on has its line there, one under the other', (tester) async {
+      final server = FakeServer(data: {
+        Endpoints.nojoomMe: (_) => {'enabled': true, 'type': 'INTESHAR', 'hq': {'typed': true, 'worth': 483500}},
+        Supplier.asiacell.at(Endpoints.nojoomMe): (_) => {'enabled': true, 'type': 'INTESHAR', 'hq': {'typed': false, 'worth': 997500}},
+        Endpoints.productSummaryByEntity: (_) => const [],
+      });
+      await open(tester, server, const InventoryPage(), width: 1000, session: () => FakeSession(topUps: true));
+      expect(texts(tester, line).take(2), ['Al-Rabiaa inventory', '483,500 IQD']);
+      expect(texts(tester, byKey('asiacell-inventory-card')).take(2), ['Asiacell top-up inventory', '997,500 IQD']);
     });
 
     testWidgets('is there for HQ and for a main agent\'s own stock; nobody else even asks for it', (tester) async {
@@ -215,6 +227,22 @@ void main() {
       }
     });
 
+    testWidgets('each supplier has its own line, there only while that one is switched on', (tester) async {
+      for (final (on, topUps) in [(true, true), (true, false), (false, true), (false, false)]) {
+        for (final type in ['INTESHAR', 'AGENT1']) {
+          await _menu(tester, type, on: on, topUps: topUps);
+          expect(find.text('Al-Rabiaa'), on ? findsOneWidget : findsNothing, reason: type);
+          expect(find.text('Asiacell top-up'), topUps ? findsOneWidget : findsNothing, reason: type);
+        }
+        await _menu(tester, 'STORE', on: on, topUps: topUps);
+        expect(find.text('Asiacell top-up'), findsNothing);
+      }
+      await _menu(tester, 'AGENT1', topUps: true);
+      await tester.tap(find.text('Asiacell top-up'));
+      await tester.pumpAndSettle();
+      expect(GoRouter.of(tester.element(find.byType(AppShell))).state.uri.path, '/agent1/asiacell');
+    });
+
     testWidgets('an HQ user opens it with any of its sections, and not without one', (tester) async {
       for (final section in [Capability.MANAGE_CATALOG, Capability.CREATE_TRANSACTIONS, Capability.MANAGE_PRICING, Capability.MANAGE_COMPANIES]) {
         await _menu(tester, 'INTESHAR', only: {section});
@@ -231,7 +259,7 @@ void main() {
     final to = <String, String?>{};
     Future<void> walk(List<RouteBase> routes) async {
       for (final r in routes) {
-        if (r is GoRoute && RegExp(r'/(nojoom|credit|suppliers)$').hasMatch(r.path)) {
+        if (r is GoRoute && RegExp(r'/(nojoom|asiacell|credit|suppliers)$').hasMatch(r.path)) {
           to[r.path] = await r.redirect?.call(_NoContext(), _NoState());
         }
         await walk(r.routes);
@@ -241,13 +269,17 @@ void main() {
     await walk(c.read(routerProvider).configuration.routes);
     expect(to, {
       '/hq/nojoom': null, // the page itself
+      '/hq/asiacell': null,
       '/hq/suppliers': '/hq/nojoom',
       '/hq/credit': '/hq/nojoom',
       '/agent1/nojoom': null,
+      '/agent1/asiacell': null,
       '/agent1/credit': '/agent1/nojoom',
       '/agent2/nojoom': '/agent2/home',
+      '/agent2/asiacell': '/agent2/home',
       '/agent2/credit': '/agent2/home',
       '/store/nojoom': '/store/home',
+      '/store/asiacell': '/store/home',
       '/store/credit': '/store/home',
     });
   });

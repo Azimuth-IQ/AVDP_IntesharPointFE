@@ -8,6 +8,8 @@ import 'package:inteshar/core/utils/formatters.dart';
 import 'package:inteshar/features/auth/application/auth_controller.dart';
 import 'package:inteshar/features/suppliers/data/nojoom_repository.dart';
 import 'package:inteshar/features/suppliers/domain/nojoom_models.dart';
+import 'package:inteshar/features/suppliers/domain/supplier.dart';
+import 'package:inteshar/features/suppliers/presentation/asiacell_strings.dart';
 import 'package:inteshar/features/suppliers/presentation/nojoom_prices_editor.dart';
 import 'package:inteshar/features/suppliers/presentation/nojoom_strings.dart';
 import 'package:inteshar/shared/widgets/app_search_field.dart';
@@ -16,11 +18,12 @@ import 'package:inteshar/shared/widgets/empty_state.dart';
 import 'package:inteshar/shared/widgets/error_state.dart';
 import 'package:inteshar/shared/widgets/own_direction_text.dart';
 
-/// The prices of Al-Rabiaa's cards, which only HQ sets (PROD-133; the owner, 25 Dec 2026). On top the ones that lose
+/// The prices of a supplier's cards, which only HQ sets (PROD-133; the owner, 25 Dec 2026). On top the ones that lose
 /// money, then the prices for everyone, then every main agent with its sub-agents: open one, give the card a price,
 /// and every account under it follows; each line says whose price it is.
 class NojoomPricesView extends ConsumerStatefulWidget {
-  const NojoomPricesView({super.key});
+  final Supplier supplier;
+  const NojoomPricesView({super.key, required this.supplier});
 
   @override
   ConsumerState<NojoomPricesView> createState() => _NojoomPricesViewState();
@@ -40,7 +43,7 @@ class _NojoomPricesViewState extends ConsumerState<NojoomPricesView> {
   /// Main agents whose sub-agents are open.
   final Set<String> _open = {};
 
-  NojoomRepository get _repo => NojoomRepository(ref.read(apiClientProvider));
+  NojoomRepository get _repo => NojoomRepository(ref.read(apiClientProvider), widget.supplier);
   bool get _mayEdit => ref.read(authStateProvider).signedIn?.can({Capability.MANAGE_PRICING}) ?? false;
 
   @override
@@ -80,7 +83,7 @@ class _NojoomPricesViewState extends ConsumerState<NojoomPricesView> {
   }
 
   Future<void> _edit({String? entityId, required String title}) async {
-    await showNojoomPrices(context, entityId: entityId, title: title);
+    await showNojoomPrices(context, supplier: widget.supplier, entityId: entityId, title: title);
     if (mounted) await _load();
   }
 
@@ -88,7 +91,7 @@ class _NojoomPricesViewState extends ConsumerState<NojoomPricesView> {
 
   @override
   Widget build(BuildContext context) {
-    final s = NojoomStrings.of(context);
+    final s = NojoomStrings.of(context, widget.supplier);
     final hq = _hq;
     if (_loading && hq == null) return const Center(child: CircularProgressIndicator());
     if (hq == null) return ErrorState(error: _error!, onRetry: _load);
@@ -136,7 +139,7 @@ class _NojoomPricesViewState extends ConsumerState<NojoomPricesView> {
     );
   }
 
-  /// Each price under what Al-Rabiaa charges, whose it is and what the card costs. A tap opens where it is set.
+  /// Each price under what the supplier charges, whose it is and what the card costs. A tap opens where it is set.
   Widget _lossesCard(NojoomStrings s) {
     final cs = Theme.of(context).colorScheme;
     return InkCard(
@@ -155,7 +158,7 @@ class _NojoomPricesViewState extends ConsumerState<NojoomPricesView> {
               child: Row(children: [
                 Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    OwnDirectionText('${l.name.isEmpty ? l.sku : l.name} · ${s.gov(l.governorate)}',
+                    OwnDirectionText(s.item(l.name.isEmpty ? l.sku : l.name, l.governorate),
                         style: IntesharType.sans(14, color: cs.onSurface, w: FontWeight.w700)),
                     Text(s.loss(l, Formatters.money(l.price), Formatters.money(l.cost)),
                         style: IntesharType.sans(13, color: context.status.danger)),
@@ -171,6 +174,8 @@ class _NojoomPricesViewState extends ConsumerState<NojoomPricesView> {
 
   Widget _hqCard(NojoomStrings s, NojoomPricePage hq) {
     final cs = Theme.of(context).colorScheme;
+    // Asiacell has no public price to fall back on: what HQ gave no price is not sold.
+    final unpriced = s is AsiacellStrings ? hq.rows.where((r) => r.price.now == null).length : 0;
     return InkCard(
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         SectionLabel(s.forEveryone, padding: const EdgeInsets.only(bottom: 4)),
@@ -179,11 +184,17 @@ class _NojoomPricesViewState extends ConsumerState<NojoomPricesView> {
         SizedBox(
           width: double.infinity,
           child: Wrap(alignment: WrapAlignment.spaceBetween, crossAxisAlignment: WrapCrossAlignment.center, children: [
-            StampPill(
-              label: hq.follows ? s.publicPrices : s.own,
-              color: hq.follows ? context.status.neutral : context.tones.brand,
-              filled: !hq.follows,
-            ),
+            if (s is AsiacellStrings)
+              StampPill(
+                label: unpriced == 0 ? s.allPriced : s.unpriced(unpriced),
+                color: unpriced == 0 ? context.status.success : context.status.warn,
+              )
+            else
+              StampPill(
+                label: hq.follows ? s.publicPrices : s.own,
+                color: hq.follows ? context.status.neutral : context.tones.brand,
+                filled: !hq.follows,
+              ),
             TextButton(
               key: const ValueKey('nojoom-prices-hq'),
               onPressed: () => _edit(title: s.forEveryone),

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:inteshar/app/return_to.dart';
 import 'package:inteshar/features/auth/application/auth_controller.dart';
+import 'package:inteshar/features/suppliers/domain/supplier.dart';
 import 'package:inteshar/features/suppliers/presentation/nojoom_mine_page.dart';
 import 'package:inteshar/features/suppliers/presentation/nojoom_page.dart';
 import 'package:inteshar/features/balance_transfer/presentation/transfers_page.dart';
@@ -212,15 +213,17 @@ final routerProvider = Provider<GoRouter>((ref) {
           GoRoute(path: '/hq/transfers', builder: (_, _) => const TransfersPage()), // PROD-062: HQ takes balance back
           GoRoute(path: '/hq/company-accounts', builder: (_, _) => const CompanyAccountsPage()), // PROD-037
           GoRoute(path: '/hq/price-log', builder: (_, _) => const PriceLogPage()), // PROD-040
-          // Al-Rabiaa's cards (PROD-133): HQ's page, and a main agent's own read-only one. Everyone below them pays
-          // from the normal balance, so the addresses of earlier versions lead HQ to its page and the rest home.
-          GoRoute(
-            path: '/hq/nojoom',
-            builder: (_, state) {
-              final tab = state.uri.queryParameters['tab'];
-              return NojoomPage(key: ValueKey(tab), tab: tab);
-            },
-          ),
+          // Al-Rabiaa's cards (PROD-133), Asiacell's top-ups and bundles (PROD-057): HQ's page for each, and a main
+          // agent's own read-only one. Everyone below them pays from the normal balance, so the addresses of earlier
+          // versions lead HQ to its page and the rest home.
+          for (final supplier in Supplier.values)
+            GoRoute(
+              path: supplier.hqPage,
+              builder: (_, state) {
+                final tab = state.uri.queryParameters['tab'];
+                return NojoomPage(key: ValueKey('${supplier.page}-$tab'), supplier: supplier, tab: tab);
+              },
+            ),
           GoRoute(path: '/hq/suppliers', redirect: (_, _) => '/hq/nojoom'),
           GoRoute(path: '/hq/credit', redirect: (_, _) => '/hq/nojoom'),
 
@@ -237,7 +240,11 @@ final routerProvider = Provider<GoRouter>((ref) {
           GoRoute(path: '/agent1/reports', builder: (_, _) => const ReportsPage()),
           GoRoute(path: '/agent1/chat', builder: (_, _) => const ChatThreadsPage()),
           GoRoute(path: '/agent1/pos-users', builder: (_, _) => const PosAdminPage()),
-          GoRoute(path: '/agent1/nojoom', builder: (_, _) => const NojoomMinePage()),
+          for (final supplier in Supplier.values)
+            GoRoute(
+              path: supplier.agentPage,
+              builder: (_, _) => NojoomMinePage(key: ValueKey(supplier.page), supplier: supplier),
+            ),
           GoRoute(path: '/agent1/credit', redirect: (_, _) => '/agent1/nojoom'),
           GoRoute(path: '/agent1/notifications', builder: (_, _) => const NotificationsInboxPage()),
 
@@ -252,7 +259,8 @@ final routerProvider = Provider<GoRouter>((ref) {
           GoRoute(path: '/agent2/chat', builder: (_, _) => const ChatThreadsPage()),
           GoRoute(path: '/agent2/transfers', builder: (_, _) => const TransfersPage()),
           GoRoute(path: '/agent2/pos-users', builder: (_, _) => const PosAdminPage()),
-          GoRoute(path: '/agent2/nojoom', redirect: (_, _) => '/agent2/home'),
+          for (final supplier in Supplier.values)
+            GoRoute(path: '/agent2/${supplier.page}', redirect: (_, _) => '/agent2/home'),
           GoRoute(path: '/agent2/credit', redirect: (_, _) => '/agent2/home'),
           GoRoute(path: '/agent2/notifications', builder: (_, _) => const NotificationsInboxPage()),
 
@@ -262,7 +270,8 @@ final routerProvider = Provider<GoRouter>((ref) {
           GoRoute(path: '/store/home', builder: (_, _) => const DashboardPage()),
           GoRoute(path: '/store/reports', builder: (_, _) => const ReportsPage()),
           GoRoute(path: '/store/pos-users', builder: (_, _) => const PosAdminPage()),
-          GoRoute(path: '/store/nojoom', redirect: (_, _) => '/store/home'),
+          for (final supplier in Supplier.values)
+            GoRoute(path: '/store/${supplier.page}', redirect: (_, _) => '/store/home'),
           GoRoute(path: '/store/credit', redirect: (_, _) => '/store/home'),
           // UX-107: a shop was the only tier with no Conversations route, so a
           // reply from its agent had nowhere to land — even though the shell was

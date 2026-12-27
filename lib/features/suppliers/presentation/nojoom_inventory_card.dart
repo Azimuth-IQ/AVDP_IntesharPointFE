@@ -6,18 +6,21 @@ import 'package:inteshar/core/api/api_client.dart';
 import 'package:inteshar/core/utils/formatters.dart';
 import 'package:inteshar/features/suppliers/data/nojoom_repository.dart';
 import 'package:inteshar/features/suppliers/domain/nojoom_models.dart';
+import 'package:inteshar/features/suppliers/domain/supplier.dart';
 import 'package:inteshar/features/suppliers/presentation/nojoom_strings.dart';
 import 'package:inteshar/features/suppliers/presentation/nojoom_widgets.dart';
 import 'package:inteshar/shared/widgets/design_system.dart';
 
-/// Al-Rabiaa's line on an inventory page (PROD-133): cards bought at the sale are no rows of the list, so what stands
-/// behind them is shown here — HQ's wallet, or what is left of the amount HQ gave a main agent. It takes no room
+/// A supplier's line on an inventory page (PROD-133): what is bought at the sale is no row of the list, so what stands
+/// behind it is shown here — HQ's wallet, or what is left of the amount HQ gave a main agent. It takes no room
 /// while it loads, when it cannot be read, or where there is nothing to show.
 class NojoomInventoryCard extends ConsumerStatefulWidget {
+  final Supplier supplier;
+
   /// The main agent whose inventory HQ is looking at; null = the signed-in account's own.
   final String? agentId;
   final EdgeInsetsGeometry padding;
-  const NojoomInventoryCard({super.key, this.agentId, this.padding = EdgeInsets.zero});
+  const NojoomInventoryCard({super.key, required this.supplier, this.agentId, this.padding = EdgeInsets.zero});
 
   @override
   ConsumerState<NojoomInventoryCard> createState() => _NojoomInventoryCardState();
@@ -36,7 +39,7 @@ class _NojoomInventoryCardState extends ConsumerState<NojoomInventoryCard> {
   @override
   void didUpdateWidget(NojoomInventoryCard old) {
     super.didUpdateWidget(old);
-    if (old.agentId != widget.agentId) {
+    if (old.agentId != widget.agentId || old.supplier != widget.supplier) {
       _hq = null;
       _agent = null;
       _load();
@@ -46,7 +49,7 @@ class _NojoomInventoryCardState extends ConsumerState<NojoomInventoryCard> {
   Future<void> _load() async {
     final asked = widget.agentId;
     try {
-      final repo = NojoomRepository(ref.read(apiClientProvider));
+      final repo = NojoomRepository(ref.read(apiClientProvider), widget.supplier);
       NojoomHq? hq;
       NojoomAmount? agent;
       if (asked == null) {
@@ -62,7 +65,7 @@ class _NojoomInventoryCardState extends ConsumerState<NojoomInventoryCard> {
         _agent = agent;
       });
     } catch (_) {
-      // The page's own list is what matters there; Al-Rabiaa's page shows what is wrong.
+      // The page's own list is what matters there; the supplier's page shows what is wrong.
     }
   }
 
@@ -71,7 +74,7 @@ class _NojoomInventoryCardState extends ConsumerState<NojoomInventoryCard> {
     final hq = _hq;
     final a = _agent;
     if (hq == null && a == null) return const SizedBox.shrink();
-    final s = NojoomStrings.of(context);
+    final s = NojoomStrings.of(context, widget.supplier);
     final cs = Theme.of(context).colorScheme;
     final small = IntesharType.sans(13, color: cs.onSurfaceVariant);
     String money(double v) => Formatters.iqdOf(context, v);
@@ -82,10 +85,14 @@ class _NojoomInventoryCardState extends ConsumerState<NojoomInventoryCard> {
     return Padding(
       padding: widget.padding,
       child: InkCard(
-        key: const ValueKey('nojoom-inventory-card'),
-        onTap: () => context.go(mine ? '/agent1/nojoom' : (hq != null ? '/hq/nojoom' : '/hq/nojoom?tab=agents')),
+        key: ValueKey('${widget.supplier.page}-inventory-card'),
+        onTap: () => context.go(mine
+            ? widget.supplier.agentPage
+            : hq != null
+                ? widget.supplier.hqPage
+                : '${widget.supplier.hqPage}?tab=agents'),
         child: Row(children: [
-          Icon(Icons.satellite_alt_outlined, size: 22, color: context.tones.brandInk),
+          Icon(widget.supplier.icon, size: 22, color: context.tones.brandInk),
           const SizedBox(width: 12),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

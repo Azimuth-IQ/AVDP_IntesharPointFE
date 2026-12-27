@@ -4,6 +4,7 @@ import 'package:inteshar/app/theme.dart';
 import 'package:inteshar/core/api/api_exception.dart';
 import 'package:inteshar/core/api/endpoints.dart';
 import 'package:inteshar/core/auth/capabilities.dart';
+import 'package:inteshar/features/suppliers/domain/supplier.dart';
 import 'package:inteshar/features/suppliers/presentation/nojoom_agents_view.dart';
 import 'package:inteshar/features/suppliers/presentation/nojoom_report_view.dart';
 
@@ -68,7 +69,7 @@ class _Wallet {
 
 void main() {
   setUpAll(loadAppFonts);
-  const page = NojoomAgentsView();
+  const page = NojoomAgentsView(supplier: Supplier.rabiaa);
 
   /// Types [amount] in the amount box and says yes; the dots are the app's own.
   Future<void> amount(WidgetTester tester, String amount) async {
@@ -223,7 +224,7 @@ void main() {
       });
 
   testWidgets('HQ\'s accounts: for each main agent how many of each card it sold, and the difference on them', (tester) async {
-    await open(tester, accounts(), const NojoomAccountsView(), width: 1280);
+    await open(tester, accounts(), const NojoomAccountsView(supplier: Supplier.rabiaa), width: 1280);
     expect(texts(tester, byKey('nojoom-report')), [
       'Cards sold', '12', 'Paid by the shops', '333,000 IQD', 'Paid to Al-Rabiaa', '294,000 IQD', 'Difference', '39,000 IQD',
       'What the shops paid, less what was paid to Al-Rabiaa. HQ settles it with the main agent outside the system.',
@@ -236,7 +237,7 @@ void main() {
     ]);
     expect(texts(tester, byKey('nojoom-report-m2')), containsAllInOrder(['تجريبي', '20,000 IQD', '5 cards × 4,000 = 20,000']));
 
-    await open(tester, accounts(), const NojoomAccountsView(key: ValueKey('ar')), lang: 'ar');
+    await open(tester, accounts(), const NojoomAccountsView(supplier: Supplier.rabiaa, key: ValueKey('ar')), lang: 'ar');
     expect(find.text('5 بطاقات × 3,000 = 15,000'), findsOneWidget);
   });
 
@@ -248,7 +249,7 @@ void main() {
     expect(find.text('7 cards · Paid by the shops 213,000 · Difference 19,000'), findsOneWidget, reason: 'by account');
 
     final losing = FakeServer(data: {Endpoints.nojoomReport: (_) => {...total('m1', 'الانتشار', 'AGENT1', [sold('1 Month', 2, 19500, 20000)]), 'accounts': const []}});
-    await open(tester, losing, const NojoomReportSection(entityId: 'm1'));
+    await open(tester, losing, const NojoomReportSection(supplier: Supplier.rabiaa, entityId: 'm1'));
     final line = find.text('2 cards × -500 = -1,000');
     expect(tester.widget<Text>(line).style!.color, tester.element(line).status.danger);
   });
@@ -262,7 +263,7 @@ void main() {
             'soldSinceList': 1, 'soldSinceListCost': 21500.0,
           },
     });
-    await open(tester, server, const NojoomAccountsView());
+    await open(tester, server, const NojoomAccountsView(supplier: Supplier.rabiaa));
     expect(find.text('Sold since their list was read: 1 (21,500 IQD)'), findsOneWidget);
     expect(find.text('Match'), findsOneWidget);
     expect(find.textContaining('Differs by'), findsNothing);
@@ -270,15 +271,15 @@ void main() {
 
   testWidgets('HQ\'s totals stand side by side on a wide screen, two on a phone\'s line', (tester) async {
     double y(String label) => tester.getTopLeft(find.descendant(of: byKey('nojoom-report'), matching: find.text(label))).dy;
-    await open(tester, accounts(), const NojoomAccountsView(), width: 1280);
+    await open(tester, accounts(), const NojoomAccountsView(supplier: Supplier.rabiaa), width: 1280);
     expect(y('Difference'), y('Cards sold'));
-    await open(tester, accounts(), const NojoomAccountsView());
+    await open(tester, accounts(), const NojoomAccountsView(supplier: Supplier.rabiaa));
     expect(y('Paid by the shops'), y('Cards sold'));
   });
 
   testWidgets('the monthly check: a card Al-Rabiaa refunded gives the shop its money back, after being asked', (tester) async {
     final server = accounts();
-    await open(tester, server, const NojoomAccountsView());
+    await open(tester, server, const NojoomAccountsView(supplier: Supplier.rabiaa));
     expect(find.text('Differs by 21,500 IQD'), findsOneWidget);
     expect(find.text('12 cards · Al-Rabiaa charged 258,000 IQD'), findsOneWidget, reason: 'by category, as on their invoice');
     await tap(tester, find.text('Give the shop its money back'));
@@ -303,7 +304,7 @@ void main() {
       await tap(tester, byKey('nojoom-moves-all'));
       expect(tester.takeException(), isNull);
 
-      await open(tester, accounts(), NojoomAccountsView(key: ValueKey('$lang $width')), lang: lang, width: width);
+      await open(tester, accounts(), NojoomAccountsView(supplier: Supplier.rabiaa, key: ValueKey('$lang $width')), lang: lang, width: width);
       expect(tester.takeException(), isNull);
     });
   }

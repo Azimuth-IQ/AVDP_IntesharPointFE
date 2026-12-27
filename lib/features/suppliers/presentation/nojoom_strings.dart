@@ -1,12 +1,18 @@
 import 'package:flutter/widgets.dart';
 import 'package:inteshar/core/geo/governorates.dart';
 import 'package:inteshar/features/suppliers/domain/nojoom_models.dart';
+import 'package:inteshar/features/suppliers/domain/supplier.dart';
+import 'package:inteshar/features/suppliers/presentation/asiacell_strings.dart';
 
-/// The words of Al-Rabiaa's pages (PROD-133), English and Arabic side by side like the rest of the app.
+/// The words of Al-Rabiaa's pages (PROD-133), English and Arabic side by side like the rest of the app. Asiacell's
+/// (PROD-057) are the same, but for the sentences in [AsiacellStrings].
 class NojoomStrings {
   final bool ar;
   const NojoomStrings(this.ar);
-  factory NojoomStrings.of(BuildContext c) => NojoomStrings(Localizations.localeOf(c).languageCode == 'ar');
+  factory NojoomStrings.of(BuildContext c, Supplier supplier) =>
+      NojoomStrings.forLanguage(supplier, ar: Localizations.localeOf(c).languageCode == 'ar');
+  factory NojoomStrings.forLanguage(Supplier supplier, {required bool ar}) =>
+      supplier == Supplier.asiacell ? AsiacellStrings(ar) : NojoomStrings(ar);
   String p(String en, String arT) => ar ? arT : en;
 
   // Page
@@ -34,6 +40,9 @@ class NojoomStrings {
   String get allGovernorates => p('Every governorate', 'كل المحافظات');
   String gov(String? code) =>
       (code ?? '').isEmpty ? allGovernorates : governorateLabel(code!, ar ? 'ar' : 'en');
+
+  /// An item and where it is sold: «1 month · Basra».
+  String item(String name, String? governorate) => '$name · ${gov(governorate)}';
   String cardsN(int n) => p(n == 1 ? '1 card' : '$n cards', '$n ${n % 100 >= 3 && n % 100 <= 10 ? 'بطاقات' : 'بطاقة'}');
   String typeLabel(String t) => switch (t) {
         'INTESHAR' => p('HQ', 'الإدارة'),
@@ -268,6 +277,9 @@ class NojoomStrings {
   String get someMainAgents => p('Only these', 'هؤلاء فقط');
   String get onlyInTheirGovernorates => p('A main agent\'s shops see a card only where Al-Rabiaa sells it.',
       'ترى متاجر الوكيل البطاقة فقط حيث تبيعها الرابعة.');
+
+  /// The last line HQ reads before it opens a company.
+  String get openNote => onlyInTheirGovernorates;
   String get onSale => p('On sale', 'معروضة للبيع');
   String get companyClosed => p('Company closed', 'الشركة مغلقة');
   String get noGovernorate => p('Not sold in any governorate.', 'لا تُباع في أي محافظة.');
@@ -343,6 +355,9 @@ class NojoomStrings {
   String get byGovernorate => p('By governorate', 'حسب المحافظة');
   String get perGovernorate => p('A different price per governorate', 'سعر مختلف لكل محافظة');
   String get notPriced => p('No price', 'بلا سعر');
+
+  /// Under an empty price that follows nothing.
+  String get noPriceHint => follows;
   String get editorHelpHq => p(
       'What the shops pay in each governorate. The same comes off the main agent\'s amount. Empty = Al-Rabiaa\'s public price.',
       'ما يدفعه المتجر في كل محافظة، وهو نفسه ما يُخصم من مبلغ الوكيل الرئيسي. الحقل الفارغ = سعر الرابعة العام.');

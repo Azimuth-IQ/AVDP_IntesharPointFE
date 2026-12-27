@@ -12,6 +12,8 @@ import 'package:inteshar/features/inventory/domain/sku_from_name.dart';
 import 'package:inteshar/features/inventory/data/definition_repository.dart';
 import 'package:inteshar/features/inventory/domain/product_definition.dart';
 import 'package:inteshar/features/inventory/domain/voucher_template.dart';
+import 'package:inteshar/features/suppliers/domain/supplier.dart';
+import 'package:inteshar/features/suppliers/presentation/nojoom_strings.dart';
 import 'package:inteshar/l10n/app_localizations.dart';
 import 'package:inteshar/shared/widgets/app_search_field.dart';
 import 'package:inteshar/shared/widgets/app_snackbar.dart';
@@ -126,6 +128,8 @@ class _DefinitionsPageState extends ConsumerState<DefinitionsPage> {
     final auth = ref.read(authStateProvider).valueOrNull;
     final suppliersOn = auth is AuthAuthenticated && auth.entity.suppliersEnabled;
     bool live = existing?.isLive ?? false;
+    // PROD-057: a top-up or bundle of Asiacell's comes from Masal's list and stays what it is.
+    final topUp = existing?.supplier == Supplier.asiacell;
     // UX-75: the document id is generated here and never shown. It is a storage
     // key with no format rule and no uniqueness check the operator could satisfy,
     // and stock and prices hang off it — the operator-facing identity is the SKU,
@@ -164,7 +168,8 @@ class _DefinitionsPageState extends ConsumerState<DefinitionsPage> {
         onCompanyChanged: (v) => selectedCompanyId = v,
         initialImageUrl: imageUrl,
         onImageUrlChanged: (v) => imageUrl = v,
-        showLive: suppliersOn || live,
+        showLive: (suppliersOn || live) && !topUp,
+        topUp: topUp,
         initialLive: live,
         onLiveChanged: (v) => live = v,
         onSave: () async {
@@ -184,8 +189,8 @@ class _DefinitionsPageState extends ConsumerState<DefinitionsPage> {
             displayOrder: int.tryParse(orderCtrl.text.trim()) ?? 0, // PROD-084
             // Sent only when it changes something: a body without it keeps what the
             // server has stored.
-            fulfilment: live ? 'LIVE' : ((existing?.isLive ?? false) ? 'STOCK' : ''),
-            supplierId: live ? 'NOJOOM' : '',
+            fulfilment: topUp ? '' : live ? 'LIVE' : ((existing?.isLive ?? false) ? 'STOCK' : ''),
+            supplierId: topUp || !live ? '' : Supplier.rabiaa.id,
           );
           if (existing == null) {
             await repo.create(def);
@@ -613,9 +618,11 @@ class _DefinitionRowState extends State<_DefinitionRow> {
                       ),
                       const SizedBox(height: 2),
                       // PROD-133: HQ prices a supplier card on its own page; the number kept here has no effect.
-                      if (widget.def.isLive)
+                      if (widget.def.supplier case final supplier?)
                         Text(
-                          Localizations.localeOf(context).languageCode == 'ar' ? 'من صفحة «الرابعة»' : 'Set on «Al-Rabiaa»',
+                          Localizations.localeOf(context).languageCode == 'ar'
+                              ? 'من صفحة «${NojoomStrings.forLanguage(supplier, ar: true).title}»'
+                              : 'Set on «${NojoomStrings.forLanguage(supplier, ar: false).title}»',
                           textAlign: TextAlign.end,
                           style: IntesharType.sans(12, color: cs.onSurfaceVariant),
                         )
@@ -689,6 +696,9 @@ class _DefinitionFormSheet extends StatefulWidget {
   final ValueChanged<String> onImageUrlChanged;
   final bool showLive;
   final bool initialLive;
+
+  /// A top-up or bundle of Asiacell's.
+  final bool topUp;
   final ValueChanged<bool> onLiveChanged;
   final Future<void> Function() onSave;
 
@@ -707,6 +717,7 @@ class _DefinitionFormSheet extends StatefulWidget {
     required this.onImageUrlChanged,
     this.showLive = false,
     this.initialLive = false,
+    this.topUp = false,
     required this.onLiveChanged,
     required this.onSave,
   });
@@ -896,6 +907,15 @@ class _DefinitionFormSheetState extends State<_DefinitionFormSheet> {
                   },
                 );
               }),
+            ],
+            if (widget.topUp) ...[
+              const SizedBox(height: IntesharSpacing.md),
+              Text(
+                ar
+                    ? 'تُرسل إلى رقم الزبون عبر ماسال، بلا بطاقة. تُعرض وتُسعَّر من صفحة «تعبئة آسياسيل».'
+                    : 'Sent to the customer\'s number through Masal, with no card. Put it on sale and price it on the «Asiacell top-up» page.',
+                style: IntesharType.sans(13, color: Theme.of(context).colorScheme.onSurfaceVariant),
+              ),
             ],
             if (widget.showLive) ...[
               const SizedBox(height: IntesharSpacing.sm),

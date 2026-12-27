@@ -1,4 +1,5 @@
 import 'package:inteshar/features/inventory/domain/voucher_template.dart';
+import 'package:inteshar/features/suppliers/domain/supplier.dart';
 
 class ProductDefinition {
   final String id;
@@ -21,13 +22,16 @@ class ProductDefinition {
   /// PROD-084: HQ's «الترتيب» for this category on the POS and in the catalogue (lowest first; null or 0 = after
   /// the ordered ones, by name). null = not known (an old server) — never sent, so the server keeps its value.
   final int? displayOrder;
-  /// '' / STOCK = sold from uploaded cards; LIVE = bought from [supplierId] (NOJOOM)
+  /// '' / STOCK = sold from uploaded cards; LIVE = bought from [supplierId] (NOJOOM, MASAL)
   /// at the moment of sale. Sent only when set: the server keeps its stored value
   /// for a body without it, so an edit elsewhere cannot flip a supplier card to stock.
   final String fulfilment;
   final String supplierId;
 
   bool get isLive => fulfilment == 'LIVE';
+
+  /// Whom it is bought from at the sale, and priced with on that one's page; null = sold from uploaded cards.
+  Supplier? get supplier => isLive ? Supplier.byId(supplierId) ?? Supplier.rabiaa : null;
 
   const ProductDefinition({
     required this.id,

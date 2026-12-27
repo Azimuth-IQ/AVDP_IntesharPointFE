@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:inteshar/core/api/endpoints.dart';
 import 'package:inteshar/core/auth/capabilities.dart';
+import 'package:inteshar/features/suppliers/domain/supplier.dart';
 import 'package:inteshar/features/suppliers/presentation/nojoom_companies_view.dart';
 
 import 'rabiaa_kit.dart';
@@ -66,9 +67,11 @@ FakeServer _server({
       Endpoints.supplierSync: (_) => 7,
     });
 
+void _noTab(String _) {}
+
 void main() {
   setUpAll(loadAppFonts);
-  const page = NojoomCompaniesView();
+  const page = NojoomCompaniesView(supplier: Supplier.rabiaa, onOpenTab: _noTab);
 
   /// Picks [choice] in the dropdown [field].
   Future<void> pick(WidgetTester tester, String field, String choice) async {
@@ -232,7 +235,7 @@ void main() {
       expect(server.posted.single, sent(Endpoints.nojoomStockFirst, {'sku': 'NJ-1M', 'stockSku': 'UP-1M'}));
 
       final set = _server(cards: [_month({'stockSku': 'UP-1M', 'stockName': 'Alrabeaa 1 month'})]);
-      await open(tester, set, const NojoomCompaniesView(key: ValueKey('again')));
+      await open(tester, set, const NojoomCompaniesView(supplier: Supplier.rabiaa, onOpenTab: _noTab, key: ValueKey('again')));
       expect(find.text('Sells first: Alrabeaa 1 month (uploaded)'), findsOneWidget);
       await tap(tester, byKey('nojoom-card-options-NJ-1M'));
       await tap(tester, find.text('Sell uploaded cards first'));

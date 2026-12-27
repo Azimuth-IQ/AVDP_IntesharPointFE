@@ -11,6 +11,8 @@ import 'package:inteshar/features/auth/application/auth_controller.dart';
 import 'package:inteshar/features/companies/data/company_repository.dart';
 import 'package:inteshar/features/price_log/data/price_log_repository.dart';
 import 'package:inteshar/features/price_log/domain/price_change.dart';
+import 'package:inteshar/features/suppliers/domain/supplier.dart';
+import 'package:inteshar/features/suppliers/presentation/nojoom_strings.dart';
 import 'package:inteshar/shared/widgets/empty_state.dart';
 import 'package:inteshar/shared/widgets/error_state.dart';
 
@@ -167,20 +169,30 @@ class _PriceLogPageState extends ConsumerState<PriceLogPage> {
 
   // ── wording ──────────────────────────────────────────────────────────────
 
-  String _via(String via) => switch (via) {
+  /// The name at the top of a supplier's page.
+  String _title(Supplier x) => NojoomStrings.forLanguage(x, ar: _ar).title;
+  static Supplier _supplier(PriceChange c) => Supplier.byId(c.supplierId) ?? Supplier.rabiaa;
+
+  String _via(PriceChange c) => switch (c.via) {
         PriceChange.viaPage => _t('صفحة الأسعار', 'Price page'),
         PriceChange.viaSheet => _t('ملف Excel', 'Excel sheet'),
         PriceChange.viaCategory => _t('شاشة الفئات', 'Categories screen'),
         PriceChange.viaCompany => _t('شاشة الشركات', 'Companies screen'),
-        PriceChange.viaApiCards => _t('صفحة الرابعة', 'Al-Rabiaa page'),
+        PriceChange.viaApiCards => _t('صفحة ${_title(_supplier(c))}', '${_title(_supplier(c))} page'),
         _ => _t('غير محدد', 'Not stated'),
       };
+
+  /// A price set on a supplier's page is named after it: a row's own, or, for the filter, all that are switched on.
+  String _apiPrice(List<Supplier> of) =>
+      _t('سعر ${of.map(_title).join(' أو ')}', '${of.map(_title).join(' or ')} price');
+
+  String _kindOf(PriceChange c) => c.kind == PriceChange.apiPrice ? _apiPrice([_supplier(c)]) : _kindLabel(c.kind);
 
   String _kindLabel(String kind) => switch (kind) {
         PriceChange.agentPrice => _t('سعر وكيل', 'Agent price'),
         PriceChange.officialPrice => _t('السعر الرسمي', 'Official price'),
         PriceChange.priceFloor => _t('حد السعر (آسيا / زين)', 'Price floor (Asiacell / Zain)'),
-        PriceChange.apiPrice => _t('سعر الرابعة', 'Al-Rabiaa price'),
+        PriceChange.apiPrice => _apiPrice(suppliersOf(ref.read(authStateProvider).signedIn?.entity)),
         _ => kind,
       };
 
@@ -266,7 +278,7 @@ class _PriceLogPageState extends ConsumerState<PriceLogPage> {
           for (final c in rows)
             [
               _when(c),
-              _kindLabel(c.kind),
+              _kindOf(c),
               c.byEntityName.isEmpty ? _t('النظام', 'System') : c.byEntityName,
               c.byPhone,
               _for(c),
@@ -275,7 +287,7 @@ class _PriceLogPageState extends ConsumerState<PriceLogPage> {
               c.companyName,
               if (c.kind == PriceChange.priceFloor) _onOff(c.floorBefore) else c.oldPrice ?? '',
               if (c.kind == PriceChange.priceFloor) _onOff(c.floorAfter) else c.newPrice ?? '',
-              _via(c.via),
+              _via(c),
             ],
         ],
         provenance: [
@@ -357,7 +369,7 @@ class _PriceLogPageState extends ConsumerState<PriceLogPage> {
       (PriceChange.agentPrice, _kindLabel(PriceChange.agentPrice)),
       (PriceChange.officialPrice, _kindLabel(PriceChange.officialPrice)),
       (PriceChange.priceFloor, _kindLabel(PriceChange.priceFloor)),
-      if (ref.watch(authStateProvider).signedIn?.entity.suppliersEnabled ?? false)
+      if (suppliersOf(ref.watch(authStateProvider).signedIn?.entity).isNotEmpty)
         (PriceChange.apiPrice, _kindLabel(PriceChange.apiPrice)),
     ];
     return Padding(
@@ -483,7 +495,7 @@ class _PriceLogPageState extends ConsumerState<PriceLogPage> {
             ),
             const SizedBox(height: IntesharSpacing.xs),
             Text('${_t('بواسطة', 'By')}: ${_by(c)}', style: IntesharType.sans(12, color: cs.onSurfaceVariant)),
-            Text('${_when(c)} · ${_via(c.via)}', style: IntesharType.sans(12, color: cs.onSurfaceVariant)),
+            Text('${_when(c)} · ${_via(c)}', style: IntesharType.sans(12, color: cs.onSurfaceVariant)),
           ]),
         ),
         const SizedBox(width: IntesharSpacing.sm),
@@ -494,7 +506,7 @@ class _PriceLogPageState extends ConsumerState<PriceLogPage> {
             Text(_change(c), style: IntesharType.sans(15, w: IntesharWeight.bold, color: changeColor)),
           ]),
           const SizedBox(height: 2),
-          Text(_kindLabel(c.kind), style: IntesharType.sans(11, color: cs.onSurfaceVariant)),
+          Text(_kindOf(c), style: IntesharType.sans(11, color: cs.onSurfaceVariant)),
         ]),
       ]),
     );

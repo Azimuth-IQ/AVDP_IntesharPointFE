@@ -3,6 +3,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:inteshar/core/api/api_exception.dart';
 import 'package:inteshar/core/api/endpoints.dart';
+import 'package:inteshar/features/suppliers/domain/supplier.dart';
 import 'package:inteshar/features/system_activity/presentation/system_activity_page.dart';
 
 import 'rabiaa_kit.dart';
@@ -149,6 +150,35 @@ void main() {
     await _home(tester, _server(() => throw const ApiException('SUPPLIER_OFF — supplier cards are switched off', 503)));
     expect(find.text('Everything is running clean'), findsOneWidget);
     expect(find.text('Al-Rabiaa'), findsNothing);
+  });
+
+  testWidgets('Asiacell\'s top-ups have a tile and lines of their own beside Al-Rabiaa\'s, and one failing hides only itself', (tester) async {
+    final masal = Supplier.asiacell.at(Endpoints.supplierStatus);
+    FakeServer both({bool rabiaaFails = false}) {
+      final server = _server(() => rabiaaFails ? throw const ApiException('SUPPLIER_OFF', 503) : _status({'orders': {'NEEDS_REVIEW': 2}}));
+      return FakeServer(data: {
+        ...server.data,
+        masal: (_) => _status({'amount': {..._wallet, 'worth': 997500.0}, 'orders': {'LATE': 1}, 'losses': 2}),
+      });
+    }
+
+    FakeSession session() => FakeSession(topUps: true);
+    await _home(tester, both(), session: session);
+    expect(find.text('Al-Rabiaa'), findsOneWidget);
+    expect(find.text('88,694,750'), findsOneWidget);
+    expect(find.text('Asiacell top-up'), findsOneWidget);
+    expect(find.text('997,500'), findsOneWidget);
+    expect(find.text('2 Al-Rabiaa sales need you'), findsOneWidget);
+    expect(find.text('2 Asiacell top-up prices lose money'), findsOneWidget);
+    await _press(tester, '1 Asiacell top-up needs you');
+    expect(find.text('at /hq/asiacell'), findsOneWidget);
+
+    await _home(tester, both(rabiaaFails: true), session: session, lang: 'ar');
+    expect(find.text('رصيد الرابعة'), findsNothing);
+    expect(find.text('تعبئة آسياسيل'), findsOneWidget);
+    expect(find.text('عمليات تعبئة آسياسيل تحتاج قرارك: 1'), findsOneWidget);
+    await _press(tester, 'أسعار خاسرة على تعبئة آسياسيل: 2');
+    expect(find.text('at /hq/asiacell?tab=prices'), findsOneWidget);
   });
 
   testWidgets('where Al-Rabiaa\'s cards are switched off, nothing is asked and nothing is shown', (tester) async {

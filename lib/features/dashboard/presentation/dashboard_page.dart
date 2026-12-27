@@ -13,6 +13,8 @@ import 'package:inteshar/features/inventory/data/product_repository.dart';
 import 'package:inteshar/features/inventory/domain/sku_summary.dart';
 import 'package:inteshar/features/pricing/data/pricing_repository.dart';
 import 'package:inteshar/features/pricing/domain/pricing_models.dart';
+import 'package:inteshar/features/suppliers/domain/supplier.dart';
+import 'package:inteshar/features/suppliers/presentation/nojoom_strings.dart';
 import 'package:inteshar/l10n/app_localizations.dart';
 import 'package:inteshar/shared/widgets/design_system.dart';
 import 'package:inteshar/shared/widgets/error_state.dart';
@@ -1096,6 +1098,7 @@ class _BalanceCard extends ConsumerWidget {
     // an off-system payment — so for everyone but HQ, "I need more" is a
     // sentence someone has to type. This is the shortcut to typing it.
     final canAsk = entity.type != EntityType.INTESHAR;
+    final bought = [for (final x in suppliersOf(entity)) NojoomStrings.forLanguage(x, ar: ar).title];
     // B-094: a WHITE card with a brand accent rule, not a solid gold slab. The
     // number is the hero — big ink numerals on paper read as money, and gold is
     // reserved for the thin accent + the label, so it stays meaningful.
@@ -1172,11 +1175,11 @@ class _BalanceCard extends ConsumerWidget {
             // uploaded to it; a wallet tier's is credit its parent granted.
             Text(
               balance.inventoryBacked
-                  ? (entity.suppliersEnabled
-                      // PROD-133: HQ also gives it an amount of Al-Rabiaa's cards.
+                  ? (bought.isNotEmpty
+                      // PROD-133, PROD-057: HQ also gives it an amount of what is bought at the sale.
                       ? (ar
-                          ? 'المُضاف = قيمة الكروت المرفوعة لك + ما منحته لك الإدارة من الرابعة'
-                          : 'Credited = the value of the cards uploaded to you + what HQ gave you of Al-Rabiaa')
+                          ? 'المُضاف = قيمة الكروت المرفوعة لك + ما منحته لك الإدارة من ${bought.join(' ومن ')}'
+                          : 'Credited = the value of the cards uploaded to you + what HQ gave you of ${bought.join(' and of ')}')
                       : (ar
                           ? 'المُضاف = قيمة الكروت المرفوعة لك'
                           : 'Credited = the value of the cards uploaded to you'))

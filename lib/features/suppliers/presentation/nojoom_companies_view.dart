@@ -11,6 +11,9 @@ import 'package:inteshar/features/inventory/data/definition_repository.dart';
 import 'package:inteshar/features/suppliers/data/nojoom_repository.dart';
 import 'package:inteshar/features/suppliers/data/supplier_repository.dart';
 import 'package:inteshar/features/suppliers/domain/nojoom_models.dart';
+import 'package:inteshar/features/suppliers/domain/supplier.dart';
+import 'package:inteshar/features/suppliers/presentation/asiacell_items.dart';
+import 'package:inteshar/features/suppliers/presentation/asiacell_strings.dart';
 import 'package:inteshar/features/suppliers/presentation/nojoom_company_dialogs.dart';
 import 'package:inteshar/features/suppliers/presentation/nojoom_strings.dart';
 import 'package:inteshar/features/suppliers/presentation/nojoom_widgets.dart';
@@ -27,8 +30,14 @@ import 'package:inteshar/shared/widgets/responsive.dart';
 /// one of our own companies or a new one. Its cards, their governorates, stock and prices come from the API by
 /// themselves; HQ can hide one, move it to another company, or let uploaded cards of the same kind sell first. Below:
 /// what Al-Rabiaa has and our shops do not sell.
+///
+/// Asiacell's top-ups and bundles (PROD-057) are one company, opened the same way, with [AsiacellItems] under it.
 class NojoomCompaniesView extends ConsumerStatefulWidget {
-  const NojoomCompaniesView({super.key});
+  final Supplier supplier;
+
+  /// Opens another tab of the page.
+  final void Function(String tab) onOpenTab;
+  const NojoomCompaniesView({super.key, required this.supplier, required this.onOpenTab});
 
   @override
   ConsumerState<NojoomCompaniesView> createState() => _NojoomCompaniesViewState();
@@ -43,6 +52,10 @@ class _NojoomCompaniesViewState extends ConsumerState<NojoomCompaniesView> {
 
   List<NojoomCompany> _companies = const [];
   NojoomCards? _cards;
+
+  /// Asiacell's families, and HQ's price of each item.
+  List<NojoomGroup> _groups = const [];
+  Map<String, NojoomPriceRow> _prices = const {};
   Object? _error;
   bool _loading = true;
   bool _busy = false;
@@ -51,8 +64,8 @@ class _NojoomCompaniesViewState extends ConsumerState<NojoomCompaniesView> {
   /// Companies the reader folded or unfolded, against what they start as.
   final Map<String, bool> _shown = {};
 
-  NojoomRepository get _repo => NojoomRepository(ref.read(apiClientProvider));
-  SupplierRepository get _supplier => SupplierRepository(ref.read(apiClientProvider));
+  NojoomRepository get _repo => NojoomRepository(ref.read(apiClientProvider), widget.supplier);
+  SupplierRepository get _supplier => SupplierRepository(ref.read(apiClientProvider), widget.supplier);
   bool _can(Capability section) => ref.read(authStateProvider).signedIn?.can({section}) ?? false;
 
   @override
@@ -67,11 +80,19 @@ class _NojoomCompaniesViewState extends ConsumerState<NojoomCompaniesView> {
       _error = null;
     });
     try {
-      final both = await Future.wait<Object>([_repo.companies(), _repo.cards()]);
+      final all = await Future.wait<Object>([
+        _repo.companies(),
+        _repo.cards(),
+        if (widget.supplier == Supplier.asiacell) ...[_repo.groups(), _repo.prices()],
+      ]);
       if (!mounted) return;
       setState(() {
-        _companies = both[0] as List<NojoomCompany>;
-        _cards = both[1] as NojoomCards;
+        _companies = all[0] as List<NojoomCompany>;
+        _cards = all[1] as NojoomCards;
+        if (all.length > 2) {
+          _groups = all[2] as List<NojoomGroup>;
+          _prices = {for (final r in (all[3] as NojoomPricePage).rows) r.sku: r};
+        }
         _loading = false;
       });
     } catch (e) {
@@ -120,7 +141,8 @@ class _NojoomCompaniesViewState extends ConsumerState<NojoomCompaniesView> {
     final api = ref.read(apiClientProvider);
     final as = await _ask<NojoomOpening>(() async {
       final both = await Future.wait<Object>([CompanyRepository(api).readAll(), _repo.agents()]);
-      return NojoomOpenDialog(company: c, ours: (both[0] as List).cast(), agents: (both[1] as List).cast());
+      return NojoomOpenDialog(
+          supplier: widget.supplier, company: c, ours: (both[0] as List).cast(), agents: (both[1] as List).cast());
     });
     if (as == null || !mounted) return;
     await _run(() async {
@@ -150,6 +172,34 @@ class _NojoomCompaniesViewState extends ConsumerState<NojoomCompaniesView> {
     await _run(() async {
       await _repo.publish(c.sku, on);
       return on ? s.onSale : s.notOnSale;
+    });
+  }
+
+  /// Asiacell: the switch on an item. It can be switched back at once, so it asks nothing.
+  Future<void> _switch(NojoomStrings s, NojoomCard c, bool on) async {
+    setState(() => _busy = true);
+    try {
+      final now = await _repo.publish(c.sku, on);
+      if (!mounted) return;
+      setState(() => _cards = now);
+      showOk(context, on ? s.onSale : s.notOnSale);
+    } catch (e) {
+      if (mounted) showError(context, e);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  /// Asiacell: HQ's name, picture and place for a family of bundles.
+  Future<void> _family(AsiacellStrings s, NojoomGroup g) async {
+    final as = await showDialog<AsiacellFamilyChange>(
+      context: context,
+      builder: (_) => AsiacellFamilyDialog(words: s, group: g, of: _groups.length),
+    );
+    if (as == null || !mounted || (as.name == null && as.imageUrl == null && as.place == null)) return;
+    await _run(() async {
+      await _repo.setGroup(g.key, name: as.name, imageUrl: as.imageUrl, place: as.place);
+      return s.saved;
     });
   }
 
@@ -199,7 +249,8 @@ class _NojoomCompaniesViewState extends ConsumerState<NojoomCompaniesView> {
 
   @override
   Widget build(BuildContext context) {
-    final s = NojoomStrings.of(context);
+    final s = NojoomStrings.of(context, widget.supplier);
+    final asiacell = s is AsiacellStrings ? s : null;
     final help = IntesharType.sans(13, color: Theme.of(context).colorScheme.onSurfaceVariant);
     final data = _cards;
     if (_loading && data == null) return const Center(child: CircularProgressIndicator());
@@ -237,11 +288,22 @@ class _NojoomCompaniesViewState extends ConsumerState<NojoomCompaniesView> {
           const SizedBox(height: 8),
           if (companies.isEmpty) EmptyState(message: s.noCompanies, dense: true),
           for (final c in companies) ...[
-            _company(s, c, [for (final x in data.cards) if (x.companyKey == c.key) x],
+            _company(s, c, [if (asiacell == null) for (final x in data.cards) if (x.companyKey == c.key) x],
                 unfolded: companies.length <= _unfolded),
             const SizedBox(height: 12),
           ],
-          if (homeless.isNotEmpty) ...[
+          if (asiacell != null && data.cards.isNotEmpty)
+            AsiacellItems(
+              words: asiacell,
+              cards: data.cards,
+              groups: _groups,
+              prices: _prices,
+              open: companies.any((c) => c.isOpen),
+              onPublish: _busy || !_can(Capability.MANAGE_CATALOG) ? null : (c, on) => _switch(s, c, on),
+              onEditGroup: _busy || !_can(Capability.MANAGE_CATALOG) ? null : (g) => _family(asiacell, g),
+              onSeePrices: () => widget.onOpenTab('prices'),
+            ),
+          if (asiacell == null && homeless.isNotEmpty) ...[
             InkCard(
               ruleColor: context.status.warn,
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -253,7 +315,7 @@ class _NojoomCompaniesViewState extends ConsumerState<NojoomCompaniesView> {
             ),
             const SizedBox(height: 12),
           ],
-          if (data.unfiled.isNotEmpty) _unsold(s, data),
+          if (asiacell == null && data.unfiled.isNotEmpty) _unsold(s, data),
         ],
       ),
     );
@@ -270,14 +332,14 @@ class _NojoomCompaniesViewState extends ConsumerState<NojoomCompaniesView> {
       ruleColor: c.isOpen ? null : context.status.warn,
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          NojoomPicture(c.companyLogoUrl, icon: Icons.satellite_alt_outlined, width: 56, height: 56, fit: BoxFit.contain),
+          NojoomPicture(c.companyLogoUrl, icon: widget.supplier.icon, width: 56, height: 56, fit: BoxFit.contain),
           const SizedBox(width: 12),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               OwnDirectionText(_name(s, c), style: IntesharType.sans(16, color: cs.onSurface, w: FontWeight.w800)),
               if (c.byHand)
                 Text(s.byHand, style: small)
-              else if (c.companyName != null)
+              else if (c.companyName != null && widget.supplier == Supplier.rabiaa)
                 Text(c.name == null ? s.noCompanyName : s.inApi(c.name!), style: small),
               const SizedBox(height: 6),
               StampPill(

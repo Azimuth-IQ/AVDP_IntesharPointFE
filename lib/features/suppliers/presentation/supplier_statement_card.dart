@@ -9,6 +9,7 @@ import 'package:inteshar/core/geo/governorates.dart';
 import 'package:inteshar/core/utils/formatters.dart';
 import 'package:inteshar/features/auth/application/auth_controller.dart';
 import 'package:inteshar/features/suppliers/data/supplier_repository.dart';
+import 'package:inteshar/features/suppliers/domain/supplier.dart';
 import 'package:inteshar/features/suppliers/domain/supplier_models.dart';
 import 'package:inteshar/features/suppliers/presentation/nojoom_strings.dart';
 import 'package:inteshar/features/suppliers/presentation/nojoom_widgets.dart';
@@ -108,7 +109,7 @@ class _SupplierStatementCardState extends ConsumerState<SupplierStatementCard> {
   final Set<String> _acting = {};
   Timer? _poll;
 
-  SupplierRepository get _repo => SupplierRepository(ref.read(apiClientProvider));
+  SupplierRepository get _repo => SupplierRepository(ref.read(apiClientProvider), Supplier.rabiaa);
 
   String get _monthKey => '${_month.year.toString().padLeft(4, '0')}-${_month.month.toString().padLeft(2, '0')}';
 
@@ -277,7 +278,7 @@ class _SupplierStatementCardState extends ConsumerState<SupplierStatementCard> {
                 '${l.category} · ${l.governorate == null ? s.p('Any governorate', 'كل المحافظات') : governorateLabel(l.governorate!, Localizations.localeOf(context).languageCode)}',
                 style: IntesharType.sans(13, color: cs.onSurface, w: FontWeight.w700),
               ),
-              Text('${NojoomStrings.of(context).cardsN(l.cards + l.direct)} · ${s.cost} ${money(l.cost + l.directCost)}',
+              Text('${NojoomStrings.of(context, Supplier.rabiaa).cardsN(l.cards + l.direct)} · ${s.cost} ${money(l.cost + l.directCost)}',
                   style: IntesharType.sans(12, color: cs.onSurfaceVariant)),
             ]),
           ),

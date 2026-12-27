@@ -7,6 +7,9 @@ import 'package:inteshar/core/utils/formatters.dart';
 import 'package:inteshar/features/auth/application/auth_controller.dart';
 import 'package:inteshar/features/suppliers/data/nojoom_repository.dart';
 import 'package:inteshar/features/suppliers/domain/nojoom_models.dart';
+import 'package:inteshar/features/suppliers/domain/supplier.dart';
+import 'package:inteshar/features/suppliers/presentation/asiacell_items.dart';
+import 'package:inteshar/features/suppliers/presentation/asiacell_strings.dart';
 import 'package:inteshar/features/suppliers/presentation/nojoom_moves_sheet.dart';
 import 'package:inteshar/features/suppliers/presentation/nojoom_report_view.dart';
 import 'package:inteshar/features/suppliers/presentation/nojoom_strings.dart';
@@ -18,9 +21,11 @@ import 'package:inteshar/shared/widgets/own_direction_text.dart';
 import 'package:inteshar/shared/widgets/responsive.dart';
 
 /// A main agent's Al-Rabiaa page (`/agent1/nojoom`, PROD-133), read only: what HQ gave it and what is left, each card's
-/// price, and what was sold. HQ alone changes any of it.
+/// price, and what was sold. HQ alone changes any of it. Asiacell's top-ups and bundles (`/agent1/asiacell`, PROD-057)
+/// have the same page.
 class NojoomMinePage extends ConsumerStatefulWidget {
-  const NojoomMinePage({super.key});
+  final Supplier supplier;
+  const NojoomMinePage({super.key, required this.supplier});
 
   @override
   ConsumerState<NojoomMinePage> createState() => _NojoomMinePageState();
@@ -29,13 +34,16 @@ class NojoomMinePage extends ConsumerStatefulWidget {
 class _NojoomMinePageState extends ConsumerState<NojoomMinePage> {
   NojoomMe? _me;
   List<NojoomMyPrice> _prices = const [];
+
+  /// Asiacell's families, in the order the shops see them.
+  List<NojoomGroup> _groups = const [];
   Object? _error;
   bool _loading = true;
 
   /// Pulling to refresh reads the report again too.
   int _round = 0;
 
-  NojoomRepository get _repo => NojoomRepository(ref.read(apiClientProvider));
+  NojoomRepository get _repo => NojoomRepository(ref.read(apiClientProvider), widget.supplier);
 
   @override
   void initState() {
@@ -51,10 +59,13 @@ class _NojoomMinePageState extends ConsumerState<NojoomMinePage> {
     try {
       final me = await _repo.me();
       final prices = me.enabled ? await _repo.myPrices() : const <NojoomMyPrice>[];
+      final groups =
+          me.enabled && widget.supplier == Supplier.asiacell ? await _repo.groups() : const <NojoomGroup>[];
       if (!mounted) return;
       setState(() {
         _me = me;
         _prices = prices;
+        _groups = groups;
         _loading = false;
         _round++;
       });
@@ -70,7 +81,7 @@ class _NojoomMinePageState extends ConsumerState<NojoomMinePage> {
 
   @override
   Widget build(BuildContext context) {
-    final s = NojoomStrings.of(context);
+    final s = NojoomStrings.of(context, widget.supplier);
     final me = _me;
     return MaxWidthBox(
       child: Column(children: [
@@ -97,27 +108,35 @@ class _NojoomMinePageState extends ConsumerState<NojoomMinePage> {
       children: [
         _amountCard(s, a),
         const SizedBox(height: 16),
-        InkCard(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            SectionLabel(s.minePrices, padding: const EdgeInsets.only(bottom: 4)),
-            if (cards.isEmpty)
-              Text(s.notOpened, style: IntesharType.sans(14, color: Theme.of(context).colorScheme.onSurface))
-            else
-              Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: AdaptiveColumns(
-                  minColumnWidth: 400,
-                  maxColumns: 2,
-                  spacing: 32,
-                  children: [for (final rows in cards.values) _card(s, rows)],
+        if (s is AsiacellStrings && _prices.isNotEmpty) ...[
+          SectionLabel(s.minePrices),
+          AsiacellParts<NojoomMyPrice>(
+            parts: asiacellSections(_prices, kindOf: (p) => p.kind, groups: _groups, words: s),
+            line: (p) => s.itemsN(p.items.length),
+            item: (p) => _item(s, p),
+          ),
+        ] else
+          InkCard(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              SectionLabel(s.minePrices, padding: const EdgeInsets.only(bottom: 4)),
+              if (cards.isEmpty)
+                Text(s.notOpened, style: IntesharType.sans(14, color: Theme.of(context).colorScheme.onSurface))
+              else
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: AdaptiveColumns(
+                    minColumnWidth: 400,
+                    maxColumns: 2,
+                    spacing: 32,
+                    children: [for (final rows in cards.values) _card(s, rows)],
+                  ),
                 ),
-              ),
-          ]),
-        ),
+            ]),
+          ),
         if (reports) ...[
           const SizedBox(height: 24),
           SectionLabel(s.report),
-          NojoomReportSection(key: ValueKey(_round), mine: true),
+          NojoomReportSection(key: ValueKey(_round), supplier: widget.supplier, mine: true),
         ],
       ],
     );
@@ -135,7 +154,7 @@ class _NojoomMinePageState extends ConsumerState<NojoomMinePage> {
           padding: EdgeInsets.zero,
           trailing: TextButton(
             onPressed: () => showNojoomMoves(context,
-                title: s.title, mine: true, load: (from, to) => _repo.myMoves(from: from, to: to)),
+                supplier: widget.supplier, title: s.title, mine: true, load: (from, to) => _repo.myMoves(from: from, to: to)),
             child: Text(s.moves),
           ),
         ),
@@ -153,6 +172,27 @@ class _NojoomMinePageState extends ConsumerState<NojoomMinePage> {
         ]),
         const SizedBox(height: 8),
         Text(s.mineHelp, style: IntesharType.sans(13, color: cs.onSurfaceVariant)),
+      ]),
+    );
+  }
+
+  /// Asiacell: an item and its price, the same everywhere.
+  Widget _item(AsiacellStrings s, NojoomMyPrice p) {
+    final cs = Theme.of(context).colorScheme;
+    return Padding(
+      key: ValueKey('nojoom-mine-${p.sku}'),
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Row(children: [
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            OwnDirectionText(p.name.isEmpty ? p.sku : p.name,
+                style: IntesharType.sans(14, color: cs.onSurface, w: FontWeight.w700)),
+            if (!p.inStock) Text(s.paused, style: IntesharType.sans(12, color: context.status.warn, w: FontWeight.w700)),
+          ]),
+        ),
+        const SizedBox(width: 12),
+        Text(p.price == null ? s.notPriced : Formatters.money(p.price!),
+            style: IntesharType.mono(14, color: cs.onSurface, w: FontWeight.w700)),
       ]),
     );
   }

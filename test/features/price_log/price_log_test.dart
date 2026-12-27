@@ -288,6 +288,25 @@ void main() {
       expect(repo.calls.last['kind'], PriceChange.apiPrice);
     });
 
+    // PROD-057: the same kind of change on Asiacell's page. Its rows were called Al-Rabiaa's.
+    testWidgets('a price is named after the supplier it is of; the filter names all that are switched on', (tester) async {
+      PriceChange of(String? supplier, String name) => PriceChange.fromJson({
+            'kind': 'API_PRICE', 'via': 'API_CARDS', 'byEntityName': 'HQ', 'sku': name, 'categoryName': name,
+            'supplierId': supplier, 'oldPrice': null, 'newPrice': 5200,
+          });
+      await _pump(tester, _FakeRepo([[of('MASAL', 'Top-up 5,000'), of(null, '1 Month')]]),
+          session: AuthAuthenticated(
+            entity: Entity.fromJson({'id': 'hq', 'type': 'INTESHAR', 'meta': {'name': 'HQ'}, 'suppliersEnabled': true, 'topUpsEnabled': true}),
+            role: UserRole.ADMIN,
+          ));
+      expect(find.text('Asiacell top-up price'), findsOneWidget);
+      expect(find.textContaining('Asiacell top-up page'), findsOneWidget);
+      expect(find.text('Al-Rabiaa price'), findsOneWidget, reason: 'an older row names no supplier');
+      await tester.tap(find.text('All kinds'));
+      await tester.pumpAndSettle();
+      expect(find.text('Al-Rabiaa or Asiacell top-up price'), findsOneWidget);
+    });
+
     testWidgets('where Al-Rabiaa\'s cards are switched off, the log offers no filter for them', (tester) async {
       await _pump(tester, _FakeRepo([[_agent()]]),
           session: AuthAuthenticated(

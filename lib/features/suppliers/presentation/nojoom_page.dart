@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:inteshar/features/auth/application/auth_controller.dart';
+import 'package:inteshar/features/suppliers/domain/supplier.dart';
 import 'package:inteshar/features/suppliers/presentation/nojoom_agents_view.dart';
 import 'package:inteshar/features/suppliers/presentation/nojoom_companies_view.dart';
 import 'package:inteshar/features/suppliers/presentation/nojoom_overview_view.dart';
@@ -15,10 +16,14 @@ import 'package:inteshar/shared/widgets/responsive.dart';
 /// its inventory of these cards, main agents get amounts of it, a shop pays from its normal balance, and only HQ sets
 /// the prices. Five tabs: the wallet and the connection, the companies and their cards, the prices, the main agents'
 /// amounts, the accounts.
+///
+/// Asiacell's top-ups and bundles (`/hq/asiacell`, PROD-057) have the same page over their own wallet, prices and items.
 class NojoomPage extends ConsumerStatefulWidget {
+  final Supplier supplier;
+
   /// The tab a link opens (`/hq/nojoom?tab=prices`); none, or one there is not, opens the first.
   final String? tab;
-  const NojoomPage({super.key, this.tab});
+  const NojoomPage({super.key, required this.supplier, this.tab});
 
   @override
   ConsumerState<NojoomPage> createState() => _NojoomPageState();
@@ -29,8 +34,9 @@ class _NojoomPageState extends ConsumerState<NojoomPage> {
 
   @override
   Widget build(BuildContext context) {
-    final s = NojoomStrings.of(context);
-    final on = ref.watch(authStateProvider).signedIn?.entity.suppliersEnabled ?? false;
+    final s = NojoomStrings.of(context, widget.supplier);
+    final supplier = widget.supplier;
+    final on = suppliersOf(ref.watch(authStateProvider).signedIn?.entity).contains(supplier);
     final tabs = [
       ('overview', s.tabOverview),
       ('companies', s.tabCompanies),
@@ -39,6 +45,7 @@ class _NojoomPageState extends ConsumerState<NojoomPage> {
       ('accounts', s.tabAccounts),
     ];
     final tab = tabs.any((t) => t.$1 == _tab) ? _tab : tabs.first.$1;
+    void show(String t) => setState(() => _tab = t);
     return MaxWidthBox(
       child: Column(children: [
         PageHeader(eyebrow: s.eyebrow, title: s.title, subtitle: s.subtitle),
@@ -53,7 +60,7 @@ class _NojoomPageState extends ConsumerState<NojoomPage> {
                     key: ValueKey('nojoom-tab-$name'),
                     label: Text(label),
                     selected: name == tab,
-                    onSelected: (_) => setState(() => _tab = name),
+                    onSelected: (_) => show(name),
                   ),
               ]),
             ),
@@ -62,11 +69,11 @@ class _NojoomPageState extends ConsumerState<NojoomPage> {
           child: !on
               ? EmptyState(message: s.off, icon: Icons.power_off_outlined)
               : switch (tab) {
-                  'companies' => const NojoomCompaniesView(),
-                  'prices' => const NojoomPricesView(),
-                  'agents' => const NojoomAgentsView(),
-                  'accounts' => const NojoomAccountsView(),
-                  _ => NojoomOverviewView(onOpenTab: (t) => setState(() => _tab = t)),
+                  'companies' => NojoomCompaniesView(supplier: supplier, onOpenTab: show),
+                  'prices' => NojoomPricesView(supplier: supplier),
+                  'agents' => NojoomAgentsView(supplier: supplier),
+                  'accounts' => NojoomAccountsView(supplier: supplier),
+                  _ => NojoomOverviewView(supplier: supplier, onOpenTab: show),
                 },
         ),
       ]),

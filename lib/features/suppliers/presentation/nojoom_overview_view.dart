@@ -9,95 +9,27 @@ import 'package:inteshar/features/auth/application/auth_controller.dart';
 import 'package:inteshar/features/suppliers/data/nojoom_repository.dart';
 import 'package:inteshar/features/suppliers/data/supplier_repository.dart';
 import 'package:inteshar/features/suppliers/domain/nojoom_models.dart';
+import 'package:inteshar/features/suppliers/domain/supplier.dart';
 import 'package:inteshar/features/suppliers/domain/supplier_models.dart';
+import 'package:inteshar/features/suppliers/presentation/asiacell_strings.dart';
 import 'package:inteshar/features/suppliers/presentation/nojoom_moves_sheet.dart';
 import 'package:inteshar/features/suppliers/presentation/nojoom_strings.dart';
 import 'package:inteshar/features/suppliers/presentation/nojoom_widgets.dart';
+import 'package:inteshar/features/suppliers/presentation/supplier_sales_strings.dart';
 import 'package:inteshar/shared/widgets/app_snackbar.dart';
 import 'package:inteshar/shared/widgets/confirm_dialog.dart';
 import 'package:inteshar/shared/widgets/design_system.dart';
 import 'package:inteshar/shared/widgets/error_state.dart';
 import 'package:inteshar/shared/widgets/responsive.dart';
 
-/// The words of the sales that need HQ, and of the test supplier. The rest are in [NojoomStrings].
-class _S {
-  final bool ar;
-  const _S(this.ar);
-  factory _S.of(BuildContext c) => _S(Localizations.localeOf(c).languageCode == 'ar');
-  String p(String en, String arT) => ar ? arT : en;
-
-  String get simWallet => p('Test wallet', 'محفظة تجريبية');
-  String get simWalletNone => p('No wallet', 'بلا محفظة');
-  String get simWalletSet => p('Set wallet', 'ضبط المحفظة');
-  String get balance => p('Balance', 'الرصيد');
-  // Sales Al-Rabiaa never gave us an answer for.
-  String get unconfirmed => p('Unconfirmed sales', 'مبيعات غير مؤكدة');
-  String get unconfirmedHelp => p(
-      'If Al-Rabiaa\'s answer to a sale does not reach us, the sale waits here. The system asks again every minute, until the shop gets its code or its money back.',
-      'إذا لم يصلنا رد الرابعة على عملية بيع، تنتظر العملية هنا. يعيد النظام السؤال كل دقيقة حتى يصل الكود إلى المتجر أو يعود إليه المبلغ.');
-  String get unconfirmedNone => p('None. Every sale is confirmed.', 'لا توجد. كل المبيعات مؤكدة.');
-  String get askNow => p('Ask Al-Rabiaa now', 'اسأل الرابعة الآن');
-  String get askNowHelp => p('Asks right away instead of waiting for the next minute. It never buys a second card.',
-      'يسأل فوراً دون انتظار الدقيقة التالية. لا يشتري بطاقة ثانية أبداً.');
-  String get stillWaiting => p('Al-Rabiaa has not answered yet. The system asks again every minute.',
-      'لم تُجب الرابعة بعد. يعيد النظام السؤال كل دقيقة.');
-  String asked(SupplierCheck r) => [
-        if (r.completed > 0) p('Completed, the shop has its code: ${r.completed}', 'اكتملت ووصل الكود إلى المتجر: ${r.completed}'),
-        if (r.refunded > 0) p('Money back to the shop: ${r.refunded}', 'أُعيد المبلغ إلى المتجر: ${r.refunded}'),
-        if (r.needsHq > 0) p('Needs you: ${r.needsHq}', 'تحتاج قرارك: ${r.needsHq}'),
-      ].join(' · ');
-  String get waitingHelp => p('Waiting for Al-Rabiaa\'s answer. Settle it yourself only if Al-Rabiaa told you what happened.',
-      'بانتظار رد الرابعة. لا تحسمها بنفسك إلا إذا أخبرتك الرابعة بما حدث.');
-  String get needsYouHelp => p(
-      'Al-Rabiaa charged us, but the code never arrived. Ask them for the code and enter it here, or refund the shop once they have refunded us.',
-      'احتسبت الرابعة البطاقة علينا ولم يصلنا الكود. اطلب الكود منها وأدخله هنا، أو أعد المبلغ إلى المتجر بعد أن تعيده إلينا.');
-  String get deliver => p('Enter code', 'إدخال الكود');
-  String get refund => p('Refund', 'إرجاع المبلغ');
-  String get codeLabel => p('Code from Al-Rabiaa', 'الكود من الرابعة');
-  String get refundTitle => p('Refund this sale?', 'إرجاع مبلغ هذه العملية؟');
-  String get refundBody => p('The shop gets its money back and the sale is removed. Only do this once Al-Rabiaa has refunded us.',
-      'يُعاد المبلغ إلى المتجر وتُحذف العملية. افعل ذلك فقط بعد أن تعيد الرابعة المبلغ إلينا.');
-  String get recent => p('Recent sales', 'آخر المبيعات');
-  String get sim => p('Simulator faults', 'أعطال المحاكي');
-  String get simHelp => p('Make the next supplier calls fail on purpose, to see how the POS and the review list behave.',
-      'اجعل الطلبات القادمة للمورّد تفشل عمداً لتجربة سلوك نقطة البيع وقائمة المراجعة.');
-  String get holdFault => p('On reserve', 'عند الحجز');
-  String get purchaseFault => p('On purchase', 'عند الشراء');
-  String get beinFault => p('BeIN subscription', 'اشتراك BeIN');
-  String get simRefund => p('Refund a card (as Al-Rabiaa)', 'إرجاع بطاقة (كأنها الرابعة)');
-  String get cardIdLabel => p('Al-Rabiaa\'s card number', 'رقم البطاقة لدى الرابعة');
-  String get bein => p('BeIN follow-up', 'متابعة BeIN');
-  String get beinHelp => p(
-      'BeIN Premium cards whose subscription failed or is still pending. The card was sold; take a failed one up with Al-Rabiaa.',
-      'بطاقات BeIN Premium لم يتفعّل اشتراكها أو ما زال قيد التفعيل. البطاقة مُباعة؛ تابع الفاشلة مع الرابعة.');
-  String beinStatus(String v) => switch (v) {
-        'success' => p('BeIN active', 'BeIN مفعّل'),
-        'pending' => p('BeIN pending', 'BeIN قيد التفعيل'),
-        'failed' => p('BeIN failed', 'BeIN لم يتفعّل'),
-        _ => v,
-      };
-  String get simDown => p('Answer nothing at all', 'لا تُجب إطلاقاً');
-  String get times => p('For the next', 'للطلبات القادمة');
-  String get arm => p('Arm', 'تفعيل');
-  String get reset => p('Reset simulator', 'إعادة ضبط المحاكي');
-  String simState(int sold, int holds) => p('Sold $sold · open reservations $holds', 'مُباع $sold · حجوزات مفتوحة $holds');
-  String status(String s) => switch (s) {
-        'SUCCEEDED' => p('Sold', 'تم البيع'),
-        'FAILED' => p('Failed · refunded', 'فشل · أُعيد المبلغ'),
-        'UNKNOWN' => p('Waiting for Al-Rabiaa', 'بانتظار الرابعة'),
-        'NEEDS_REVIEW' => p('Needs you', 'تحتاج قرارك'),
-        'REFUNDED' => p('Sold · refunded by Al-Rabiaa', 'مُباعة · أرجعتها الرابعة'),
-        'SENT' || 'HELD' || 'CREATED' => p('In progress', 'قيد التنفيذ'),
-        _ => s,
-      };
-}
-
-/// The first tab of HQ's Al-Rabiaa page (PROD-133): HQ's inventory — its wallet — the connection and whether it
+/// The first tab of a supplier's page (PROD-133): HQ's inventory — its wallet — the connection and whether it
 /// answers, the sales that need HQ, and, on a test server, the test supplier.
 class NojoomOverviewView extends ConsumerStatefulWidget {
+  final Supplier supplier;
+
   /// Opens another tab of the page.
   final void Function(String tab) onOpenTab;
-  const NojoomOverviewView({super.key, required this.onOpenTab});
+  const NojoomOverviewView({super.key, required this.supplier, required this.onOpenTab});
 
   @override
   ConsumerState<NojoomOverviewView> createState() => _NojoomOverviewViewState();
@@ -115,7 +47,7 @@ class _NojoomOverviewViewState extends ConsumerState<NojoomOverviewView> {
   bool _busy = false;
   final Set<String> _acting = {};
 
-  SupplierRepository get _repo => SupplierRepository(ref.read(apiClientProvider));
+  SupplierRepository get _repo => SupplierRepository(ref.read(apiClientProvider), widget.supplier);
 
   /// Every HQ admin reads this page; each button is for those who hold its section.
   bool _can(Capability section) => ref.read(authStateProvider).signedIn?.can({section}) ?? false;
@@ -141,8 +73,8 @@ class _NojoomOverviewViewState extends ConsumerState<NojoomOverviewView> {
       final status = await _repo.status();
       final review = await _repo.orders(status: 'REVIEW');
       final recent = await _repo.orders();
-      final bein = await _repo.orders(status: 'BEIN');
-      final cards = (await NojoomRepository(ref.read(apiClientProvider)).cards()).cards;
+      final bein = widget.supplier == Supplier.rabiaa ? await _repo.orders(status: 'BEIN') : const <SupplierOrder>[];
+      final cards = (await NojoomRepository(ref.read(apiClientProvider), widget.supplier).cards()).cards;
       SimulatorState? sim;
       if (status.simulated) {
         try {
@@ -199,8 +131,8 @@ class _NojoomOverviewViewState extends ConsumerState<NojoomOverviewView> {
     }
   }
 
-  /// Asks Al-Rabiaa again about the unconfirmed sales and says what came of it.
-  Future<void> _askNow(_S s) async {
+  /// Asks the supplier again about the unconfirmed sales and says what came of it.
+  Future<void> _askNow(SupplierSalesStrings s) async {
     setState(() => _busy = true);
     try {
       final r = await _repo.reconcile();
@@ -218,13 +150,14 @@ class _NojoomOverviewViewState extends ConsumerState<NojoomOverviewView> {
   /// «1 month · Basra»; the card alone when it is sold without a governorate.
   String _what(SupplierOrder o) => [
         _names[o.sku] ?? o.sku,
-        if (o.governorate != null) governorateLabel(o.governorate!, Localizations.localeOf(context).languageCode),
+        if (widget.supplier.byGovernorate && o.governorate != null)
+          governorateLabel(o.governorate!, Localizations.localeOf(context).languageCode),
       ].join(' · ');
 
   @override
   Widget build(BuildContext context) {
-    final n = NojoomStrings.of(context);
-    final s = _S.of(context);
+    final n = NojoomStrings.of(context, widget.supplier);
+    final s = SupplierSalesStrings.of(context, widget.supplier);
     final st = _status;
     if (_loading && st == null) return const Center(child: CircularProgressIndicator());
     if (st == null) return ErrorState(error: _error!, onRetry: _load);
@@ -285,7 +218,7 @@ class _NojoomOverviewViewState extends ConsumerState<NojoomOverviewView> {
           NojoomFigure(s.canGive, money(a.canGive), color: a.canGive < 0 ? context.status.danger : null),
         ]),
         const SizedBox(height: 12),
-        nojoomWalletNote(context, a) ?? Text(s.inventoryHelp(a.typed), style: small),
+        nojoomWalletNote(context, s, a) ?? Text(s.inventoryHelp(a.typed), style: small),
         if (refusedLately) ...[
           const SizedBox(height: 6),
           NojoomNote(s.walletRefused(Formatters.dateTime(refusedAt), atSupplier: st.emptyAtSupplier), color: context.status.danger),
@@ -305,9 +238,10 @@ class _NojoomOverviewViewState extends ConsumerState<NojoomOverviewView> {
           TextButton(
             key: const ValueKey('nojoom-wallet-moves'),
             onPressed: () => showNojoomMoves(context,
+                supplier: widget.supplier,
                 title: s.inventory,
                 named: true,
-                load: (from, to) => NojoomRepository(ref.read(apiClientProvider)).moves(from: from, to: to)),
+                load: (from, to) => NojoomRepository(ref.read(apiClientProvider), widget.supplier).moves(from: from, to: to)),
             child: Text(s.moves),
           ),
         ]),
@@ -315,8 +249,8 @@ class _NojoomOverviewViewState extends ConsumerState<NojoomOverviewView> {
     );
   }
 
-  /// The amount HQ types and our wallet at Al-Rabiaa side by side, the one that counts marked. Only HQ changes which
-  /// (the owner, 26 Dec: «manual not automatic»), and Al-Rabiaa's only while it says how much can be sold.
+  /// The amount HQ types and our wallet at the supplier side by side, the one that counts marked. Only HQ changes which
+  /// (the owner, 26 Dec: «manual not automatic»), and the supplier's only while it says how much can be sold.
   Widget _wallets(NojoomStrings s, SupplierStatus st, bool mayGive) {
     final cs = Theme.of(context).colorScheme;
     final a = st.amount;
@@ -373,13 +307,13 @@ class _NojoomOverviewViewState extends ConsumerState<NojoomOverviewView> {
   static double _mayTakeOff(NojoomHq a) => a.typed && a.canGive < a.typedLeft ? a.canGive : a.typedLeft;
 
   Future<void> _askAdd(NojoomStrings s) async {
-    final amount = (await askNojoomAmount(context, title: s.addTitle, help: s.addHelp, confirm: s.add))?.amount;
+    final amount = (await askNojoomAmount(context, s, title: s.addTitle, help: s.addHelp, confirm: s.add))?.amount;
     if (amount == null || !mounted) return;
     await _set(() => _repo.addToWallet(amount), (_) => s.added(Formatters.iqdOf(context, amount)));
   }
 
   Future<void> _askTakeOff(NojoomStrings s, double most) async {
-    final amount = (await askNojoomAmount(context,
+    final amount = (await askNojoomAmount(context, s,
             title: s.takeOffTitle, help: s.takeOffHelp(Formatters.iqdOf(context, most)), confirm: s.takeOff))
         ?.amount;
     if (amount == null || !mounted) return;
@@ -404,7 +338,7 @@ class _NojoomOverviewViewState extends ConsumerState<NojoomOverviewView> {
   }
 
   Future<void> _askLow(NojoomStrings s, double? now) async {
-    final v = await askNojoomAmount(context,
+    final v = await askNojoomAmount(context, s,
         title: s.lowAlert, help: s.emptyRemoves, initial: now, emptyIsNone: true);
     if (v == null || !mounted) return;
     await _set(() => _repo.setLowBelow(v.amount), (_) => s.saved);
@@ -412,7 +346,7 @@ class _NojoomOverviewViewState extends ConsumerState<NojoomOverviewView> {
 
   // ── The connection ─────────────────────────────────────────────────────────
 
-  /// HQ's switch, whether Al-Rabiaa answers, and how selling went in the last day.
+  /// HQ's switch, whether the supplier answers, and how selling went in the last day.
   Widget _connectionCard(NojoomStrings s, SupplierStatus st) {
     final cs = Theme.of(context).colorScheme;
     final small = IntesharType.sans(13, color: cs.onSurfaceVariant);
@@ -430,7 +364,7 @@ class _NojoomOverviewViewState extends ConsumerState<NojoomOverviewView> {
         const SizedBox(height: 8),
         Wrap(spacing: 8, runSpacing: 8, children: [
           StampPill(label: st.connected ? s.connected : s.disconnected, color: st.connected ? context.status.success : context.status.neutral),
-          if (st.simulated) StampPill(label: s.testSupplier, color: context.status.warn),
+          if (st.testing) StampPill(label: s.testSupplier, color: context.status.warn),
         ]),
         const SizedBox(height: 10),
         if (!st.connected)
@@ -525,7 +459,7 @@ class _NojoomOverviewViewState extends ConsumerState<NojoomOverviewView> {
 
   // ── Sales that need HQ ─────────────────────────────────────────────────────
 
-  Widget _unconfirmedCard(_S s) {
+  Widget _unconfirmedCard(SupplierSalesStrings s) {
     final cs = Theme.of(context).colorScheme;
     final help = IntesharType.sans(12, color: cs.onSurfaceVariant);
     final waiting = _review.any((o) => o.waiting);
@@ -557,7 +491,7 @@ class _NojoomOverviewViewState extends ConsumerState<NojoomOverviewView> {
     );
   }
 
-  Widget _beinCard(_S s) {
+  Widget _beinCard(SupplierSalesStrings s) {
     final cs = Theme.of(context).colorScheme;
     return InkCard(
       ruleColor: _bein.any((o) => o.beinStatus == 'failed') ? context.status.danger : context.status.warn,
@@ -571,16 +505,19 @@ class _NojoomOverviewViewState extends ConsumerState<NojoomOverviewView> {
     );
   }
 
-  Widget _orderTile(_S s, SupplierOrder o, {bool settle = false}) {
+  Widget _orderTile(SupplierSalesStrings s, SupplierOrder o, {bool settle = false}) {
     final cs = Theme.of(context).colorScheme;
+    final a = s is AsiacellSalesStrings ? s : null;
+    final small = IntesharType.sans(12, color: cs.onSurfaceVariant);
     final color = switch (o.status) {
+      _ when o.late => context.status.danger,
       'SUCCEEDED' => context.status.success,
       'FAILED' || 'REFUNDED' => context.status.neutral,
       'NEEDS_REVIEW' => context.status.danger,
       _ => context.status.inFlight,
     };
     // What went wrong stays under a sale that ended without a card, not under one that worked in the end. The mark of a
-    // sale Al-Rabiaa refunded says it all.
+    // sale the supplier refunded says it all.
     final note = switch (o.status) {
       'REFUNDED' => null,
       'SUCCEEDED' => o.resolution,
@@ -594,7 +531,7 @@ class _NojoomOverviewViewState extends ConsumerState<NojoomOverviewView> {
             child: Text(_what(o),
                 style: IntesharType.sans(14, color: cs.onSurface, w: FontWeight.w700)),
           ),
-          StampPill(label: s.status(o.status), color: color),
+          StampPill(label: s.status(o), color: color),
         ]),
         Text(
           [
@@ -603,10 +540,11 @@ class _NojoomOverviewViewState extends ConsumerState<NojoomOverviewView> {
             if (o.createdAt != null) Formatters.dateTime(o.createdAt!),
             if (o.sellerCharge > 0) Formatters.iqdOf(context, o.sellerCharge),
             if (o.cardId != null) '#${o.cardId}',
-            if (o.subscriberPhone != null) o.subscriberPhone!,
           ].join(' · '),
-          style: IntesharType.sans(12, color: cs.onSurfaceVariant),
+          style: small,
         ),
+        // On a line of its own: in an Arabic line the dots would turn its two ends around.
+        if (o.subscriberPhone != null) Text(o.subscriberPhone!, textDirection: TextDirection.ltr, style: small),
         if (o.beinStatus != null)
           Padding(
             padding: const EdgeInsets.only(top: 4),
@@ -622,16 +560,27 @@ class _NojoomOverviewViewState extends ConsumerState<NojoomOverviewView> {
         if (settle)
           Padding(
             padding: const EdgeInsets.only(top: 4),
-            child: Text(o.waiting ? s.waitingHelp : s.needsYouHelp, style: IntesharType.sans(13, color: cs.onSurface)),
+            child: Text(o.waiting ? s.waitingHelp : (o.late ? a?.lateHelp : null) ?? s.needsYouHelp,
+                style: IntesharType.sans(13, color: cs.onSurface)),
           )
         else if (note != null)
-          Text(NojoomStrings.of(context).ended(note), style: IntesharType.sans(12, color: cs.onSurfaceVariant)),
+          Text(NojoomStrings.of(context, widget.supplier).ended(note), style: small),
+        // What is wrong with it, and what to tell Masal when asking.
+        if (settle && a != null && !o.waiting && !o.late && note != null)
+          Text(NojoomStrings.of(context, widget.supplier).ended(note), style: small),
+        if (settle && a != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: SelectableText(a.reference(o.transactionId ?? o.id), style: small),
+          ),
         if (settle && o.needsHq && _can(Capability.MANAGE_CATALOG))
           Padding(
             padding: const EdgeInsets.only(top: 6),
             // A waiting sale settles itself, so its two buttons stay quiet.
             child: Wrap(spacing: 8, children: [
-              for (final (label, act) in [(s.deliver, _deliver), (s.refund, _refund)])
+              for (final (label, act) in o.late && a != null
+                  ? [(a.settled, _settled)]
+                  : [(s.deliver, a == null ? _deliver : _arrived), (s.refund, _refund)])
                 if (o.waiting)
                   TextButton(onPressed: _acting.contains(o.id) ? null : () => act(s, o), child: Text(label))
                 else
@@ -642,7 +591,7 @@ class _NojoomOverviewViewState extends ConsumerState<NojoomOverviewView> {
     );
   }
 
-  Future<void> _deliver(_S s, SupplierOrder o) async {
+  Future<void> _deliver(SupplierSalesStrings s, SupplierOrder o) async {
     final ctrl = TextEditingController();
     final code = await showDialog<String>(
       context: context,
@@ -661,12 +610,56 @@ class _NojoomOverviewViewState extends ConsumerState<NojoomOverviewView> {
     );
     if (code == null || code.isEmpty || !mounted) return;
     setState(() => _acting.add(o.id));
-    await _run(() => _repo.resolve(o.id, action: 'DELIVER', code: code),
-        ok: s.p('Code saved — the shop can reprint the sale', 'تم حفظ الكود — يمكن للمتجر إعادة طباعة العملية'));
+    await _run(() => _repo.resolve(o.id, action: 'DELIVER', code: code), ok: s.delivered);
     if (mounted) setState(() => _acting.remove(o.id));
   }
 
-  Future<void> _refund(_S s, SupplierOrder o) async {
+  /// Asiacell: HQ says the number got it. Masal's own number for the sale goes on the receipt: asked for only when the
+  /// server does not have it.
+  Future<void> _arrived(SupplierSalesStrings words, SupplierOrder o) async {
+    final s = words as AsiacellSalesStrings;
+    final ctrl = TextEditingController();
+    final known = o.transactionId != null;
+    final serial = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(s.arrivedTitle),
+        content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(s.arrivedBody),
+          if (!known) ...[
+            const SizedBox(height: 12),
+            TextField(
+              key: const ValueKey('asiacell-sale-number'),
+              controller: ctrl,
+              autofocus: true,
+              textDirection: TextDirection.ltr,
+              decoration: InputDecoration(labelText: s.codeLabel),
+            ),
+          ],
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: Text(s.p('Cancel', 'إلغاء'))),
+          FilledButton(onPressed: () => Navigator.pop(ctx, ctrl.text.trim()), child: Text(s.deliver)),
+        ],
+      ),
+    );
+    if (serial == null || (serial.isEmpty && !known) || !mounted) return;
+    setState(() => _acting.add(o.id));
+    await _run(() => _repo.resolve(o.id, action: 'DELIVER', serial: known ? null : serial), ok: s.delivered);
+    if (mounted) setState(() => _acting.remove(o.id));
+  }
+
+  /// Asiacell: the sale went through after the shop had its money back, and HQ put it right with the shop.
+  Future<void> _settled(SupplierSalesStrings words, SupplierOrder o) async {
+    final s = words as AsiacellSalesStrings;
+    final yes = await showConfirm(context, title: s.settledTitle, body: s.settledBody, confirmLabel: s.settled);
+    if (!yes || !mounted) return;
+    setState(() => _acting.add(o.id));
+    await _run(() => _repo.resolve(o.id, action: 'SETTLED'), ok: s.settled);
+    if (mounted) setState(() => _acting.remove(o.id));
+  }
+
+  Future<void> _refund(SupplierSalesStrings s, SupplierOrder o) async {
     final yes = await showConfirm(context, title: s.refundTitle, body: s.refundBody, confirmLabel: s.refund, destructive: true);
     if (!yes || !mounted) return;
     setState(() => _acting.add(o.id));
@@ -674,7 +667,7 @@ class _NojoomOverviewViewState extends ConsumerState<NojoomOverviewView> {
     if (mounted) setState(() => _acting.remove(o.id));
   }
 
-  Widget _recentCard(_S s) {
+  Widget _recentCard(SupplierSalesStrings s) {
     final cs = Theme.of(context).colorScheme;
     return InkCard(
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -708,7 +701,7 @@ class _NojoomOverviewViewState extends ConsumerState<NojoomOverviewView> {
   bool _down = false;
   int _times = 1;
 
-  Future<void> _simRefund(_S s) async {
+  Future<void> _simRefund(SupplierSalesStrings s) async {
     final ctrl = TextEditingController();
     final card = await showDialog<String>(
       context: context,
@@ -731,7 +724,7 @@ class _NojoomOverviewViewState extends ConsumerState<NojoomOverviewView> {
         ok: s.p('Refunded on Al-Rabiaa\'s side. Read their list again under Accounts.', 'أُرجعت لدى الرابعة. اقرأ كشفها من جديد في «الحسابات».'));
   }
 
-  Widget _simulatorCard(_S s) {
+  Widget _simulatorCard(SupplierSalesStrings s) {
     final cs = Theme.of(context).colorScheme;
     final sim = _sim!;
     return InkCard(

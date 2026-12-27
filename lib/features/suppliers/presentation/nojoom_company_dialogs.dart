@@ -5,10 +5,12 @@ import 'package:inteshar/core/utils/arabic_search.dart';
 import 'package:inteshar/features/companies/domain/company.dart';
 import 'package:inteshar/features/inventory/domain/product_definition.dart';
 import 'package:inteshar/features/suppliers/domain/nojoom_models.dart';
+import 'package:inteshar/features/suppliers/domain/supplier.dart';
 import 'package:inteshar/features/suppliers/presentation/nojoom_strings.dart';
 import 'package:inteshar/shared/widgets/app_search_field.dart';
 
-/// The questions HQ answers about Al-Rabiaa's companies and cards (PROD-133).
+/// The questions HQ answers about a supplier's companies and cards (PROD-133). Only opening a company is asked for
+/// Asiacell too (PROD-057); its items have one company and no governorates.
 
 /// How HQ opens a company: under which of ours ([companyId], or a new one named [newName]; neither = as it was), and
 /// to every main agent or to [agentIds].
@@ -22,10 +24,12 @@ const _new = 'new';
 /// Opens a company, or changes who sells it. Our company of the same name is chosen by itself; with none, a new one of
 /// that name is offered.
 class NojoomOpenDialog extends StatefulWidget {
+  final Supplier supplier;
   final NojoomCompany company;
   final List<Company> ours;
   final List<NojoomAgent> agents;
-  const NojoomOpenDialog({super.key, required this.company, required this.ours, required this.agents});
+  const NojoomOpenDialog(
+      {super.key, required this.supplier, required this.company, required this.ours, required this.agents});
 
   @override
   State<NojoomOpenDialog> createState() => _NojoomOpenDialogState();
@@ -56,7 +60,7 @@ class _NojoomOpenDialogState extends State<NojoomOpenDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final s = NojoomStrings.of(context);
+    final s = NojoomStrings.of(context, widget.supplier);
     final cs = Theme.of(context).colorScheme;
     final c = widget.company;
     return AlertDialog(
@@ -67,7 +71,7 @@ class _NojoomOpenDialogState extends State<NojoomOpenDialog> {
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
             const SizedBox(height: 8),
             _OurCompanyField(
-                ours: widget.ours, value: _ours, label: s.shownUnder, onChanged: (v) => setState(() => _ours = v)),
+                words: s, ours: widget.ours, value: _ours, label: s.shownUnder, onChanged: (v) => setState(() => _ours = v)),
             if (_ours == _new) ...[
               const SizedBox(height: 12),
               TextField(
@@ -109,7 +113,7 @@ class _NojoomOpenDialogState extends State<NojoomOpenDialog> {
                   onChanged: (v) => setState(() => v == true ? _agents.add(a.entityId) : _agents.remove(a.entityId)),
                 ),
             const SizedBox(height: 8),
-            Text(s.onlyInTheirGovernorates, style: IntesharType.sans(13, color: cs.onSurfaceVariant)),
+            Text(s.openNote, style: IntesharType.sans(13, color: cs.onSurfaceVariant)),
           ]),
         ),
       ),
@@ -136,15 +140,16 @@ String _plain(String s) => s.trim().replaceAll(RegExp(r'\s+'), ' ').toLowerCase(
 
 /// Our companies, by name, and «a new company».
 class _OurCompanyField extends StatelessWidget {
+  final NojoomStrings words;
   final List<Company> ours;
   final String? value;
   final String label;
   final ValueChanged<String?> onChanged;
-  const _OurCompanyField({required this.ours, required this.value, required this.label, required this.onChanged});
+  const _OurCompanyField({required this.words, required this.ours, required this.value, required this.label, required this.onChanged});
 
   @override
   Widget build(BuildContext context) {
-    final s = NojoomStrings.of(context);
+    final s = words;
     final sorted = [...ours]..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
     return DropdownButtonFormField<String>(
       key: const ValueKey('nojoom-our-company'),
@@ -185,7 +190,7 @@ class _NojoomMoveDialogState extends State<NojoomMoveDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final s = NojoomStrings.of(context);
+    final s = NojoomStrings.of(context, Supplier.rabiaa);
     final shown = {for (final c in widget.companies) c.companyId};
     final ours = widget.ours.where((o) => !shown.contains(o.id)).toList()
       ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
@@ -264,7 +269,7 @@ class _NojoomStockDialogState extends State<NojoomStockDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final s = NojoomStrings.of(context);
+    final s = NojoomStrings.of(context, Supplier.rabiaa);
     final cs = Theme.of(context).colorScheme;
     final q = _search.text.trim();
     final found = widget.uploaded.where((d) => foldedContains('${d.name} ${d.sku}', q)).toList()
@@ -322,7 +327,7 @@ class _NojoomSellDialogState extends State<NojoomSellDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final s = NojoomStrings.of(context);
+    final s = NojoomStrings.of(context, Supplier.rabiaa);
     final province = widget.offer.provinceName ?? '';
     return AlertDialog(
       title: Text([widget.offer.title, if (province.isNotEmpty) province].join(' · ')),

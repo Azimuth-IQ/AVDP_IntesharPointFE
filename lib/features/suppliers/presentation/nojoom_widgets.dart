@@ -5,7 +5,7 @@ import 'package:inteshar/core/utils/formatters.dart';
 import 'package:inteshar/features/suppliers/domain/nojoom_models.dart';
 import 'package:inteshar/features/suppliers/presentation/nojoom_strings.dart';
 
-/// Small pieces Al-Rabiaa's pages share (PROD-133).
+/// Small pieces the pages of a supplier share (PROD-133). What they say comes from the page that shows them.
 
 /// A number under its label.
 class NojoomFigure extends StatelessWidget {
@@ -119,8 +119,7 @@ String nojoomWorth(BuildContext context, NojoomHq a) => a.walletGone ? '—' : F
 
 /// What stops HQ from giving now, or null: what is in the wallet is not known, it is empty, or the main agents hold more
 /// than it has.
-Widget? nojoomWalletNote(BuildContext context, NojoomHq a) {
-  final s = NojoomStrings.of(context);
+Widget? nojoomWalletNote(BuildContext context, NojoomStrings s, NojoomHq a) {
   final (key, text) = a.walletUnreadable
       ? ('nojoom-not-answering', s.unreadable(a))
       : a.isEmpty
@@ -151,13 +150,14 @@ enum NojoomPeriod { today, thisMonth, lastMonth }
 }
 
 class NojoomPeriodChips extends StatelessWidget {
+  final NojoomStrings words;
   final NojoomPeriod value;
   final ValueChanged<NojoomPeriod> onChanged;
-  const NojoomPeriodChips({super.key, required this.value, required this.onChanged});
+  const NojoomPeriodChips({super.key, required this.words, required this.value, required this.onChanged});
 
   @override
   Widget build(BuildContext context) {
-    final s = NojoomStrings.of(context);
+    final s = words;
     return Wrap(spacing: 8, runSpacing: 8, children: [
       for (final p in NojoomPeriod.values)
         ChoiceChip(
@@ -202,14 +202,14 @@ class NojoomPicture extends StatelessWidget {
 
 /// Asks for an amount in dinars. Null = cancelled; with [emptyIsNone] an empty field answers with no amount.
 Future<({double? amount})?> askNojoomAmount(
-  BuildContext context, {
+  BuildContext context,
+  NojoomStrings s, {
   required String title,
   String? help,
   double? initial,
   String? confirm,
   bool emptyIsNone = false,
 }) {
-  final s = NojoomStrings.of(context);
   final ctrl = TextEditingController(text: initial == null ? '' : Formatters.money(initial));
   return showDialog<({double? amount})>(
     context: context,

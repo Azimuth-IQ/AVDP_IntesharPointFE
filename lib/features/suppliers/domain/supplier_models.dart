@@ -14,7 +14,7 @@ DateTime? _t(Object? v) => v == null ? null : DateTime.tryParse('$v')?.toLocal()
 class SupplierStatus {
   /// The server's setting. While it is off there is nothing here but [orders].
   final bool enabled;
-  final String mode; // simulator | live
+  final String mode; // simulator | live | sandbox (Asiacell: Masal's own test system)
   final bool keySet;
 
   /// HQ's switch. Off = no shop sees these cards; every amount and price stays.
@@ -90,7 +90,11 @@ class SupplierStatus {
     this.lastFailure,
   });
 
-  bool get simulated => mode != 'live';
+  /// Our own stand-in for the supplier: no key, and HQ makes it fail on purpose.
+  bool get simulated => mode == 'simulator';
+
+  /// Nothing sold here is real: our stand-in, or the supplier's test system.
+  bool get testing => mode != 'live';
   bool get down => downSince != null;
 
   /// Nothing left in the wallet HQ goes by: no shop can sell these cards.
@@ -99,8 +103,9 @@ class SupplierStatus {
   /// Sales Al-Rabiaa has not answered about: the server asks again every minute, HQ need not act.
   int get waiting => orders['UNKNOWN'] ?? 0;
 
-  /// Sales only HQ can settle: Al-Rabiaa charged us and the code never arrived.
-  int get needsHq => orders['NEEDS_REVIEW'] ?? 0;
+  /// Sales only HQ can settle: Al-Rabiaa charged us and the code never arrived. For Asiacell also a sale that went
+  /// through after its money had gone back.
+  int get needsHq => (orders['NEEDS_REVIEW'] ?? 0) + (orders['LATE'] ?? 0);
 
   factory SupplierStatus.fromJson(Map<String, dynamic> j) {
     final key = ((j['key'] as Map?) ?? const {}).cast<String, dynamic>();
@@ -180,8 +185,15 @@ class SupplierOrder {
   final String? packageType;
   final String? beinStatus;
 
-  /// Masked (+9647•••••1234): the full number is never stored.
+  /// Masked (+9647•••••1234): the full number is never shown here.
   final String? subscriberPhone;
+
+  /// The supplier's own number for the sale.
+  final String? transactionId;
+
+  /// Asiacell: the sale went through at this moment, after the shop had its money back. Until HQ settled it.
+  final DateTime? lateSaleAt;
+  final String? lateSettledBy;
 
   const SupplierOrder({
     required this.id,
@@ -201,10 +213,16 @@ class SupplierOrder {
     this.packageType,
     this.beinStatus,
     this.subscriberPhone,
+    this.transactionId,
+    this.lateSaleAt,
+    this.lateSettledBy,
   });
 
-  /// UNKNOWN and NEEDS_REVIEW are the two HQ can settle.
-  bool get needsHq => status == 'UNKNOWN' || status == 'NEEDS_REVIEW';
+  /// UNKNOWN, NEEDS_REVIEW and a [late] sale are what HQ can settle.
+  bool get needsHq => status == 'UNKNOWN' || status == 'NEEDS_REVIEW' || late;
+
+  /// The customer has it and the shop has its money too: HQ puts it right with the shop.
+  bool get late => lateSaleAt != null && lateSettledBy == null;
 
   /// Al-Rabiaa has not answered about it yet; the server asks again every minute.
   bool get waiting => status == 'UNKNOWN';
@@ -240,6 +258,9 @@ class SupplierOrder {
         packageType: j['packageType'] as String?,
         beinStatus: j['beinStatus'] as String?,
         subscriberPhone: j['subscriberPhone'] as String?,
+        transactionId: j['transactionId'] as String?,
+        lateSaleAt: _t(j['lateSaleAt']),
+        lateSettledBy: j['lateSettledBy'] as String?,
       );
 }
 

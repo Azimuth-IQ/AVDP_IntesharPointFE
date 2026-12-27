@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:inteshar/core/api/endpoints.dart';
 import 'package:inteshar/core/auth/capabilities.dart';
+import 'package:inteshar/features/suppliers/domain/supplier.dart';
 import 'package:inteshar/features/suppliers/presentation/nojoom_prices_editor.dart';
 import 'package:inteshar/features/suppliers/presentation/nojoom_prices_view.dart';
 
@@ -80,7 +81,7 @@ Future<void> _save(WidgetTester tester) => tap(tester, byKey('nojoom-prices-save
 
 void main() {
   setUpAll(loadAppFonts);
-  const view = NojoomPricesView();
+  const view = NojoomPricesView(supplier: Supplier.rabiaa);
 
   Future<FakeServer> show(WidgetTester tester, FakeServer server, {String lang = 'ar', double width = 360, FakeSession Function()? session}) async {
     await open(tester, server, view, lang: lang, width: width, height: 1400, session: session);

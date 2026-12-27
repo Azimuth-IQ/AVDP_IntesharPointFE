@@ -2,8 +2,8 @@
 ///
 /// [kind] is what changed: an account's price for a category ([agentPrice]), HQ's official
 /// price of a category ([officialPrice]; a deleted category has no [newPrice]), a company's
-/// "no agent below its parent" switch ([priceFloor]), or a number HQ set for a card bought from
-/// Al-Rabiaa ([apiPrice], PROD-133: no price before or after = it follows the level above).
+/// "no agent below its parent" switch ([priceFloor]), or a number HQ set for something bought from a
+/// supplier at the sale ([apiPrice], PROD-133: no price before or after = it follows the level above).
 /// Names are the ones at the time of the change.
 class PriceChange {
   static const agentPrice = 'AGENT_PRICE';
@@ -42,6 +42,9 @@ class PriceChange {
   /// Of an [apiPrice]; '' = every governorate.
   final String governorate;
 
+  /// Of an [apiPrice]: whom it is bought from, as the server names it (NOJOOM, MASAL). '' = an older row: Al-Rabiaa.
+  final String supplierId;
+
   const PriceChange({
     this.id = '',
     this.at,
@@ -63,6 +66,7 @@ class PriceChange {
     this.floorBefore,
     this.floorAfter,
     this.governorate = '',
+    this.supplierId = '',
   });
 
   factory PriceChange.fromJson(Map<String, dynamic> j) => PriceChange(
@@ -86,6 +90,7 @@ class PriceChange {
         floorBefore: j['floorBefore'] is bool ? j['floorBefore'] as bool : null,
         floorAfter: j['floorAfter'] is bool ? j['floorAfter'] as bool : null,
         governorate: _s(j['governorate']),
+        supplierId: _s(j['supplierId']),
       );
 
   /// The category's name, or its SKU when the name was not known.

@@ -17,6 +17,7 @@ import 'package:inteshar/features/entities/domain/entity_summary_row.dart';
 import 'package:inteshar/features/entities/domain/entity_type.dart';
 import 'package:inteshar/features/entities/presentation/confirm_code_dialog.dart';
 import 'package:inteshar/shared/widgets/entity_search_picker.dart';
+import 'package:inteshar/features/suppliers/domain/supplier.dart';
 import 'package:inteshar/features/suppliers/presentation/nojoom_inventory_card.dart';
 import 'package:inteshar/features/system_activity/domain/feed_rows.dart';
 import 'package:inteshar/l10n/app_localizations.dart';
@@ -134,11 +135,11 @@ class _InventoryPageState extends ConsumerState<InventoryPage> {
   /// account in its AppBar, so it does not carry a control for switching away.
   bool get _showOwnerPicker => widget.entityId == null && _viewerIsHq;
 
-  /// PROD-133: what stands behind the cards bought from Al-Rabiaa — HQ's wallet, or a main agent's amount. HQ sees
-  /// both; a main agent only its own.
-  bool get _showsRabiaa =>
-      (_viewerIsHq || (_viewerType == EntityType.AGENT1 && _entityId == _selfId)) &&
-      (ref.read(authStateProvider).signedIn?.entity.suppliersEnabled ?? false);
+  /// PROD-133, PROD-057: what stands behind the cards and top-ups bought at the sale — HQ's wallet at each supplier, or a
+  /// main agent's amount. HQ sees both; a main agent only its own.
+  List<Supplier> get _suppliers => _viewerIsHq || (_viewerType == EntityType.AGENT1 && _entityId == _selfId)
+      ? suppliersOf(ref.read(authStateProvider).signedIn?.entity)
+      : const [];
 
   @override
   void initState() {
@@ -307,9 +308,11 @@ class _InventoryPageState extends ConsumerState<InventoryPage> {
                 },
               ),
             ),
-          // PROD-133: cards bought from Al-Rabiaa at the sale are no rows below; what stands behind them is this line.
-          if (_showsRabiaa)
+          // PROD-133: what is bought at the sale is no row below; what stands behind it is this line, one per supplier.
+          for (final supplier in _suppliers)
             NojoomInventoryCard(
+              key: ValueKey(supplier),
+              supplier: supplier,
               agentId: _entityId == _selfId ? null : _entityId,
               padding: const EdgeInsetsDirectional.fromSTEB(16, 0, 16, 8),
             ),

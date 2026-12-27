@@ -5,6 +5,7 @@ import 'package:inteshar/core/api/api_client.dart';
 import 'package:inteshar/core/utils/formatters.dart';
 import 'package:inteshar/features/suppliers/data/nojoom_repository.dart';
 import 'package:inteshar/features/suppliers/domain/nojoom_models.dart';
+import 'package:inteshar/features/suppliers/domain/supplier.dart';
 import 'package:inteshar/features/suppliers/presentation/nojoom_strings.dart';
 import 'package:inteshar/features/suppliers/presentation/nojoom_widgets.dart';
 import 'package:inteshar/features/suppliers/presentation/supplier_statement_card.dart';
@@ -16,9 +17,10 @@ import 'package:inteshar/shared/widgets/responsive.dart';
 import 'package:inteshar/shared/widgets/sheet_frame.dart';
 
 /// HQ's accounts with Al-Rabiaa (PROD-133): what its cards brought in, and the month checked against Al-Rabiaa's own
-/// list.
+/// list. Of Asiacell (PROD-057) only the first: every sale is settled with Masal by its own number.
 class NojoomAccountsView extends StatefulWidget {
-  const NojoomAccountsView({super.key});
+  final Supplier supplier;
+  const NojoomAccountsView({super.key, required this.supplier});
 
   @override
   State<NojoomAccountsView> createState() => _NojoomAccountsViewState();
@@ -32,33 +34,37 @@ class _NojoomAccountsViewState extends State<NojoomAccountsView> {
   Widget build(BuildContext context) => ListView(
         padding: const EdgeInsetsDirectional.fromSTEB(16, 4, 16, 32),
         children: [
-          NojoomReportSection(key: ValueKey(_round)),
-          const SizedBox(height: 24),
-          SupplierStatementCard(onChanged: () => setState(() => _round++)),
+          NojoomReportSection(key: ValueKey(_round), supplier: widget.supplier),
+          if (widget.supplier == Supplier.rabiaa) ...[
+            const SizedBox(height: 24),
+            SupplierStatementCard(onChanged: () => setState(() => _round++)),
+          ],
         ],
       );
 }
 
 /// One main agent's report, over the page HQ asked for it from.
-Future<void> showNojoomReport(BuildContext context, {required String entityId, required String name}) =>
+Future<void> showNojoomReport(BuildContext context,
+        {required Supplier supplier, required String entityId, required String name}) =>
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       builder: (ctx) => SheetFrame(
-        title: NojoomStrings.of(ctx).report,
+        title: NojoomStrings.of(ctx, supplier).report,
         subtitle: name,
-        child: NojoomReportSection(entityId: entityId),
+        child: NojoomReportSection(supplier: supplier, entityId: entityId),
       ),
     );
 
-/// Al-Rabiaa's cards sold in a period: of HQ, of one main agent ([entityId]), or of the main agent that is signed in
-/// ([mine]). HQ reads the difference here — what the shops paid less what was paid to Al-Rabiaa — for each main agent and
+/// What was sold of a supplier's in a period: of HQ, of one main agent ([entityId]), or of the main agent that is signed in
+/// ([mine]). HQ reads the difference here — what the shops paid less what the supplier charged — for each main agent and
 /// each of its cards, «5 cards × 3,000 = 15,000», and settles it with the agent outside the system (the owner, 26 Dec
 /// 2026). A main agent reads what its shops sold and paid, never the difference.
 class NojoomReportSection extends ConsumerStatefulWidget {
+  final Supplier supplier;
   final String? entityId;
   final bool mine;
-  const NojoomReportSection({super.key, this.entityId, this.mine = false});
+  const NojoomReportSection({super.key, required this.supplier, this.entityId, this.mine = false});
 
   @override
   ConsumerState<NojoomReportSection> createState() => _NojoomReportSectionState();
@@ -83,7 +89,7 @@ class _NojoomReportSectionState extends ConsumerState<NojoomReportSection> {
       _error = null;
     });
     try {
-      final repo = NojoomRepository(ref.read(apiClientProvider));
+      final repo = NojoomRepository(ref.read(apiClientProvider), widget.supplier);
       final days = nojoomPeriodDays(asked);
       final r = widget.mine
           ? await repo.myReport(from: days.from, to: days.to)
@@ -105,10 +111,11 @@ class _NojoomReportSectionState extends ConsumerState<NojoomReportSection> {
 
   @override
   Widget build(BuildContext context) {
-    final s = NojoomStrings.of(context);
+    final s = NojoomStrings.of(context, widget.supplier);
     final r = _report;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       NojoomPeriodChips(
+        words: s,
         value: _period,
         onChanged: (p) {
           _period = p;
@@ -204,7 +211,7 @@ class _NojoomReportSectionState extends ConsumerState<NojoomReportSection> {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 8),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        OwnDirectionText('${l.title} · ${s.gov(l.governorate)}',
+        OwnDirectionText(s.item(l.title, l.governorate),
             style: IntesharType.sans(14, color: cs.onSurface, w: FontWeight.w700)),
         const SizedBox(height: 2),
         Text(

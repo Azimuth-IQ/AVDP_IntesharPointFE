@@ -7,6 +7,7 @@ import 'package:inteshar/core/utils/formatters.dart';
 import 'package:inteshar/features/auth/application/auth_controller.dart';
 import 'package:inteshar/features/suppliers/data/nojoom_repository.dart';
 import 'package:inteshar/features/suppliers/domain/nojoom_models.dart';
+import 'package:inteshar/features/suppliers/domain/supplier.dart';
 import 'package:inteshar/features/suppliers/presentation/nojoom_moves_sheet.dart';
 import 'package:inteshar/features/suppliers/presentation/nojoom_prices_editor.dart';
 import 'package:inteshar/features/suppliers/presentation/nojoom_report_view.dart';
@@ -19,10 +20,11 @@ import 'package:inteshar/shared/widgets/empty_state.dart';
 import 'package:inteshar/shared/widgets/error_state.dart';
 import 'package:inteshar/shared/widgets/responsive.dart';
 
-/// HQ passes its Al-Rabiaa wallet to the main agents (PROD-133; the owner, 25 Dec: «equal to uploading vouchers»): it
+/// HQ passes its wallet for a supplier's cards to the main agents (PROD-133; the owner, 25 Dec: «equal to uploading vouchers»): it
 /// gives an amount up to what is left, takes back what is not used, or lets an agent sell from the whole wallet.
 class NojoomAgentsView extends ConsumerStatefulWidget {
-  const NojoomAgentsView({super.key});
+  final Supplier supplier;
+  const NojoomAgentsView({super.key, required this.supplier});
 
   @override
   ConsumerState<NojoomAgentsView> createState() => _NojoomAgentsViewState();
@@ -35,7 +37,7 @@ class _NojoomAgentsViewState extends ConsumerState<NojoomAgentsView> {
   bool _loading = true;
   bool _busy = false;
 
-  NojoomRepository get _repo => NojoomRepository(ref.read(apiClientProvider));
+  NojoomRepository get _repo => NojoomRepository(ref.read(apiClientProvider), widget.supplier);
   bool get _mayGive => ref.read(authStateProvider).signedIn?.can({Capability.CREATE_TRANSACTIONS}) ?? false;
 
   @override
@@ -81,7 +83,7 @@ class _NojoomAgentsViewState extends ConsumerState<NojoomAgentsView> {
   }
 
   Future<void> _give(NojoomStrings s, NojoomAgent a) async {
-    final v = await askNojoomAmount(context,
+    final v = await askNojoomAmount(context, s,
         title: s.giveTo(a.title), help: s.giveHelp(Formatters.iqdOf(context, _hq?.canGive ?? 0)), confirm: s.give);
     final amount = v?.amount;
     if (amount == null || !mounted) return;
@@ -89,7 +91,7 @@ class _NojoomAgentsViewState extends ConsumerState<NojoomAgentsView> {
   }
 
   Future<void> _takeBack(NojoomStrings s, NojoomAgent a) async {
-    final v = await askNojoomAmount(context,
+    final v = await askNojoomAmount(context, s,
         title: s.takeBackFrom(a.title),
         help: s.takeBackHelp(Formatters.iqdOf(context, a.amount.left)),
         initial: a.amount.left,
@@ -113,7 +115,7 @@ class _NojoomAgentsViewState extends ConsumerState<NojoomAgentsView> {
 
   @override
   Widget build(BuildContext context) {
-    final s = NojoomStrings.of(context);
+    final s = NojoomStrings.of(context, widget.supplier);
     final hq = _hq;
     if (_loading && hq == null) return const Center(child: CircularProgressIndicator());
     if (hq == null) return ErrorState(error: _error!, onRetry: _load);
@@ -140,7 +142,7 @@ class _NojoomAgentsViewState extends ConsumerState<NojoomAgentsView> {
 
   Widget _walletCard(NojoomStrings s, NojoomHq hq) {
     final cs = Theme.of(context).colorScheme;
-    final note = nojoomWalletNote(context, hq);
+    final note = nojoomWalletNote(context, s, hq);
     return InkCard(
       ruleColor: note == null ? null : context.status.danger,
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -150,7 +152,7 @@ class _NojoomAgentsViewState extends ConsumerState<NojoomAgentsView> {
           trailing: TextButton(
             key: const ValueKey('nojoom-moves-all'),
             onPressed: () => showNojoomMoves(context,
-                title: s.tabAgents, named: true, load: (from, to) => _repo.moves(from: from, to: to)),
+                supplier: widget.supplier, title: s.tabAgents, named: true, load: (from, to) => _repo.moves(from: from, to: to)),
             child: Text(s.moves),
           ),
         ),
@@ -218,15 +220,16 @@ class _NojoomAgentsViewState extends ConsumerState<NojoomAgentsView> {
           ],
           TextButton(
             onPressed: () => showNojoomMoves(context,
-                title: a.title, load: (from, to) => _repo.moves(entityId: a.entityId, from: from, to: to)),
+                supplier: widget.supplier, title: a.title, load: (from, to) => _repo.moves(entityId: a.entityId, from: from, to: to)),
             child: Text(s.moves),
           ),
           TextButton(
-            onPressed: () => showNojoomPrices(context, entityId: a.entityId, title: '${s.prices} · ${a.title}'),
+            onPressed: () => showNojoomPrices(context,
+                supplier: widget.supplier, entityId: a.entityId, title: '${s.prices} · ${a.title}'),
             child: Text(s.prices),
           ),
           TextButton(
-            onPressed: () => showNojoomReport(context, entityId: a.entityId, name: a.title),
+            onPressed: () => showNojoomReport(context, supplier: widget.supplier, entityId: a.entityId, name: a.title),
             child: Text(s.report),
           ),
         ]),

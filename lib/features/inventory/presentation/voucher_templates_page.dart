@@ -12,6 +12,7 @@ import 'package:inteshar/features/inventory/data/definition_repository.dart';
 import 'package:inteshar/features/inventory/domain/product_definition.dart';
 import 'package:inteshar/features/inventory/domain/template_inheritance.dart';
 import 'package:inteshar/features/inventory/domain/voucher_template.dart';
+import 'package:inteshar/features/suppliers/domain/supplier.dart';
 import 'package:inteshar/l10n/app_localizations.dart';
 import 'package:inteshar/shared/widgets/design_system.dart';
 import 'package:inteshar/shared/widgets/empty_state.dart';
@@ -98,7 +99,8 @@ class _VoucherTemplatesPageState extends ConsumerState<VoucherTemplatesPage> {
         // has unsaved edits, or a background refresh would silently discard them (B-072).
         final keep = !_dirty;
         setState(() {
-          _defs = defs;
+          // PROD-057: a top-up is no card. Its receipt has a layout of its own, with its company's header and footer.
+          _defs = [for (final d in defs) if (d.supplier != Supplier.asiacell) d];
           _companies = companies;
           if (keep && _selectedCompany != null) {
             final c = companies.where((c) => c.id == _selectedCompany!.id);

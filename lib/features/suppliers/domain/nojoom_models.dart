@@ -223,6 +223,7 @@ class NojoomPriceRow {
   final bool belowCost;
   final bool published;
   final bool inStock;
+  final NojoomKind kind;
 
   const NojoomPriceRow({
     required this.sku,
@@ -235,6 +236,7 @@ class NojoomPriceRow {
     this.belowCost = false,
     this.published = true,
     this.inStock = false,
+    this.kind = NojoomKind.card,
   });
 
   factory NojoomPriceRow.fromJson(Map<String, dynamic> j) => NojoomPriceRow(
@@ -248,6 +250,7 @@ class NojoomPriceRow {
         belowCost: j['belowCost'] == true,
         published: j['published'] != false,
         inStock: j['inStock'] == true,
+        kind: NojoomKind.fromJson(type: j['kind'], group: j['group'], amount: j['amount']),
       );
 }
 
@@ -371,8 +374,16 @@ class NojoomMyPrice {
   final String? governorate;
   final double? price;
   final bool inStock;
+  final NojoomKind kind;
 
-  const NojoomMyPrice({required this.sku, this.name = '', this.governorate, this.price, this.inStock = false});
+  const NojoomMyPrice({
+    required this.sku,
+    this.name = '',
+    this.governorate,
+    this.price,
+    this.inStock = false,
+    this.kind = NojoomKind.card,
+  });
 
   factory NojoomMyPrice.fromJson(Map<String, dynamic> j) => NojoomMyPrice(
         sku: j['sku'] as String? ?? '',
@@ -380,6 +391,7 @@ class NojoomMyPrice {
         governorate: j['governorate'] as String?,
         price: _dn(j['price']),
         inStock: j['inStock'] == true,
+        kind: NojoomKind.fromJson(type: j['kind'], group: j['group'], amount: j['amount']),
       );
 }
 
@@ -483,6 +495,7 @@ class NojoomCard {
   final String? stockSku;
   final String? stockName;
   final List<NojoomCardOffer> offers;
+  final NojoomKind kind;
 
   const NojoomCard({
     required this.sku,
@@ -495,6 +508,7 @@ class NojoomCard {
     this.stockSku,
     this.stockName,
     this.offers = const [],
+    this.kind = NojoomKind.card,
   });
 
   String get title => name.isEmpty ? sku : name;
@@ -510,6 +524,49 @@ class NojoomCard {
         stockSku: j['stockSku'] as String?,
         stockName: j['stockName'] as String?,
         offers: _l(j['offers'], NojoomCardOffer.fromJson),
+        kind: NojoomKind.fromJson(type: _m(j['kind'])['type'], group: _m(j['kind'])['group'], amount: _m(j['kind'])['amount']),
+      );
+}
+
+/// PROD-057: what an item is. A card has a code to hand over. A top-up is credit on the customer's number, and a bundle
+/// a subscription on it, of the family [group]. [amount] = what it gives by Asiacell's own list, which is not our price.
+class NojoomKind {
+  static const card = NojoomKind();
+
+  final String type;
+  final String? group;
+  final double? amount;
+  const NojoomKind({this.type = 'card', this.group, this.amount});
+
+  bool get isTopUp => type == 'recharge';
+  bool get isBundle => type == 'bundle';
+
+  factory NojoomKind.fromJson({Object? type, Object? group, Object? amount}) =>
+      type != 'recharge' && type != 'bundle' ? card : NojoomKind(type: '$type', group: group as String?, amount: _dn(amount));
+}
+
+/// PROD-057: a family of bundles («ماكس كارد»). [key] = the supplier's name for it; [name] = HQ's own, '' while it has
+/// none. The shops see it with HQ's picture, if any, at its [place] in the list, counted from 1.
+class NojoomGroup {
+  final String key;
+  final String name;
+  final String? imageUrl;
+  final int place;
+  final int items;
+  final int published;
+
+  const NojoomGroup({required this.key, this.name = '', this.imageUrl, this.place = 0, this.items = 0, this.published = 0});
+
+  /// What people read.
+  String get title => name.isEmpty ? key : name;
+
+  factory NojoomGroup.fromJson(Map<String, dynamic> j) => NojoomGroup(
+        key: j['key'] as String? ?? '',
+        name: j['name'] as String? ?? '',
+        imageUrl: j['imageUrl'] as String?,
+        place: _i(j['place']),
+        items: _i(j['items']),
+        published: _i(j['published']),
       );
 }
 

@@ -2,16 +2,18 @@ import 'package:flutter/material.dart';
 import 'package:inteshar/app/theme.dart';
 import 'package:inteshar/core/utils/formatters.dart';
 import 'package:inteshar/features/suppliers/domain/nojoom_models.dart';
+import 'package:inteshar/features/suppliers/domain/supplier.dart';
 import 'package:inteshar/features/suppliers/presentation/nojoom_strings.dart';
 import 'package:inteshar/features/suppliers/presentation/nojoom_widgets.dart';
 import 'package:inteshar/shared/widgets/error_state.dart';
 import 'package:inteshar/shared/widgets/sheet_frame.dart';
 
-/// What HQ did with its Al-Rabiaa wallet and with the amounts it gives main agents of it, newest first (PROD-133).
+/// What HQ did with its wallet for a supplier and with the amounts it gives main agents of it, newest first (PROD-133).
 /// [load] is asked for the Baghdad days of the chosen period. [named]: the lines are of several agents, so each says
 /// whose it is. [mine]: a main agent reading its own.
 Future<void> showNojoomMoves(
   BuildContext context, {
+  required Supplier supplier,
   required String title,
   required Future<List<NojoomMove>> Function(String from, String to) load,
   bool named = false,
@@ -20,15 +22,16 @@ Future<void> showNojoomMoves(
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      builder: (_) => _MovesSheet(title: title, load: load, named: named, mine: mine),
+      builder: (_) => _MovesSheet(supplier: supplier, title: title, load: load, named: named, mine: mine),
     );
 
 class _MovesSheet extends StatefulWidget {
+  final Supplier supplier;
   final String title;
   final Future<List<NojoomMove>> Function(String from, String to) load;
   final bool named;
   final bool mine;
-  const _MovesSheet({required this.title, required this.load, required this.named, required this.mine});
+  const _MovesSheet({required this.supplier, required this.title, required this.load, required this.named, required this.mine});
 
   @override
   State<_MovesSheet> createState() => _MovesSheetState();
@@ -45,13 +48,14 @@ class _MovesSheetState extends State<_MovesSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final s = NojoomStrings.of(context);
+    final s = NojoomStrings.of(context, widget.supplier);
     final small = IntesharType.sans(13, color: Theme.of(context).colorScheme.onSurfaceVariant);
     return SheetFrame(
       title: s.moves,
       subtitle: widget.title,
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         NojoomPeriodChips(
+          words: s,
           value: _period,
           onChanged: (p) => setState(() {
             _period = p;

@@ -3,7 +3,7 @@
 #
 # Every route the backend controllers map: class @RequestMapping +
 # method @Get/@Post/@Put/@Patch/@DeleteMapping, comments stripped.
-# 208 distinct routes across 27 controllers.
+# 242 distinct routes across 30 controllers.
 #
 # The system_activity coverage test asserts each of these resolves to a
 # phrase in lib/features/system_activity/domain/log_phrase.dart, and
@@ -119,9 +119,32 @@
 /api/inventory/transfer
 /api/inventory/withdraw
 /api/live/bein-provinces
+/api/live/check
 /api/logs
 /api/logs/client
 /api/logs/read
+/api/masal/agents
+/api/masal/cards
+/api/masal/cards/company
+/api/masal/cards/publish
+/api/masal/cards/stock-first
+/api/masal/companies
+/api/masal/companies/open
+/api/masal/give
+/api/masal/groups
+/api/masal/me
+/api/masal/mine/moves
+/api/masal/mine/prices
+/api/masal/mine/report
+/api/masal/moves
+/api/masal/prices
+/api/masal/prices/accounts
+/api/masal/prices/losses
+/api/masal/prices/sync
+/api/masal/report
+/api/masal/take-back
+/api/masal/webhook
+/api/masal/whole
 /api/nojoom/agents
 /api/nojoom/cards
 /api/nojoom/cards/company
@@ -188,6 +211,17 @@
 /api/storage/upload
 /api/supplier/connection
 /api/supplier/low-below
+/api/supplier/masal/connection
+/api/supplier/masal/low-below
+/api/supplier/masal/orders
+/api/supplier/masal/orders/{id}/resolve
+/api/supplier/masal/reconcile
+/api/supplier/masal/status
+/api/supplier/masal/sync
+/api/supplier/masal/test
+/api/supplier/masal/wallet/add
+/api/supplier/masal/wallet/take-off
+/api/supplier/masal/wallet/use
 /api/supplier/nojoom/sync
 /api/supplier/offers
 /api/supplier/offers/map

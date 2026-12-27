@@ -19,7 +19,9 @@
 //   * method-level `@GetMapping` / `@PostMapping` / `@PutMapping` /
 //     `@PatchMapping` / `@DeleteMapping` give the suffix (bare = base path);
 //   * `value =` / `path =` attributes and `{"/a", "/b"}` arrays are understood;
-//   * comments are stripped first, so a commented-out mapping is NOT a route.
+//   * comments are stripped first, so a commented-out mapping is NOT a route;
+//   * a controller that `extends` another class of the backend also has that
+//     class's mappings, under its own base path (each supplier's desk).
 //
 // Known limitations (both are reported when the generator runs):
 //   * method-level `@RequestMapping` is not treated as a route — Spring accepts
@@ -130,7 +132,9 @@ RouteScan scanBackendRoutes(Directory backendSrc) {
   final unresolved = <String>[];
   var controllers = 0;
 
-  for (final file in _javaFiles(backendSrc)) {
+  final files = _javaFiles(backendSrc);
+  final byName = {for (final f in files) f.uri.pathSegments.last: f};
+  for (final file in files) {
     // Cheap pre-filter: only controllers are worth stripping and parsing.
     final raw = file.readAsStringSync();
     if (!raw.contains('@RestController') && !raw.contains('@Controller')) {
@@ -156,16 +160,18 @@ RouteScan scanBackendRoutes(Directory backendSrc) {
     }
 
     var found = 0;
-    for (final m in _verbMapping.allMatches(source)) {
-      final args = _annotationArgs(source, m.end);
-      final origin = '$name:${_lineAt(source, m.start)}';
-      final paths = _pathsOf(args);
-      if (paths.length == 1 && paths.first.isEmpty && _looksLikeExpression(args)) {
-        unresolved.add('$origin — ${args!.trim()}');
-      }
-      for (final p in paths) {
-        routes.add(BackendRoute(_joinRoute(base, p), m.group(1)!.toUpperCase(), origin));
-        found++;
+    for (final (where, code) in _withParents(name, source, byName)) {
+      for (final m in _verbMapping.allMatches(code)) {
+        final args = _annotationArgs(code, m.end);
+        final origin = '$where:${_lineAt(code, m.start)}';
+        final paths = _pathsOf(args);
+        if (paths.length == 1 && paths.first.isEmpty && _looksLikeExpression(args)) {
+          unresolved.add('$origin — ${args!.trim()}');
+        }
+        for (final p in paths) {
+          routes.add(BackendRoute(_joinRoute(base, p), m.group(1)!.toUpperCase(), origin));
+          found++;
+        }
       }
     }
 
@@ -306,6 +312,7 @@ Future<void> main(List<String> args) async {
 // ───────────────────────────── parsing internals ─────────────────────────────
 
 final RegExp _classDeclaration = RegExp(r'\bclass\s+\w+');
+final RegExp _parentClass = RegExp(r'\bclass\s+\w+(?:<[^>]*>)?\s+extends\s+(\w+)');
 final RegExp _requestMapping = RegExp(r'@RequestMapping\b');
 final RegExp _verbMapping = RegExp(r'@(Get|Post|Put|Patch|Delete)Mapping\b');
 final RegExp _namedArg = RegExp(r'^\s*(\w+)\s*=\s*([\s\S]*)$');
@@ -319,6 +326,22 @@ List<File> _javaFiles(Directory dir) {
       .where((f) => f.path.endsWith('.java'))
       .toList()
     ..sort((a, b) => a.path.compareTo(b.path));
+}
+
+/// A controller's own source and that of every class it extends, by file name.
+/// A class outside the backend's own source tree ends the walk.
+Iterable<(String, String)> _withParents(
+    String name, String source, Map<String, File> byName) sync* {
+  final seen = <String>{name};
+  yield (name, source);
+  var parent = _parentClass.firstMatch(source)?.group(1);
+  while (parent != null) {
+    final file = byName['$parent.java'];
+    if (file == null || !seen.add('$parent.java')) return;
+    final code = stripJavaComments(file.readAsStringSync());
+    yield ('$parent.java', code);
+    parent = _parentClass.firstMatch(code)?.group(1);
+  }
 }
 
 /// Blanks out `//` and `/* */` comments while preserving offsets/line numbers,

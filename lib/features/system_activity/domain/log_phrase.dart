@@ -67,6 +67,30 @@ const Map<String, (String, String)> _routes = {
   '/nojoom/cards': ('Al-Rabiaa card list', 'قائمة بطاقات الرابعة'),
   '/nojoom/report': ('Al-Rabiaa sales report', 'تقرير مبيعات الرابعة'),
 
+  // ── Asiacell's top-ups and bundles (PROD-057) — first for the same reason.
+  '/masal/me': ('Asiacell top-up amount (own)', 'مبلغ تعبئة آسياسيل (الحساب نفسه)'),
+  '/masal/mine/moves': ('Asiacell top-up amounts from HQ', 'مبالغ تعبئة آسياسيل من الإدارة'),
+  '/masal/mine/prices': ('Asiacell top-up prices (own)', 'أسعار تعبئة آسياسيل (الحساب نفسه)'),
+  '/masal/mine/report': ('Asiacell top-up sales report (own)', 'تقرير مبيعات تعبئة آسياسيل (الحساب نفسه)'),
+  '/masal/agents': ('Asiacell top-up amounts by main agent', 'مبالغ تعبئة آسياسيل حسب الوكيل'),
+  '/masal/give': ('Asiacell top-up amount given to a main agent', 'منح وكيل رئيسي مبلغاً من تعبئة آسياسيل'),
+  '/masal/take-back': ('Asiacell top-up amount taken back', 'استرجاع مبلغ تعبئة آسياسيل من وكيل'),
+  '/masal/whole': ('Selling from the whole Asiacell wallet switched', 'تغيير البيع من محفظة تعبئة آسياسيل كلها'),
+  '/masal/moves': ('Asiacell top-up amounts history', 'سجل مبالغ تعبئة آسياسيل'),
+  '/masal/prices/accounts': ('Asiacell top-up prices by agent', 'أسعار تعبئة آسياسيل حسب الوكيل'),
+  '/masal/prices/losses': ('Asiacell top-up prices below cost', 'أسعار تعبئة آسياسيل الخاسرة'),
+  '/masal/prices/sync': ('Asiacell top-up prices back to following', 'إرجاع أسعار تعبئة آسياسيل للمتابعة'),
+  '/masal/prices': ('Asiacell top-up prices', 'أسعار تعبئة آسياسيل'),
+  '/masal/companies/open': ('Asiacell top-up opened or closed', 'فتح تعبئة آسياسيل أو إغلاقها'),
+  '/masal/companies': ('Asiacell top-up opening checked', 'الاطلاع على فتح تعبئة آسياسيل'),
+  '/masal/cards/publish': ('Asiacell top-up or bundle put on sale or hidden', 'عرض تعبئة أو باقة من آسياسيل أو إخفاؤها'),
+  '/masal/cards/company': ('Asiacell top-up or bundle moved to another company', 'نقل تعبئة أو باقة من آسياسيل إلى شركة أخرى'),
+  '/masal/cards/stock-first': ('Uploaded cards set to sell first', 'تقديم بيع البطاقات المرفوعة'),
+  '/masal/cards': ('Asiacell top-ups and bundles', 'تعبئات آسياسيل وباقاتها'),
+  '/masal/groups': ('Asiacell bundle groups', 'مجموعات باقات آسياسيل'),
+  '/masal/report': ('Asiacell top-up sales report', 'تقرير مبيعات تعبئة آسياسيل'),
+  '/masal/webhook': ('Message from Masal', 'رسالة من ماسال'),
+
   // ── auth ────────────────────────────────────────────────────────────────
   '/auth/login': ('Login request', 'طلب تسجيل دخول'),
   '/auth/logout': ('Signed out', 'تسجيل خروج'),
@@ -135,6 +159,19 @@ const Map<String, (String, String)> _routes = {
   '/balance/grants': ('Transfer history', 'سجل التحويلات'),
   '/balance': ('Balance check', 'استعلام رصيد'),
 
+  // ── the link with Masal, for Asiacell's top-ups (PROD-057) ──────────────
+  '/supplier/masal/connection': ('Masal connected or disconnected', 'وصل ماسال أو فصلها'),
+  '/supplier/masal/test': ('Masal connection tested', 'اختبار الاتصال بماسال'),
+  '/supplier/masal/wallet/add': ('Added to HQ\'s Asiacell top-up amount', 'إضافة إلى مبلغ الإدارة لتعبئة آسياسيل'),
+  '/supplier/masal/wallet/take-off': ('Taken off HQ\'s Asiacell top-up amount', 'خصم من مبلغ الإدارة لتعبئة آسياسيل'),
+  '/supplier/masal/wallet/use': ('Asiacell top-up wallet that counts chosen', 'اختيار محفظة تعبئة آسياسيل المعتمدة'),
+  '/supplier/masal/low-below': ('Masal low-wallet alert set', 'ضبط تنبيه انخفاض محفظة ماسال'),
+  '/supplier/masal/sync': ('Masal\'s list read again', 'قراءة قائمة ماسال من جديد'),
+  '/supplier/masal/orders': ('Asiacell top-up sales', 'مبيعات تعبئة آسياسيل'),
+  '/supplier/masal/reconcile': ('Unconfirmed Asiacell top-ups checked', 'فحص تعبئات آسياسيل غير المؤكدة'),
+  '/supplier/masal/status': ('Masal status', 'حالة ماسال'),
+  '/live/check': ('Customer\'s number checked before a top-up', 'فحص رقم الزبون قبل التعبئة'),
+
   // ── the link with Al-Rabiaa (PROD-133) ──────────────────────────────────
   '/supplier/connection': ('Al-Rabiaa connected or disconnected', 'وصل الرابعة أو فصلها'),
   '/supplier/test': ('Al-Rabiaa connection tested', 'اختبار الاتصال بالرابعة'),
@@ -146,8 +183,6 @@ const Map<String, (String, String)> _routes = {
   '/supplier/offers/unmap': ('Al-Rabiaa card stopped in a governorate', 'إيقاف بيع بطاقة من الرابعة في محافظة'),
   '/supplier/offers/map': ('Al-Rabiaa card sold in a governorate', 'بيع بطاقة من الرابعة في محافظة'),
   '/supplier/offers': ('Al-Rabiaa offers', 'عروض الرابعة'),
-  // /api/supplier/orders/{id}/resolve — the only route ending in /resolve.
-  '/resolve': ('Al-Rabiaa sale settled by HQ', 'حسم عملية بيع من الرابعة'),
   '/supplier/orders': ('Al-Rabiaa sales', 'مبيعات الرابعة'),
   '/supplier/reconcile': ('Unconfirmed Al-Rabiaa sales checked', 'فحص مبيعات الرابعة غير المؤكدة'),
   '/supplier/simulator/faults': ('Simulator faults armed', 'تفعيل أعطال المحاكي'),
@@ -295,6 +330,8 @@ const Map<String, (String, String)> _routes = {
 /// Routes carrying an id in the middle, which `endsWith` can't match.
 const List<(String prefix, String suffix, String en, String ar)> _patterns = [
   ('/notifications/', '/read', 'Notification read', 'قراءة إشعار'),
+  ('/supplier/masal/orders/', '/resolve', 'Asiacell top-up sale settled by HQ', 'حسم عملية تعبئة آسياسيل'),
+  ('/supplier/orders/', '/resolve', 'Al-Rabiaa sale settled by HQ', 'حسم عملية بيع من الرابعة'),
 ];
 
 /// Path-prefix families where the tail varies (a settings key, a slider id).

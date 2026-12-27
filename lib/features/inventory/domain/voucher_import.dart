@@ -13,17 +13,17 @@ enum ImportFormat { newSew, other }
 /// PROD-015 part 3 (client, 19 Nov): the categories the upload screen offers for [format]. NEW = the categories of
 /// the companies marked «ملفات الرفع بصيغة NEW» ([newFormatCompanyIds]: Asiacell, Zain); OTHER = every other
 /// category, those with no company included. While no company is marked, both list every category, so nothing
-/// disappears before HQ sets the switch.
+/// disappears before HQ sets the switch. What is bought from a supplier at the moment of sale is never offered: no
+/// file of it exists, and the server refuses one (PROD-133).
 List<ProductDefinition> categoriesForFormat(
   List<ProductDefinition> defs,
   Set<String> newFormatCompanyIds,
   ImportFormat format,
 ) {
-  if (newFormatCompanyIds.isEmpty) return defs;
   final wantNew = format == ImportFormat.newSew;
   return [
     for (final d in defs)
-      if (newFormatCompanyIds.contains(d.companyId) == wantNew) d,
+      if (!d.isLive && (newFormatCompanyIds.isEmpty || newFormatCompanyIds.contains(d.companyId) == wantNew)) d,
   ];
 }
 

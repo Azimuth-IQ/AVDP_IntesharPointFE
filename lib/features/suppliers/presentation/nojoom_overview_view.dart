@@ -17,6 +17,7 @@ import 'package:inteshar/shared/widgets/app_snackbar.dart';
 import 'package:inteshar/shared/widgets/confirm_dialog.dart';
 import 'package:inteshar/shared/widgets/design_system.dart';
 import 'package:inteshar/shared/widgets/error_state.dart';
+import 'package:inteshar/shared/widgets/own_direction_text.dart';
 import 'package:inteshar/shared/widgets/responsive.dart';
 
 /// The words of the sales that need HQ, and of the test supplier. The rest are in [NojoomStrings].
@@ -596,10 +597,11 @@ class _NojoomOverviewViewState extends ConsumerState<NojoomOverviewView> {
           ),
           StampPill(label: s.status(o.status), color: color),
         ]),
+        // On a line of its own: an Arabic name in an English line turns the date and the price after it around.
+        if (o.sellerName != null || o.operatorPhone != null)
+          OwnDirectionText([o.sellerName, o.operatorPhone].nonNulls.join(' · '), style: IntesharType.sans(12, color: cs.onSurfaceVariant)),
         Text(
           [
-            if (o.sellerName != null) o.sellerName!,
-            if (o.operatorPhone != null) o.operatorPhone!,
             if (o.createdAt != null) Formatters.dateTime(o.createdAt!),
             if (o.sellerCharge > 0) Formatters.iqdOf(context, o.sellerCharge),
             if (o.cardId != null) '#${o.cardId}',

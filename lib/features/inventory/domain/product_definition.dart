@@ -110,9 +110,10 @@ class ProductDefinition {
 /// PROD-084: «الترتيب» as a sort key — a set order (1, 2, 3…) first, lowest first; unset (null/0) after them.
 int categoryOrderKey(int? order) => (order == null || order <= 0) ? 1 << 30 : order;
 
-/// PROD-084: the catalogue in HQ's order, then by name.
+/// PROD-084: the catalogue in HQ's order, then by name; what is bought from a supplier comes after the uploaded cards.
 List<ProductDefinition> orderDefinitions(Iterable<ProductDefinition> defs) => defs.toList()
   ..sort((a, b) {
+    if (a.isLive != b.isLive) return a.isLive ? 1 : -1;
     final byOrder = categoryOrderKey(a.displayOrder).compareTo(categoryOrderKey(b.displayOrder));
     return byOrder != 0 ? byOrder : a.name.toLowerCase().compareTo(b.name.toLowerCase());
   });

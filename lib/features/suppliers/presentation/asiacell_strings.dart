@@ -119,6 +119,8 @@ class AsiacellStrings extends NojoomStrings {
     ]) {
       if (text.startsWith(start)) return '${p(en, arT)}: ${_other(text.substring(start.length))}';
     }
+    const code = 'Masal: ';
+    if (text.startsWith(code)) return _code(text.substring(code.length));
     final cut = text.indexOf(' — ');
     final head = cut < 0 ? text : text.substring(0, cut);
     final said = switch (head) {
@@ -129,10 +131,24 @@ class AsiacellStrings extends NojoomStrings {
       'Never sent to the supplier' => p('It never reached Masal', 'لم تصل إلى ماسال'),
       'Not charged by the supplier' => p('Masal did not charge us for it', 'لم تحتسبها ماسال علينا'),
       'No answer from Masal' => p(head, 'لم تجب ماسال'),
+      'Masal cannot be reached' => p(head, 'لا يمكن الوصول إلى ماسال'),
+      'Masal\'s answer could not be read' => p(head, 'جواب ماسال غير مفهوم'),
       _ => null,
     };
     return said == null ? super.ended(text) : '$said${cut < 0 ? '' : text.substring(cut)}';
   }
+
+  /// Masal answers a sale it does not make with a code. The ones it documents are said in words; any other is shown as
+  /// it came, for HQ to ask Masal about.
+  String _code(String code) => switch (code) {
+        'INSUFFICIENT_BALANCE' || 'INSUFFICIENT_FUNDS' => p('Our wallet at Masal did not cover it', 'لم تغطّها محفظتنا لدى ماسال'),
+        'PRICE_CHANGED' || 'PRODUCT_PRICE_CHANGED' => p('Its price at Masal has changed', 'تغيّر سعرها لدى ماسال'),
+        'PRODUCT_UNAVAILABLE' || 'BUNDLE_PAUSED' => p('Masal does not offer it now', 'لا تعرضها ماسال الآن'),
+        'NOT_ELIGIBLE' || 'INVALID_MSISDN' => p('Asiacell does not accept it for this number', 'لا تقبلها آسياسيل لهذا الرقم'),
+        'IP_NOT_ALLOWED' || 'LAUNCH_REQUIRED' || 'HTTP 401' || 'HTTP 403' =>
+          p('Masal does not allow our account to sell', 'لا تسمح ماسال لحسابنا بالبيع'),
+        _ => p('Masal answered with the code $code', 'أجابت ماسال بالرمز $code'),
+      };
 
   /// What differs in Masal's record, as the server names it. Asiacell's own reasons stay as they are.
   String _other(String what) => switch (what) {

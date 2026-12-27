@@ -204,6 +204,23 @@ void main() {
     });
   });
 
+  testWidgets('why a sale did not go through is said in words; a code Masal does not document stays readable', (tester) async {
+    const codes = [
+      ('INSUFFICIENT_FUNDS', 'Our wallet at Masal did not cover it', 'لم تغطّها محفظتنا لدى ماسال'),
+      ('PRICE_CHANGED', 'Its price at Masal has changed', 'تغيّر سعرها لدى ماسال'),
+      ('BUNDLE_PAUSED', 'Masal does not offer it now', 'لا تعرضها ماسال الآن'),
+      ('NOT_ELIGIBLE', 'Asiacell does not accept it for this number', 'لا تقبلها آسياسيل لهذا الرقم'),
+      ('HTTP 403', 'Masal does not allow our account to sell', 'لا تسمح ماسال لحسابنا بالبيع'),
+      ('SOMETHING_NEW', 'Masal answered with the code SOMETHING_NEW', 'أجابت ماسال بالرمز SOMETHING_NEW'),
+    ];
+    for (final lang in ['en', 'ar']) {
+      await _open(tester, _server(recent: [for (final (code, _, _) in codes) _sale(code, 'FAILED', {'responseMessage': 'Masal: $code'})]), lang: lang);
+      for (final (code, en, arT) in codes) {
+        expect(find.text(lang == 'en' ? en : arT), findsOneWidget, reason: code);
+      }
+    }
+  });
+
   group('the top-ups and bundles', () {
     List<String> part(WidgetTester tester, String key) => texts(tester, byKey('asiacell-part-$key'));
 

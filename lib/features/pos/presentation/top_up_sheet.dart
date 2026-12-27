@@ -38,13 +38,9 @@ Future<bool> showTopUpSheet(BuildContext context, SellableSku item) async {
   return moved;
 }
 
-/// What stands for an item without a picture of its own: a bundle takes its family's.
-String? topUpPicture(SellableSku item) =>
-    (item.imageUrl ?? '').trim().isNotEmpty ? item.imageUrl : item.groupImageUrl;
-
-/// And with no picture at all: a top-up is its amount, a bundle the first letter of its name.
+/// What stands for an item without a picture of its own: a top-up is its amount, a bundle what sets it apart.
 Widget topUpArt(SellableSku item) =>
-    item.isTopUp && item.amount != null ? PosAmountArt(amount: item.amount!) : PosLetterArt(name: item.name);
+    item.isTopUp && item.amount != null ? PosAmountArt(amount: item.amount!) : PosWordsArt(words: bundleWords(item));
 
 enum _Step { number, confirm, selling, waiting, done }
 
@@ -316,7 +312,7 @@ class _TopUpSheetState extends ConsumerState<TopUpSheet> {
   List<Widget> _numberStep() {
     final cs = Theme.of(context).colorScheme;
     const width = 156.0;
-    final picture = (topUpPicture(_item) ?? '').trim();
+    final picture = (_item.imageUrl ?? '').trim();
     return [
       Center(
         child: ClipRRect(

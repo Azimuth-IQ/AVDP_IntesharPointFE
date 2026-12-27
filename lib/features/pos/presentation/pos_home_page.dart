@@ -684,7 +684,7 @@ class _PosHomePageState extends ConsumerState<PosHomePage> with WidgetsBindingOb
                             name: f.title(_ar),
                             imageUrl: f.imageUrl,
                             decodeWidth: width / cols,
-                            fallback: PosLetterArt(name: f.title(_ar)),
+                            fallback: PosWordsArt(words: f.title(_ar)),
                             onTap: () => setState(() => _family = f.key),
                           );
                         }
@@ -692,7 +692,7 @@ class _PosHomePageState extends ConsumerState<PosHomePage> with WidgetsBindingOb
                         if (s.byNumber) {
                           return PosPictureTile(
                             name: s.name,
-                            imageUrl: topUpPicture(s),
+                            imageUrl: s.imageUrl,
                             decodeWidth: width / cols,
                             fallback: topUpArt(s),
                             onTap: () => _showTopUp(s),

@@ -271,6 +271,39 @@ class PosAmountArt extends StatelessWidget {
       );
 }
 
+/// PROD-057: a bundle or a family without a picture of its own has its words on the tile, as Asiacell's cards do:
+/// «ماكس كارد», «50 GB شهرية». Never another one's picture: those carry an amount.
+class PosWordsArt extends StatelessWidget {
+  final String words;
+  const PosWordsArt({super.key, required this.words});
+
+  @override
+  Widget build(BuildContext context) => _BrandArt(
+        builder: (ink) => FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            child: Text(inTwoLines(words),
+                textAlign: TextAlign.center,
+                textDirection: readingDirection(words) ?? Directionality.of(context),
+                style: IntesharType.display(26, color: ink, w: IntesharWeight.black)),
+          ),
+        ),
+      );
+}
+
+/// [words] broken at the space nearest their middle, once they are too long for one line of a tile.
+String inTwoLines(String words) {
+  final text = words.trim();
+  if (text.length <= 7) return text;
+  final middle = text.length / 2;
+  var cut = -1;
+  for (var i = text.indexOf(' '); i >= 0; i = text.indexOf(' ', i + 1)) {
+    if (cut < 0 || (i - middle).abs() < (cut - middle).abs()) cut = i;
+  }
+  return cut < 0 ? text : '${text.substring(0, cut)}\n${text.substring(cut + 1)}';
+}
+
 /// No company logo: the brand colour fills the picture area, with the company's first letter.
 class PosLetterArt extends StatelessWidget {
   final String name;

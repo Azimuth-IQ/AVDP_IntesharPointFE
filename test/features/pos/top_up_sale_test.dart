@@ -100,6 +100,22 @@ void main() {
       expect(_tiles(tester), [_asiacell]);
     });
 
+    testWidgets('a bundle never borrows its family\'s picture: that one shows another amount', (tester) async {
+      final server = FakeServer(data: {
+        Endpoints.productSellable: (_) => [
+              for (final row in _list()) {...row, if (row['groupKey'] == 'ماكس كارد') 'groupImageUrl': 'https://x/max-25000.jpg'},
+            ],
+      });
+      await _openCompany(tester, server);
+      await tap(tester, byKey('pos-part-bundles'));
+      PosPictureTile tile(String name) => tester.widgetList<PosPictureTile>(find.byType(PosPictureTile)).firstWhere((t) => t.name == name);
+      expect(tile('ماكس كارد').imageUrl, 'https://x/max-25000.jpg');
+      expect(find.descendant(of: find.byWidget(tile('يوز')), matching: find.byType(PosWordsArt)), findsOneWidget);
+      await tap(tester, find.text('ماكس كارد'));
+      expect(tile('ماكس كارد 12,000').imageUrl, isNull);
+      expect((tile('ماكس كارد 12,000').fallback as PosWordsArt).words, '12,000');
+    });
+
     testWidgets('a company that only sells cards has no bar, and keeps its line under the name', (tester) async {
       final server = FakeServer(data: {Endpoints.productSellable: (_) => [_row('ASC-5000', 'آسياسيل 5000')]});
       await _openCompany(tester, server);

@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:inteshar/core/api/api_exception.dart';
 import 'package:inteshar/features/inventory/data/product_repository.dart';
 import 'package:inteshar/features/pos/domain/top_up.dart';
+import 'package:inteshar/features/pos/presentation/pos_tiles.dart' show inTwoLines;
 
 /// PROD-057: Asiacell's top-ups and bundles at the shop — the number, how the list is laid out, and what a shop is told.
 SellableSku _item(String sku, String? kind, {String? group, int order = 0, String? groupName}) => SellableSku(
@@ -59,6 +60,25 @@ void main() {
       expect(families.map((f) => f.key), ['yooz', 'max', '']);
       expect(families[1].bundles.map((s) => s.sku), ['M1', 'M2']);
       expect(families.last.title(false), 'Other bundles');
+    });
+
+    test('a bundle without a picture is known by what its family\'s name leaves', () {
+      String words(String name, String family, {String? hq}) =>
+          bundleWords(SellableSku(sku: 'x', name: name, price: 1, available: 1, affordable: 1, kind: 'bundle', groupKey: family, groupName: hq ?? family));
+      expect(words('فري سوشيال 50 GB شهرية', 'فري سوشيال'), '50 GB شهرية');
+      expect(words('ماكس كارد 60,000 الشهرية', 'ماكس كارد', hq: 'ماكس'), '60,000 الشهرية', reason: 'HQ renamed the family');
+      expect(words('باقة قطر 5 GB', 'التجوال'), 'باقة قطر 5 GB');
+      expect(words('يوز', 'يوز'), 'يوز');
+      expect(words('يوزر', 'يوز'), 'يوزر');
+    });
+
+    test('its words stand in two lines once they are long', () {
+      expect(inTwoLines('التجوال'), 'التجوال');
+      expect(inTwoLines('50 GB شهرية'), '50 GB\nشهرية');
+      expect(inTwoLines('ماكس كارد'), 'ماكس\nكارد');
+      expect(inTwoLines('60,000 الشهرية'), '60,000\nالشهرية');
+      expect(inTwoLines('إنترنت 4G غير محدود'), 'إنترنت 4G\nغير محدود');
+      expect(inTwoLines('  '), '');
     });
   });
 

@@ -78,6 +78,16 @@ class BundleFamily {
   String title(bool ar) => name.isNotEmpty ? name : (ar ? 'باقات أخرى' : 'Other bundles');
 }
 
+/// What tells [bundle] from the others of its family: «50 GB شهرية» of «فري سوشيال 50 GB شهرية».
+String bundleWords(SellableSku bundle) {
+  final name = bundle.name.trim();
+  for (final family in [bundle.groupKey, bundle.groupName]) {
+    final words = (family ?? '').trim();
+    if (words.isNotEmpty && name.startsWith('$words ')) return name.substring(words.length).trim();
+  }
+  return name;
+}
+
 /// The bundles in [rows] by family, in HQ's order; the ones with no family come last.
 List<BundleFamily> bundleFamilies(List<SellableSku> rows) {
   final byKey = <String, List<SellableSku>>{};

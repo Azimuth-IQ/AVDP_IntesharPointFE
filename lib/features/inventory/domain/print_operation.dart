@@ -28,6 +28,15 @@ class PrintOperation {
   /// The PINs were copied/shared as text rather than printed.
   bool get copied => printed && deliveredVia == 'COPY';
 
+  /// Bought from a supplier at the moment of sale: PENDING, UNKNOWN or REVIEW until it is known whether it went through.
+  final String? liveStatus;
+
+  /// This sale's own key: a [waiting] sale has no card yet, so it is asked about by this.
+  final String? clientRef;
+
+  /// The supplier has not answered for certain: the money is held, and there is nothing to print yet.
+  bool get waiting => liveStatus == 'PENDING' || liveStatus == 'UNKNOWN' || liveStatus == 'REVIEW';
+
   const PrintOperation({
     required this.id,
     required this.receiptNo,
@@ -46,6 +55,8 @@ class PrintOperation {
     this.soldPrice,
     this.printed = false,
     this.deliveredVia,
+    this.liveStatus,
+    this.clientRef,
   });
 
   factory PrintOperation.fromJson(Map<String, dynamic> j) => PrintOperation(
@@ -66,5 +77,7 @@ class PrintOperation {
         soldPrice: (j['soldPrice'] as num?)?.toDouble(),
         printed: j['printed'] as bool? ?? false,
         deliveredVia: j['deliveredVia'] as String?,
+        liveStatus: j['liveStatus'] as String?,
+        clientRef: j['idempotencyKey'] as String?,
       );
 }

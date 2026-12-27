@@ -5,6 +5,7 @@ import 'package:inteshar/core/api/api_exception.dart';
 import 'package:inteshar/core/api/endpoints.dart';
 import 'package:inteshar/features/pos/application/pos_pin_controller.dart';
 import 'package:inteshar/features/pos/presentation/pos_home_page.dart';
+import 'package:inteshar/features/pos/presentation/pos_sales_panel.dart';
 import 'package:inteshar/features/pos/presentation/pos_statement_panel.dart';
 
 import 'rabiaa_kit.dart';
@@ -118,6 +119,52 @@ void main() {
     await _openCard(tester, server);
     await tap(tester, find.text('Sell & reveal'));
     expect(server.posted.map((r) => r.path), [Endpoints.productDraw]);
+  });
+
+  group('a sale the supplier had not answered for, in «التقارير»', () {
+    Map<String, Object?> row({String? live}) => {
+          'id': 'op-1', 'receiptNo': 7, 'storeId': 'me', 'sku': 'NJ-1M', 'productName': 'Nojoom Alrabiaa 1 Month',
+          'createdAt': '2026-12-27T10:00:00Z', 'soldPrice': 25000, 'printed': false, 'idempotencyKey': 'draw-NJ-1M-1',
+          'liveStatus': live, if (live == null) 'serialNumber': 'NJ-501', if (live == null) 'productId': 'live-1',
+        };
+    FakeServer reports(String? live, Object? Function() sale) => FakeServer(data: {
+          Endpoints.productPrintOperations: (_) => [row(live: live)],
+          Endpoints.productPrintOperationsSummary: (_) => {'cards': 1, 'total': 25000.0, 'notPrinted': live == null ? 1 : 0},
+        }, answer: {Endpoints.productDrawRecover: (_) => sale()});
+    Future<void> show(WidgetTester tester, FakeServer server) =>
+        open(tester, server, const PosSalesPanel(), session: () => FakeSession(type: 'STORE'));
+
+    testWidgets('it is asked about by its own key, and its card opens once it has one', (tester) async {
+      final server = reports('UNKNOWN', _sold);
+      await show(tester, server);
+      expect(find.text('Waiting for confirmation'), findsOneWidget);
+      expect(find.text('Not printed'), findsOneWidget, reason: 'only the filter: there is nothing to print yet');
+      expect(find.textContaining('SN'), findsNothing);
+      await tap(tester, find.text('Check now'));
+      expect(server.posted.map((r) => r.path), [Endpoints.productDrawRecover]);
+      expect(server.queries.single, {'clientRef': 'draw-NJ-1M-1'});
+      expect(find.text(_code), findsOneWidget);
+    });
+
+    testWidgets('still no answer, or given back: the shop is told which', (tester) async {
+      for (final (failure, said) in [
+        (ApiException('SALE_PROCESSING — not confirmed yet', 202), 'Do not sell it again'),
+        (ApiException('SALE_FAILED — refunded', 409), 'nothing was taken from your balance'),
+        (ApiException('No sale found to recover', 404), 'nothing was taken from your balance'),
+      ]) {
+        await show(tester, reports('PENDING', () => throw failure));
+        await tap(tester, find.text('Check now'));
+        expect(find.textContaining(said), findsOneWidget, reason: failure.message);
+      }
+    });
+
+    testWidgets('it is not among the ones to print again; a sold card is', (tester) async {
+      for (final (live, shown) in [('REVIEW', findsNothing), (null, findsOneWidget)]) {
+        await show(tester, reports(live, _sold));
+        await tap(tester, find.widgetWithText(FilterChip, 'Not printed'));
+        expect(find.textContaining('Nojoom Alrabiaa 1 Month'), shown, reason: '$live');
+      }
+    });
   });
 
   testWidgets('the shop\'s statement gives a card\'s whole name, also where its price came back', (tester) async {

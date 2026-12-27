@@ -204,6 +204,13 @@ void main() {
     });
   });
 
+  testWidgets('while Masal is silent, HQ reads why in its own language', (tester) async {
+    final silent = _server(status: _status({'downSince': '2026-12-27T12:00:00Z', 'okAt': '2026-12-27T11:59:00Z', 'lastError': 'No answer from Masal'}));
+    await open(tester, silent, _page, session: _hq, lang: 'ar');
+    expect(find.text('لم تجب ماسال'), findsOneWidget);
+    expect(find.textContaining('No answer'), findsNothing);
+  });
+
   testWidgets('why a sale did not go through is said in words; a code Masal does not document stays readable', (tester) async {
     const codes = [
       ('INSUFFICIENT_FUNDS', 'Our wallet at Masal did not cover it', 'لم تغطّها محفظتنا لدى ماسال'),

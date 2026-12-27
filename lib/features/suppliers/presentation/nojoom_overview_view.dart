@@ -387,7 +387,7 @@ class _NojoomOverviewViewState extends ConsumerState<NojoomOverviewView> {
           const SizedBox(height: 4),
           Text(s.asked(at(st.checkedAt!), st.connected && st.down ? null : st.latencyMs), style: small),
         ],
-        if (st.connected && st.down && (st.lastError ?? '').isNotEmpty) Text(st.lastError!, style: small),
+        if (st.connected && st.down && (st.lastError ?? '').isNotEmpty) Text(s.ended(st.lastError!), style: small),
         if (!st.simulated && !st.keySet) ...[
           const SizedBox(height: 6),
           NojoomNote(s.noKey, color: context.status.danger),

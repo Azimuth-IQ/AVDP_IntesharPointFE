@@ -76,6 +76,9 @@ PosSaleFailure posSaleFailure(
   );
 }
 
+/// A supplier's sale did not go through after all, and its money is back in the shop's balance.
+bool saleGivenBack(Object? e) => ApiException.from(e)?.message.trim().startsWith('SALE_FAILED') ?? false;
+
 /// Supplier (live) sales answer with a code at the start of the message
 /// (`AGENT_STOCK_EMPTY — …`). The backend text is English; the counter needs Arabic and
 /// one exact instruction, so each code gets its own words here. Null for anything

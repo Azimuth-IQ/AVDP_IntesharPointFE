@@ -28,6 +28,22 @@ class PrintOperation {
   /// The PINs were copied/shared as text rather than printed.
   bool get copied => printed && deliveredVia == 'COPY';
 
+  /// PROD-057: `recharge` or `bundle` = sold to the customer's number, [sentTo] (masked: +9647•••••1234), with no card
+  /// behind it. Null = a card; a BeIN card has its subscriber's number there.
+  final String? kind;
+  final String? sentTo;
+
+  bool get byNumber => kind != null;
+
+  /// Bought from a supplier at the moment of sale: PENDING, UNKNOWN or REVIEW until it is known whether it went through.
+  final String? liveStatus;
+
+  /// This sale's own key: a [waiting] sale has no card yet, so it is asked about by this.
+  final String? clientRef;
+
+  /// The supplier has not answered for certain: the money is held, and there is nothing to print yet.
+  bool get waiting => liveStatus == 'PENDING' || liveStatus == 'UNKNOWN' || liveStatus == 'REVIEW';
+
   const PrintOperation({
     required this.id,
     required this.receiptNo,
@@ -46,6 +62,10 @@ class PrintOperation {
     this.soldPrice,
     this.printed = false,
     this.deliveredVia,
+    this.kind,
+    this.sentTo,
+    this.liveStatus,
+    this.clientRef,
   });
 
   factory PrintOperation.fromJson(Map<String, dynamic> j) => PrintOperation(
@@ -66,5 +86,9 @@ class PrintOperation {
         soldPrice: (j['soldPrice'] as num?)?.toDouble(),
         printed: j['printed'] as bool? ?? false,
         deliveredVia: j['deliveredVia'] as String?,
+        kind: j['kind'] as String?,
+        sentTo: j['sentTo'] as String?,
+        liveStatus: j['liveStatus'] as String?,
+        clientRef: j['idempotencyKey'] as String?,
       );
 }

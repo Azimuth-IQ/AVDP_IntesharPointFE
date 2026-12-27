@@ -29,6 +29,10 @@ String? e164IraqiMobile(String? raw) {
   return RegExp(r'^7\d{9}$').hasMatch(n) ? '+964$n' : null;
 }
 
+/// [text] with its Arabic-Indic and Eastern Arabic-Indic digits as 0-9; everything else as it is.
+String westernDigits(String text) =>
+    String.fromCharCodes([for (final rune in text.runes) _digit(rune) == null ? rune : 0x30 + _digit(rune)!]);
+
 /// 0-9 for ASCII, Arabic-Indic (٠-٩) and Eastern Arabic-Indic (۰-۹) digits.
 int? _digit(int rune) {
   if (rune >= 0x30 && rune <= 0x39) return rune - 0x30;

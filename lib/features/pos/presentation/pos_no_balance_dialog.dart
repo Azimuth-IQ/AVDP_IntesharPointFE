@@ -18,7 +18,10 @@ class PosNoBalanceDialog extends StatelessWidget {
   /// The shop's balance now; null when it could not be read (the line is then left out).
   final num? balance;
 
-  const PosNoBalanceDialog({super.key, required this.price, this.balance});
+  /// PROD-057: a top-up or bundle, which is not a card.
+  final bool topUp;
+
+  const PosNoBalanceDialog({super.key, required this.price, this.balance, this.topUp = false});
 
   @override
   Widget build(BuildContext context) {
@@ -52,14 +55,19 @@ class PosNoBalanceDialog extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          line(ar ? 'سعر البطاقة' : 'Card price', Formatters.iqdOf(context, price), strong: false),
+          line(topUp ? (ar ? 'السعر' : 'Price') : (ar ? 'سعر البطاقة' : 'Card price'), Formatters.iqdOf(context, price),
+              strong: false),
           if (balance != null)
             line(ar ? 'رصيدك' : 'Your balance', Formatters.iqdOf(context, balance), strong: true),
           const SizedBox(height: 12),
           Text(
-            ar
-                ? 'البطاقة متوفرة، لكن رصيدك أقل من سعرها. اطلب رصيداً من وكيلك ثم حاول مرة ثانية.'
-                : 'The card is in stock, but your balance is less than its price. Ask your agent for balance, then try again.',
+            topUp
+                ? (ar
+                    ? 'رصيدك أقل من السعر. اطلب رصيداً من وكيلك ثم حاول مرة ثانية.'
+                    : 'Your balance is less than the price. Ask your agent for balance, then try again.')
+                : ar
+                    ? 'البطاقة متوفرة، لكن رصيدك أقل من سعرها. اطلب رصيداً من وكيلك ثم حاول مرة ثانية.'
+                    : 'The card is in stock, but your balance is less than its price. Ask your agent for balance, then try again.',
             textAlign: TextAlign.center,
             style: IntesharType.codec(size: 15, height: 1.45, w: FontWeight.w700, color: cs.onSurface),
           ),
@@ -80,8 +88,8 @@ class PosNoBalanceDialog extends StatelessWidget {
 }
 
 /// Shows [PosNoBalanceDialog] and completes when the shop closes it.
-Future<void> showPosNoBalanceDialog(BuildContext context, {required num price, num? balance}) =>
+Future<void> showPosNoBalanceDialog(BuildContext context, {required num price, num? balance, bool topUp = false}) =>
     showDialog<void>(
       context: context,
-      builder: (_) => PosNoBalanceDialog(price: price, balance: balance),
+      builder: (_) => PosNoBalanceDialog(price: price, balance: balance, topUp: topUp),
     );

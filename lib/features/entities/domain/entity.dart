@@ -353,7 +353,10 @@ class Entity {
   /// (SUPPLIER_ENABLED). Gates everything about Al-Rabiaa's cards.
   final bool suppliersEnabled;
 
-  const Entity({required this.id, required this.meta, this.profile, this.parent = '', required this.type, this.childrenIds = const [], this.productsIds = const [], this.users = const [], this.active = true, this.allowedCapabilities, this.effectiveCapabilities, this.hiddenFeatures, this.effectiveHiddenFeatures = const [], this.pushToken = '', this.pushBaseUrl = '', this.hostName = '', this.suppliersEnabled = false});
+  /// From `/entity/me`: Asiacell's top-ups and bundles are switched on server-side (MASAL_ENABLED, PROD-057).
+  final bool topUpsEnabled;
+
+  const Entity({required this.id, required this.meta, this.profile, this.parent = '', required this.type, this.childrenIds = const [], this.productsIds = const [], this.users = const [], this.active = true, this.allowedCapabilities, this.effectiveCapabilities, this.hiddenFeatures, this.effectiveHiddenFeatures = const [], this.pushToken = '', this.pushBaseUrl = '', this.hostName = '', this.suppliersEnabled = false, this.topUpsEnabled = false});
 
   /// The users still in service — [users] minus the archived ones (UX-156).
   ///
@@ -394,6 +397,7 @@ class Entity {
     pushBaseUrl: j['pushBaseUrl'] as String? ?? '',
     hostName: j['hostName'] as String? ?? '',
     suppliersEnabled: j['suppliersEnabled'] == true,
+    topUpsEnabled: j['topUpsEnabled'] == true,
   );
 
   Map<String, dynamic> toJson({bool includeUsers = false}) {

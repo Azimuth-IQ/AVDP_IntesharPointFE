@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:inteshar/app/theme.dart';
 import 'package:inteshar/core/api/api_client.dart';
+import 'package:inteshar/core/api/api_exception.dart';
 import 'package:inteshar/core/api/error_mapper.dart';
 import 'package:inteshar/l10n/app_localizations.dart';
 import 'package:inteshar/core/printing/print_queue.dart';
@@ -21,7 +22,10 @@ import 'package:inteshar/features/entities/domain/entity_type.dart';
 import 'package:inteshar/features/inventory/data/product_repository.dart';
 import 'package:inteshar/features/inventory/domain/print_operation.dart';
 import 'package:inteshar/features/pos/domain/pos_report_summary.dart';
+import 'package:inteshar/features/pos/domain/sale_error.dart';
 import 'package:inteshar/features/pos/presentation/print_queue_indicator.dart';
+import 'package:inteshar/features/pos/presentation/top_up_receipt_view.dart';
+import 'package:inteshar/shared/widgets/brand_cta.dart';
 import 'package:inteshar/shared/widgets/design_system.dart';
 import 'package:inteshar/shared/widgets/error_state.dart';
 import 'package:inteshar/shared/widgets/own_direction_text.dart';
@@ -371,6 +375,47 @@ class _PosSalesPanelState extends ConsumerState<PosSalesPanel> {
     _load();
   }
 
+  /// PROD-133: asks what became of a sale the supplier had not answered for. It has no card yet, so it is found by its own
+  /// key; it is never sold again. Once it went through, its card or receipt opens like any other.
+  Future<void> _lookUp(PrintOperation op) async {
+    if (_busyOpId == op.id) return;
+    setState(() => _busyOpId = op.id);
+    final messenger = ScaffoldMessenger.of(context);
+    final ar = Localizations.localeOf(context).languageCode == 'ar';
+    void say(String text) => messenger.showSnackBar(SnackBar(content: Text(text)));
+    try {
+      final sold = await ProductRepository(ref.read(apiClientProvider)).drawRecover(clientRef: op.clientRef);
+      if (!mounted) return;
+      await _openSold(op, sold);
+      if (mounted) await _load();
+    } catch (e) {
+      if (!mounted) return;
+      final status = ApiException.from(e)?.statusCode;
+      if (saleGivenBack(e) || status == 404) {
+        say(ar ? 'لم تتم هذه العملية، ولم يُخصم أي مبلغ من رصيدك.' : 'This sale did not go through; nothing was taken from your balance.');
+        await _load();
+      } else if (status == 202) {
+        say(ar ? 'لم يصل الجواب بعد. لا تبعها مرة ثانية، وتحقق منها بعد قليل.' : 'No answer yet. Do not sell it again; check it in a while.');
+      } else {
+        say(friendlyError(e, context));
+      }
+    } finally {
+      if (mounted) setState(() => _busyOpId = null);
+    }
+  }
+
+  /// A sale read again: a card with its code, or (PROD-057) what went to a customer's number, which has none.
+  Future<void> _openSold(PrintOperation op, RevealResult sold) {
+    setState(() => _busyOpId = null); // it is here: nothing spins behind the sheet
+    return showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (_) => op.byNumber
+          ? _TopUpSheet(sale: sold, op: op, onPrinted: _load)
+          : _ReprintSheet(recovered: sold, op: op, onPrinted: _load),
+    );
+  }
+
   /// Re-serves the SAME sale (recover — no new card, no new debit) and offers
   /// print / copy / share on the recovered code.
   Future<void> _reprint(PrintOperation op) async {
@@ -383,11 +428,7 @@ class _PosSalesPanelState extends ConsumerState<PosSalesPanel> {
       final repo = ProductRepository(ref.read(apiClientProvider));
       final recovered = await repo.drawRecover(productId: op.productId);
       if (!mounted) return;
-      await showModalBottomSheet<void>(
-        context: context,
-        isScrollControlled: true,
-        builder: (_) => _ReprintSheet(recovered: recovered, op: op, onPrinted: _load),
-      );
+      await _openSold(op, recovered);
     } catch (e) {
       if (mounted) {
         messenger.showSnackBar(SnackBar(content: Text(friendlyError(e, context))));
@@ -406,7 +447,7 @@ class _PosSalesPanelState extends ConsumerState<PosSalesPanel> {
     // The "not printed" filter belongs to the window view; a search must return
     // what it found, not a silently narrowed subset of it.
     final shown =
-        (_notPrintedOnly && !_searching) ? _ops.where((o) => !o.printed).toList() : _ops;
+        (_notPrintedOnly && !_searching) ? _ops.where((o) => !o.printed && !o.waiting).toList() : _ops;
     return RefreshIndicator(
       onRefresh: _load,
       child: ListView(
@@ -789,7 +830,10 @@ class _PosSalesPanelState extends ConsumerState<PosSalesPanel> {
                   overflow: TextOverflow.ellipsis,
                   style: IntesharType.sans(14, color: cs.onSurface, w: FontWeight.w700)),
             ),
-            if (!op.printed)
+            if (op.waiting)
+              // PROD-133: the supplier has not answered: there is nothing to print yet, and it may still not go through.
+              StampPill(label: ar ? 'بانتظار التأكيد' : 'Waiting for confirmation', color: context.status.warn)
+            else if (!op.printed)
               StampPill(
                   label: ar ? 'لم تتم الطباعة' : 'Not printed',
                   color: context.status.danger)
@@ -801,8 +845,14 @@ class _PosSalesPanelState extends ConsumerState<PosSalesPanel> {
           // UX-147: the serial is the string an operator reads ALOUD to their
           // agent to trace a card — 11.5px was the smallest type in this panel
           // and it carried the one value that has to be transcribed exactly.
-          Text('SN ${op.serialNumber}',
-              style: IntesharType.mono(14, color: cs.onSurface, w: FontWeight.w600)),
+          if (op.byNumber)
+            // PROD-057: no card. The number is masked in the list; the sale's own sheet shows it whole.
+            Text(op.sentTo ?? '',
+                textDirection: TextDirection.ltr,
+                style: IntesharType.mono(14, color: cs.onSurface, w: FontWeight.w600))
+          else if (op.serialNumber.isNotEmpty)
+            Text('SN ${op.serialNumber}',
+                style: IntesharType.mono(14, color: cs.onSurface, w: FontWeight.w600)),
           Row(children: [
             Expanded(
                 child: Text(when,
@@ -815,19 +865,73 @@ class _PosSalesPanelState extends ConsumerState<PosSalesPanel> {
           Align(
             alignment: AlignmentDirectional.centerEnd,
             child: OutlinedButton.icon(
-              onPressed: busy ? null : () => _reprint(op),
+              onPressed: busy ? null : () => op.waiting ? _lookUp(op) : _reprint(op),
               icon: busy
                   ? const SizedBox(
                       width: 14,
                       height: 14,
                       child: CircularProgressIndicator(strokeWidth: 2))
-                  : const Icon(Icons.print_outlined, size: 16),
-              label: Text(busy
-                  ? (ar ? 'جارٍ التحضير…' : 'Preparing…')
-                  : (ar ? 'إعادة طباعة / مشاركة' : 'Reprint / share')),
+                  : Icon(op.waiting ? Icons.refresh : Icons.print_outlined, size: 16),
+              label: Text(op.waiting
+                  ? (busy ? (ar ? 'جارٍ التحقق…' : 'Checking…') : (ar ? 'تحقق الآن' : 'Check now'))
+                  : busy
+                      ? (ar ? 'جارٍ التحضير…' : 'Preparing…')
+                      : (ar ? 'إعادة طباعة / مشاركة' : 'Reprint / share')),
             ),
           ),
         ]),
+      ),
+    );
+  }
+}
+
+/// PROD-057: a top-up or bundle read again — its receipt, to print or to share.
+class _TopUpSheet extends ConsumerWidget {
+  const _TopUpSheet({required this.sale, required this.op, required this.onPrinted});
+  final RevealResult sale;
+  final PrintOperation op;
+  final VoidCallback onPrinted;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final ar = Localizations.localeOf(context).languageCode == 'ar';
+    final soldAt = Formatters.baghdadIso(op.createdAt);
+    return SheetFrame(
+      eyebrow: ar ? 'الوصل' : 'Receipt',
+      title: topUpName(sale),
+      child: TopUpReceiptView(
+        sale: sale,
+        soldAt: soldAt,
+        onPrinted: () {
+          onPrinted();
+          if (!context.mounted) return;
+          showPrintedSnack(
+              messenger: ScaffoldMessenger.of(context),
+              ar: ar,
+              message: ar ? 'تمت الطباعة' : 'Printed',
+              repo: ProductRepository(ref.read(apiClientProvider)),
+              printer: ref.read(printerServiceProvider.notifier),
+              operationIds: [sale.operationId ?? op.id]);
+          Navigator.pop(context);
+        },
+        second: BrandCTAButton(
+          label: ar ? 'مشاركة' : 'Share',
+          leading: Icons.share_outlined,
+          variant: BrandCTAVariant.outline,
+          onPressed: () async {
+            final text = topUpShareText(sale,
+                soldAt: soldAt, shop: ref.read(authStateProvider).signedIn?.entity.meta.name ?? '', ar: ar);
+            try {
+              await SharePlus.instance.share(ShareParams(text: text));
+            } catch (_) {
+              await Clipboard.setData(ClipboardData(text: text));
+              if (context.mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                    content: Text(ar ? 'نُسخ الوصل: الصقه في أي تطبيق' : 'Receipt copied: paste it anywhere')));
+              }
+            }
+          },
+        ),
       ),
     );
   }

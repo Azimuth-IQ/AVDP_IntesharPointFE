@@ -164,6 +164,9 @@ class Endpoints {
   static const nojoomCardCompany = '/api/nojoom/cards/company';
   static const nojoomStockFirst = '/api/nojoom/cards/stock-first';
   static const nojoomReport = '/api/nojoom/report';
+  // Asiacell's top-ups and bundles (PROD-057) have the calls above and most of those below under their own address: see
+  // `Supplier.at`. Only the families of the bundles are theirs alone.
+  static const masalGroups = '/api/masal/groups';
   // HQ: the connection to the supplier the live cards are bought from at the moment of sale.
   static const supplierStatus = '/api/supplier/status';
   static const supplierConnection = '/api/supplier/connection';
@@ -188,6 +191,7 @@ class Endpoints {
   static const supplierSimulatorWallet = '/api/supplier/simulator/wallet'; // PROD-133
   // What a shop needs to sell a supplier card (any signed-in account).
   static const liveBeinProvinces = '/api/live/bein-provinces';
+  static const liveCheck = '/api/live/check'; // PROD-057: whether the customer's number takes this top-up or bundle
   static const balanceGrant = '/api/balance/grant';
   static const balanceGrants = '/api/balance/grants';
   /// PROD-137: what each of a list of accounts has left (the rows a page shows), and the credit of the accounts

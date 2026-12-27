@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:inteshar/app/theme.dart';
+import 'package:inteshar/core/utils/formatters.dart';
 import 'package:inteshar/core/utils/image_decode.dart';
+import 'package:inteshar/features/pos/domain/top_up.dart';
 import 'package:inteshar/shared/widgets/design_system.dart';
 import 'package:inteshar/shared/widgets/own_direction_text.dart';
 import 'package:inteshar/shared/widgets/responsive.dart';
@@ -199,6 +201,76 @@ class _Notice extends StatelessWidget {
   }
 }
 
+/// PROD-057: «بطاقات | تعبئة رصيد | باقات» under a company's name, the part on screen in the brand's colour.
+class PosPartBar extends StatelessWidget {
+  final List<PosPart> parts;
+  final PosPart selected;
+  final ValueChanged<PosPart> onSelected;
+  const PosPartBar({super.key, required this.parts, required this.selected, required this.onSelected});
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final brand = context.tones.brand;
+    final ar = Localizations.localeOf(context).languageCode == 'ar';
+    return Container(
+      padding: const EdgeInsets.all(5),
+      decoration: BoxDecoration(color: cs.surfaceContainerHighest, borderRadius: BorderRadius.circular(IntesharRadii.lg)),
+      child: Row(children: [
+        for (final part in parts)
+          Expanded(
+            child: Semantics(
+              button: true,
+              selected: part == selected,
+              child: InkWell(
+                key: ValueKey('pos-part-${part.name}'),
+                borderRadius: BorderRadius.circular(IntesharRadii.md),
+                onTap: () => onSelected(part),
+                child: Container(
+                  constraints: const BoxConstraints(minHeight: 48),
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: part == selected ? brand : null,
+                    borderRadius: BorderRadius.circular(IntesharRadii.md),
+                  ),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(part.label(ar),
+                        maxLines: 1,
+                        style: IntesharType.codec(
+                            size: 16,
+                            w: part == selected ? FontWeight.w900 : FontWeight.w700,
+                            color: part == selected ? legibleOn(brand) : cs.onSurfaceVariant)),
+                  ),
+                ),
+              ),
+            ),
+          ),
+      ]),
+    );
+  }
+}
+
+/// PROD-057: a credit top-up without a picture shows its amount, which is all that tells one from another.
+class PosAmountArt extends StatelessWidget {
+  final num amount;
+  const PosAmountArt({super.key, required this.amount});
+
+  @override
+  Widget build(BuildContext context) => _BrandArt(
+        // It shrinks to fit: «100,000» on a small tile.
+        builder: (ink) => FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            child: Text(Formatters.money(amount),
+                textDirection: TextDirection.ltr, style: IntesharType.display(30, color: ink, w: IntesharWeight.black)),
+          ),
+        ),
+      );
+}
+
 /// No company logo: the brand colour fills the picture area, with the company's first letter.
 class PosLetterArt extends StatelessWidget {
   final String name;
@@ -206,9 +278,21 @@ class PosLetterArt extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final letter = name.trim().isEmpty ? '?' : name.trim().substring(0, 1).toUpperCase();
+    return _BrandArt(
+      builder: (ink) => Text(letter, style: IntesharType.display(36, color: ink, w: IntesharWeight.black)),
+    );
+  }
+}
+
+class _BrandArt extends StatelessWidget {
+  final Widget Function(Color ink) builder;
+  const _BrandArt({required this.builder});
+
+  @override
+  Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final mid = Color.lerp(cs.primary, cs.onPrimaryContainer, 0.5)!;
-    final letter = name.trim().isEmpty ? '?' : name.trim().substring(0, 1).toUpperCase();
     return Container(
       decoration: BoxDecoration(
         gradient: LinearGradient(
@@ -218,7 +302,7 @@ class PosLetterArt extends StatelessWidget {
         ),
       ),
       alignment: Alignment.center,
-      child: Text(letter, style: IntesharType.display(36, color: legibleOn(mid), w: IntesharWeight.black)),
+      child: builder(legibleOn(mid)),
     );
   }
 }

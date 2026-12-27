@@ -103,6 +103,13 @@ class RevealResult {
   /// A BeIN Premium card: whether the subscription went through (success | failed |
   /// pending); null for every other card.
   final String? beinStatus;
+
+  /// PROD-057: a top-up (`recharge`) or `bundle` — the number it went to (+9647…); both null for a card, which has a
+  /// code instead.
+  final String? customerPhone;
+  final String? kind;
+
+  bool get isBundle => kind == 'bundle';
   const RevealResult({
     required this.product,
     this.receiptNo = 0,
@@ -112,6 +119,8 @@ class RevealResult {
     this.companyName,
     this.categoryName,
     this.beinStatus,
+    this.customerPhone,
+    this.kind,
   });
 }
 
@@ -172,6 +181,23 @@ class SellableSku {
 
   /// A BeIN Premium card: the sale needs the subscriber's name, phone and BeIN province.
   final bool subscriberRequired;
+
+  /// PROD-057: null = a card. `recharge` (credit) and `bundle` go straight to the customer's number: there is no card
+  /// and no code. [amount] = what it gives by Asiacell's own list; the shop pays [price].
+  final String? kind;
+  final num? amount;
+
+  /// The family a bundle belongs to («ماكس كارد»), with HQ's name, picture and place for it.
+  final String? groupKey;
+  final String? groupName;
+  final String? groupImageUrl;
+  final int groupOrder;
+
+  bool get isTopUp => kind == 'recharge';
+  bool get isBundle => kind == 'bundle';
+
+  /// Sold to a customer's number, not as a card.
+  bool get byNumber => isTopUp || isBundle;
   const SellableSku({
     required this.sku,
     required this.name,
@@ -186,6 +212,12 @@ class SellableSku {
     this.affordable = 0,
     this.live = false,
     this.subscriberRequired = false,
+    this.kind,
+    this.amount,
+    this.groupKey,
+    this.groupName,
+    this.groupImageUrl,
+    this.groupOrder = 0,
   });
 
   factory SellableSku.fromJson(Map<String, dynamic> m) => SellableSku(
@@ -202,6 +234,12 @@ class SellableSku {
         affordable: (m['affordable'] as num?)?.toInt() ?? 0,
         live: m['live'] == true,
         subscriberRequired: m['subscriberRequired'] == true,
+        kind: m['kind'] as String?,
+        amount: m['amount'] as num?,
+        groupKey: m['groupKey'] as String?,
+        groupName: m['groupName'] as String?,
+        groupImageUrl: m['groupImageUrl'] as String?,
+        groupOrder: (m['groupOrder'] as num?)?.toInt() ?? 0,
       );
 }
 
@@ -346,12 +384,12 @@ class ProductRepository {
   /// can afford. Pass [entityId] to view another account (HQ/ancestor); omit for the
   /// caller's own. Calls `GET /api/inventory/product/sellable`.
   ///
-  /// `live` tells the server that this app can sell the supplier's cards (PROD-133): an app that doesn't say so is
-  /// never sent them.
+  /// `live` tells the server what this app can sell besides uploaded cards: 1 = the supplier's cards (PROD-133), 2 = also
+  /// top-ups and bundles that go to a customer's number (PROD-057). An app that doesn't say so is never sent them.
   Future<List<SellableSku>> sellable({String? entityId}) async {
     final response = await _api.get(Endpoints.productSellable, params: {
       if (entityId != null && entityId.isNotEmpty) 'entityId': entityId,
-      'live': 1,
+      'live': 2,
     });
     return _api.unwrap(response, (d) {
       final list = (d as List<dynamic>? ?? const []);
@@ -378,6 +416,22 @@ class ProductRepository {
       if (governorate != null && governorate.isNotEmpty) 'governorate': governorate,
       if (clientRef != null && clientRef.isNotEmpty) 'clientRef': clientRef,
     });
+    _throwIfProcessing(response);
+    return _api.unwrap(response, _revealFromJson);
+  }
+
+  /// PROD-057: whether the customer's number [phone] takes this top-up or bundle. Asked before the sale: nothing is
+  /// sold or charged. Throws when it cannot be known now (`CHECK_FAILED`), or the item is not sold here any more.
+  Future<bool> checkNumber({required String sku, required String phone}) async {
+    final response = await _api.post(Endpoints.liveCheck, data: {'sku': sku, 'phone': phone});
+    return _api.unwrap(response, (d) => (d as Map?)?['accepted'] == true);
+  }
+
+  /// PROD-057: sells a top-up or bundle to the customer's number [phone]. It has no code: the credit is on the number.
+  /// [clientRef] as in [draw]. The number travels in the body only, which is never logged.
+  Future<RevealResult> topUp({required String sku, required String phone, required String clientRef}) async {
+    final response =
+        await _api.post(Endpoints.productDraw, data: {'phone': phone}, params: {'sku': sku, 'clientRef': clientRef});
     _throwIfProcessing(response);
     return _api.unwrap(response, _revealFromJson);
   }
@@ -471,6 +525,8 @@ class ProductRepository {
       companyName: m['companyName'] as String?,
       categoryName: m['categoryName'] as String?,
       beinStatus: m['beinStatus'] as String?,
+      customerPhone: m['customerPhone'] as String?,
+      kind: m['kind'] as String?,
     );
   }
 

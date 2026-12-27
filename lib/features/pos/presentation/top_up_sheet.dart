@@ -485,7 +485,7 @@ class _TopUpSheetState extends ConsumerState<TopUpSheet> {
             const SizedBox(height: 4),
             Text(detail,
                 textAlign: TextAlign.center,
-                style: IntesharType.codec(size: 13, height: 1.45, w: FontWeight.w600, color: ink)),
+                style: IntesharType.codec(size: 13, height: 1.45, w: IntesharWeight.semibold, color: ink)),
           ],
         ]),
       );

@@ -194,7 +194,7 @@ class TopUpLine extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(label, style: IntesharType.codec(size: 14, w: FontWeight.w600, color: cs.onSurfaceVariant)),
+          Text(label, style: IntesharType.codec(size: 14, w: IntesharWeight.semibold, color: cs.onSurfaceVariant)),
           const SizedBox(width: 14),
           Expanded(
             child: Align(

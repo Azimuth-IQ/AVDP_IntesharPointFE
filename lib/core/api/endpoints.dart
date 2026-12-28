@@ -192,6 +192,9 @@ class Endpoints {
   // What a shop needs to sell a supplier card (any signed-in account).
   static const liveBeinProvinces = '/api/live/bein-provinces';
   static const liveCheck = '/api/live/check'; // PROD-057: whether the customer's number takes this top-up or bundle
+  // PROD-171: a card put on the customer's receiver.
+  static const liveActivation = '/api/live/activation';
+  static const liveActivationReceiver = '/api/live/activation/receiver';
   static const balanceGrant = '/api/balance/grant';
   static const balanceGrants = '/api/balance/grants';
   /// PROD-137: what each of a list of accounts has left (the rows a page shows), and the credit of the accounts

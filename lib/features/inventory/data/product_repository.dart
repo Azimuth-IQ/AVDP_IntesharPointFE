@@ -197,6 +197,9 @@ class SellableSku {
 
   /// Sold to a customer's number, not as a card.
   bool get byNumber => isTopUp || isBundle;
+
+  /// PROD-171: the shop can buy it for a customer's receiver and have it activated there.
+  final bool activatable;
   const SellableSku({
     required this.sku,
     required this.name,
@@ -216,6 +219,7 @@ class SellableSku {
     this.groupKey,
     this.groupName,
     this.groupOrder = 0,
+    this.activatable = false,
   });
 
   factory SellableSku.fromJson(Map<String, dynamic> m) => SellableSku(
@@ -237,6 +241,7 @@ class SellableSku {
         groupKey: m['groupKey'] as String?,
         groupName: m['groupName'] as String?,
         groupOrder: (m['groupOrder'] as num?)?.toInt() ?? 0,
+        activatable: m['activatable'] == true,
       );
 }
 

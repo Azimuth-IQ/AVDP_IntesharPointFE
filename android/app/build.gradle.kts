@@ -72,6 +72,14 @@ android {
     }
 }
 
+// The shops' devices are ARM, and CI builds only for those. A plugin's x86 libraries, for emulators on a PC, would only
+// make every update bigger (the camera's: 6 MB).
+androidComponents {
+    onVariants(selector().withBuildType("release")) {
+        it.packaging.jniLibs.excludes.addAll("lib/x86/**", "lib/x86_64/**")
+    }
+}
+
 flutter {
     source = "../.."
 }

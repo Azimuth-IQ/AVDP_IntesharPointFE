@@ -1634,7 +1634,7 @@ class _VoucherSheetState extends ConsumerState<_VoucherSheet> {
     } else {
       return; // nothing sold yet
     }
-    final text = soldCodesText(name: name, pins: pins);
+    final text = soldCodesText(name: name, pins: pins, codeOnly: widget.sku.copyCodeOnly);
     var shared = false;
     if (share) {
       try {

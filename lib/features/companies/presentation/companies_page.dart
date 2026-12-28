@@ -580,7 +580,8 @@ class _CompanyDialogState extends State<_CompanyDialog> {
                   : 'Agents may not price below the price from above'),
               subtitle: Text(Localizations.localeOf(context).languageCode == 'ar'
                   ? 'مثل آسيا سيل وزين. بدونه يسعّر الوكيل كما يشاء.'
-                  : 'Like Asiacell and Zain. Without it an agent prices freely.'),
+                  : 'Like Asiacell and Zain. Without it an agent prices freely.',
+                  style: const TextStyle(height: 1.4)),
               value: _floor,
               onChanged: (v) => setState(() => _floor = v),
             ),

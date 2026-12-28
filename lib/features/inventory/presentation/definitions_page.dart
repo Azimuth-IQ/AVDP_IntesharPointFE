@@ -941,7 +941,8 @@ class _DefinitionFormSheetState extends State<_DefinitionFormSheet> {
                 title: Text(ar ? 'تُشترى من الرابعة عند البيع' : 'Bought from Al-Rabiaa when sold'),
                 subtitle: Text(ar
                     ? 'لا تُرفع لها كروت: يُشترى كارت من الرابعة لحظة البيع، ويدفع المتجر من رصيده العادي. تُفتح وتُسعَّر من صفحة «الرابعة».'
-                    : 'No cards are uploaded: one is bought from Al-Rabiaa at the moment of sale, and the shop pays from its normal balance. Open and price it on the «Al-Rabiaa» page.'),
+                    : 'No cards are uploaded: one is bought from Al-Rabiaa at the moment of sale, and the shop pays from its normal balance. Open and price it on the «Al-Rabiaa» page.',
+                    style: const TextStyle(height: 1.4)),
                 onChanged: (v) {
                   setState(() => _live = v);
                   widget.onLiveChanged(v);

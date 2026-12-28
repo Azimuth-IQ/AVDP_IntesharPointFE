@@ -217,13 +217,11 @@ class AsiacellStrings extends NojoomStrings {
       n == 1 ? '1 item on sale has no price, so shops do not see it.' : '$n items on sale have no price, so shops do not see them.',
       'أصناف معروضة بلا سعر، فلا تراها المتاجر: $n');
   String get paused => p('Stopped by Asiacell', 'أوقفتها آسياسيل');
-  String get itemsHelp => p('An item\'s name and picture are changed in the catalog.', 'لتغيير اسم صنف أو صورته افتح «الكتالوج».');
+  String get itemsHelp => p('An item\'s name is changed in the catalog.', 'لتغيير اسم صنف افتح «الكتالوج».');
   String get family => p('Group', 'المجموعة');
   String get familyName => p('Name in the shops', 'الاسم في المتاجر');
   String familyNameHelp(String theirs) => p('Empty = Masal\'s name: $theirs', 'فارغ = الاسم لدى ماسال: $theirs');
   String get familyPlace => p('Place in the list', 'الترتيب في القائمة');
-  String get picture => p('Picture', 'الصورة');
-  String get removePicture => p('Remove the picture', 'إزالة الصورة');
 
   // Prices
   @override

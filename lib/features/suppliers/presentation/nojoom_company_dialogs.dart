@@ -46,7 +46,8 @@ class _NojoomOpenDialogState extends State<NojoomOpenDialog> {
     if (set != null) return widget.ours.any((o) => o.id == set) ? set : null;
     final name = _plain(widget.company.name ?? '');
     if (name.isEmpty) return null;
-    return widget.ours.where((o) => _plain(o.name) == name).firstOrNull?.id ?? _new;
+    final same = widget.supplier == Supplier.asiacell ? _asiacell : RegExp('^${RegExp.escape(name)}\$');
+    return widget.ours.where((o) => same.hasMatch(_plain(o.name))).firstOrNull?.id ?? _new;
   }
 
   @override
@@ -137,6 +138,10 @@ class _NojoomOpenDialogState extends State<NojoomOpenDialog> {
 }
 
 String _plain(String s) => s.trim().replaceAll(RegExp(r'\s+'), ' ').toLowerCase();
+
+/// Asiacell as HQ writes it for its uploaded cards («اسياسل», «ASIACELL»). Under that company the shops find the cards,
+/// the top-ups and the bundles on one page.
+final _asiacell = RegExp(r'^[آأا]سيا ?سي?ل$|^asia ?cell$');
 
 /// Our companies, by name, and «a new company».
 class _OurCompanyField extends StatelessWidget {

@@ -1,17 +1,23 @@
+import 'dart:async';
+
+import 'package:dio/dio.dart' show Response;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:inteshar/core/api/api_exception.dart';
 import 'package:inteshar/core/api/endpoints.dart';
 import 'package:inteshar/features/pos/application/pos_pin_controller.dart';
+import 'package:inteshar/features/pos/domain/top_up.dart';
+import 'package:inteshar/features/pos/presentation/pos_by_number.dart';
 import 'package:inteshar/features/pos/presentation/pos_home_page.dart';
 import 'package:inteshar/features/pos/presentation/pos_sales_panel.dart';
 import 'package:inteshar/features/pos/presentation/pos_tiles.dart';
 
 import '../suppliers/rabiaa_kit.dart';
 
-/// PROD-057: selling an Asiacell top-up or bundle at the counter: the owner's picture of 27 Dec 2026 — the parts of one
-/// company, the number and its check, the second look, the sale, and what happens when nobody answers.
+/// PROD-057: selling an Asiacell top-up or bundle at the counter, as the client drew it on 28 Dec 2026: a row for each
+/// thing the company sells, the number and the list on one page, the second look, the sale, and what happens when nobody
+/// answers.
 const _asiacell = 'آسياسيل';
 
 Map<String, Object?> _row(String sku, String name, {String? kind, num? amount, num price = 5200, String? family, int order = 0, int affordable = 3}) => {
@@ -57,10 +63,10 @@ Future<void> _openCompany(WidgetTester tester, FakeServer server, {String lang =
   await tap(tester, find.text(_asiacell));
 }
 
-Future<void> _openTopUp(WidgetTester tester, FakeServer server, {String lang = 'ar', double width = 390}) async {
-  await _openCompany(tester, server, lang: lang, width: width);
-  await tap(tester, byKey('pos-part-topUps'));
-  await tap(tester, find.text('تعبئة 5,000'));
+/// Opens [part] of the company.
+Future<void> _openPart(WidgetTester tester, FakeServer server, PosPart part, {String lang = 'ar', double width = 390, double height = 1000}) async {
+  await _openCompany(tester, server, lang: lang, width: width, height: height);
+  await tap(tester, byKey('pos-part-${part.name}'));
 }
 
 Future<void> _type(WidgetTester tester, String number) async {
@@ -68,84 +74,97 @@ Future<void> _type(WidgetTester tester, String number) async {
   await tester.pumpAndSettle();
 }
 
+/// The number, the item and «متابعة», from the top-ups' page.
+Future<void> _toSecondLook(WidgetTester tester, {String number = '07700000000', String sku = 'MA-TOPUP-5000'}) async {
+  await _type(tester, number);
+  await tap(tester, byKey('top-up-item-$sku'));
+  await tap(tester, byKey('top-up-continue'));
+}
+
 List<String> _tiles(WidgetTester tester) => tester.widgetList<PosPictureTile>(find.byType(PosPictureTile)).map((t) => t.name).toList();
 
+/// Everything the page offers, as it is read from the top.
+List<String> _offered(WidgetTester tester) => texts(tester, find.byType(CustomScrollView));
+
 bool _canPress(WidgetTester tester, String key) => (tester.widget(byKey(key)) as dynamic).onPressed != null;
+
+Iterable<Object?> _saleKeys(FakeServer server) =>
+    [for (final (i, r) in server.posted.indexed) if (r.path == Endpoints.productDraw) server.queries[i]['clientRef']];
 
 void main() {
   setUpAll(loadAppFonts);
 
-  group('one company, in parts', () {
-    testWidgets('its cards first; then the top-ups by amount; then the families, and a family opens its own bundles', (tester) async {
+  group('one company, a row for each thing it sells', () {
+    testWidgets('its cards, its top-ups, its bundles; each opens its page and the arrow comes back', (tester) async {
       final server = _server();
       await _openCompany(tester, server);
       expect(server.read.firstWhere((r) => r.path == Endpoints.productSellable).params['live'], 2,
           reason: 'only an app that can sell to a number is sent these');
-      expect(_tiles(tester), ['آسياسيل 5000']);
+      expect(texts(tester, find.byType(PosPartList)).where((t) => t.length > 2), ['اختر النوع', 'بطاقات رصيد', 'تعبئة مباشرة', 'باقات وعروض']);
+      expect(find.byType(NavigationBar), findsOneWidget);
+
+      await tap(tester, byKey('pos-part-cards'));
+      expect(_tiles(tester), ['آسياسيل 5000'], reason: 'the cards are as they always were');
+      await tap(tester, find.byIcon(Icons.arrow_forward));
 
       await tap(tester, byKey('pos-part-topUps'));
-      expect(_tiles(tester), ['تعبئة 5,000', 'تعبئة 10,000']);
-
-      await tap(tester, byKey('pos-part-bundles'));
-      expect(_tiles(tester), ['يوز', 'ماكس كارد']);
-
-      await tap(tester, find.text('ماكس كارد'));
-      expect(_tiles(tester), ['ماكس كارد 6,000', 'ماكس كارد 12,000']);
-      expect(byKey('pos-part-bundles'), findsNothing, reason: 'the family\'s own page');
-      expect(find.text(_asiacell), findsNothing);
-
+      expect(byKey('top-up-number'), findsOneWidget);
+      expect(find.byType(NavigationBar), findsNothing, reason: 'the page has its own button at the foot');
       await tap(tester, find.byIcon(Icons.arrow_forward));
-      expect(_tiles(tester), ['يوز', 'ماكس كارد']);
+      expect(find.byType(PosPartList), findsOneWidget);
       await tap(tester, find.byIcon(Icons.arrow_forward));
       expect(_tiles(tester), [_asiacell]);
     });
 
-    testWidgets('a bundle never borrows its family\'s picture: that one shows another amount', (tester) async {
-      final server = FakeServer(data: {
-        Endpoints.productSellable: (_) => [
-              for (final row in _list()) {...row, if (row['groupKey'] == 'ماكس كارد') 'groupImageUrl': 'https://x/max-25000.jpg'},
-            ],
-      });
-      await _openCompany(tester, server);
-      await tap(tester, byKey('pos-part-bundles'));
-      PosPictureTile tile(String name) => tester.widgetList<PosPictureTile>(find.byType(PosPictureTile)).firstWhere((t) => t.name == name);
-      expect(tile('ماكس كارد').imageUrl, 'https://x/max-25000.jpg');
-      expect(find.descendant(of: find.byWidget(tile('يوز')), matching: find.byType(PosWordsArt)), findsOneWidget);
-      await tap(tester, find.text('ماكس كارد'));
-      expect(tile('ماكس كارد 12,000').imageUrl, isNull);
-      expect((tile('ماكس كارد 12,000').fallback as PosWordsArt).words, '12,000');
+    testWidgets('the phone\'s own back button goes one step up too', (tester) async {
+      await _openPart(tester, _server(), PosPart.bundles);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.byType(PosPartList), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(_tiles(tester), [_asiacell]);
     });
 
-    testWidgets('a company that only sells cards has no bar, and keeps its line under the name', (tester) async {
+    testWidgets('the top-ups are one list by amount, in words: a name and its price', (tester) async {
+      await _openPart(tester, _server(), PosPart.topUps);
+      expect(_offered(tester), ['اختر المبلغ', 'تعبئة 5,000', '5,200 د.ع', 'تعبئة 10,000', '10,350 د.ع']);
+      expect(find.descendant(of: find.byType(CustomScrollView), matching: find.byType(Image)), findsNothing);
+      expect(find.textContaining('999'), findsNothing, reason: 'never a count');
+    });
+
+    testWidgets('all the bundles are on one page, each family\'s under its name, in HQ\'s order', (tester) async {
+      await _openPart(tester, _server(), PosPart.bundles);
+      expect(_offered(tester), [
+        'يوز', 'يوز أسبوعي', '3,200 د.ع',
+        'ماكس كارد', 'ماكس كارد 6,000', '6,250 د.ع', 'ماكس كارد 12,000', '12,400 د.ع',
+      ]);
+    });
+
+    testWidgets('a company that only sells cards opens on them, with its line under the name', (tester) async {
       final server = FakeServer(data: {Endpoints.productSellable: (_) => [_row('ASC-5000', 'آسياسيل 5000')]});
       await _openCompany(tester, server);
-      expect(find.byType(PosPartBar), findsNothing);
+      expect(find.byType(PosPartList), findsNothing);
+      expect(_tiles(tester), ['آسياسيل 5000']);
       expect(find.text('اختر نوع البطاقة'), findsOneWidget);
-    });
-
-    testWidgets('no price, no count and no governorate on any tile', (tester) async {
-      await _openCompany(tester, _server());
-      await tap(tester, byKey('pos-part-topUps'));
-      expect(find.textContaining('5,200'), findsNothing);
-      expect(find.textContaining('999'), findsNothing);
     });
   });
 
   group('the sale', () {
-    testWidgets('number, second look, sale: the number travels in the body, and the receipt has no code', (tester) async {
+    testWidgets('number, item, second look, sale: the number travels in the body, and the receipt has no code', (tester) async {
       final server = _server();
-      await _openTopUp(tester, server);
-      expect(find.textContaining('5,200'), findsOneWidget);
-      expect(_canPress(tester, 'top-up-continue'), isFalse, reason: 'no number yet');
-
-      await _type(tester, '0770 000 0000');
-      expect(server.posted.single, sent(Endpoints.liveCheck, {'sku': 'MA-TOPUP-5000', 'phone': '+9647700000000'}));
-      expect(find.text('الرقم يقبل هذه التعبئة'), findsOneWidget);
+      await _openPart(tester, server, PosPart.topUps);
+      expect(find.text('اكتب رقم الزبون'), findsOneWidget, reason: 'the button says what is missing');
+      expect(_canPress(tester, 'top-up-continue'), isFalse);
+      await _type(tester, '770 000 0000'); // without the zero
+      expect(find.text('0770 000 0000'), findsOneWidget, reason: 'as it is read back');
+      expect(_canPress(tester, 'top-up-continue'), isFalse, reason: 'nothing is picked');
+      await tap(tester, byKey('top-up-item-MA-TOPUP-5000'));
+      expect(server.posted, isEmpty, reason: 'Asiacell is asked once for each sale, not at each touch');
 
       await tap(tester, byKey('top-up-continue'));
-      expect(find.text('0770 000 0000'), findsOneWidget, reason: 'read back to the customer');
+      expect(server.posted.single, sent(Endpoints.liveCheck, {'sku': 'MA-TOPUP-5000', 'phone': '+9647700000000'}));
       expect(find.text('لا يمكن التراجع بعد البيع'), findsOneWidget);
-      expect(server.posted, hasLength(1), reason: 'nothing is sold before «بيع»');
 
       await tap(tester, byKey('top-up-sell'));
       expect(server.posted.last, sent(Endpoints.productDraw, {'phone': '+9647700000000'}));
@@ -153,18 +172,18 @@ void main() {
       expect('${server.queries.last}', isNot(contains('7700000000')));
       expect(byKey('top-up-done'), findsOneWidget);
       expect(find.text('تمت التعبئة'), findsOneWidget);
-      expect(find.text('0770 000 0000'), findsOneWidget);
       expect(find.text('41'), findsOneWidget);
       expect(find.text('c48d…912f'), findsOneWidget);
       expect(find.textContaining('الرقم السري'), findsNothing);
 
       server.read.clear();
       await tap(tester, find.text('بيع جديد'));
-      expect(_tiles(tester), ['تعبئة 5,000', 'تعبئة 10,000'], reason: 'back on the same list, for the next customer');
+      expect(find.text('0770 000 0000'), findsNothing, reason: 'the page is empty for the next customer');
+      expect(find.byIcon(Icons.radio_button_checked), findsNothing);
       expect(server.read.map((r) => r.path), contains(Endpoints.balance), reason: 'the balance moved');
     });
 
-    testWidgets('a number Asiacell refuses, or cannot be checked, goes no further', (tester) async {
+    testWidgets('what Asiacell refuses, or cannot be checked, is said under the number and goes no further', (tester) async {
       var answer = 0;
       final server = _server(check: () {
         answer++;
@@ -172,92 +191,115 @@ void main() {
         if (answer == 2) throw ApiException('CHECK_FAILED — the number could not be checked now', 503);
         return {'accepted': true};
       });
-      await _openTopUp(tester, server);
-      await _type(tester, '07700000099');
-      expect(find.text('آسياسيل لا تقبل هذه التعبئة لهذا الرقم'), findsOneWidget);
-      expect(_canPress(tester, 'top-up-continue'), isFalse);
+      await _openPart(tester, server, PosPart.topUps);
+      await _toSecondLook(tester, number: '07700000099');
+      const refused = 'آسياسيل لا تقبل هذه التعبئة لهذا الرقم';
+      expect(find.text(refused), findsOneWidget);
+      expect(byKey('top-up-sell'), findsNothing);
+      await tap(tester, byKey('top-up-item-MA-TOPUP-10000'));
+      expect(find.text(refused), findsNothing, reason: 'it was said of the other amount');
 
-      await _type(tester, '07700000000');
+      await tap(tester, byKey('top-up-continue'));
       expect(find.text('تعذّر التحقق من الرقم الآن.'), findsOneWidget);
-      expect(_canPress(tester, 'top-up-continue'), isFalse);
+      expect(byKey('top-up-sell'), findsNothing);
 
-      await tap(tester, byKey('top-up-check-again'));
-      expect(_canPress(tester, 'top-up-continue'), isTrue);
+      await tap(tester, byKey('top-up-continue'));
+      expect(byKey('top-up-sell'), findsOneWidget);
       expect(server.posted.map((r) => r.path).toSet(), {Endpoints.liveCheck});
     });
 
-    testWidgets('a changed number is checked again before it can be sold', (tester) async {
-      final server = _server();
-      await _openTopUp(tester, server);
+    testWidgets('an answer that comes after the shop picked something else opens nothing', (tester) async {
+      final answer = Completer<Object?>();
+      final server = _SlowCheck(answer.future);
+      await _openPart(tester, server, PosPart.topUps);
       await _type(tester, '07700000000');
-      await _type(tester, '0770000000');
-      expect(_canPress(tester, 'top-up-continue'), isFalse);
-      await _type(tester, '07701234567');
-      expect(server.posted.map((r) => r.body['phone']), ['+9647700000000', '+9647701234567']);
-      await _type(tester, '0770 123 4567');
-      expect(server.posted, hasLength(2), reason: 'the same number with spaces');
+      await tap(tester, byKey('top-up-item-MA-TOPUP-5000'));
+      await tester.tap(byKey('top-up-continue'));
+      await tester.pump();
+      expect(find.text('جارٍ التحقق من الرقم…'), findsOneWidget);
+      await tester.tap(byKey('top-up-item-MA-TOPUP-10000'));
+      answer.complete({'accepted': true});
+      await tester.pumpAndSettle();
+      expect(byKey('top-up-sell'), findsNothing);
       expect(_canPress(tester, 'top-up-continue'), isTrue);
     });
 
-    testWidgets('a number of another company is named as such and never asked about', (tester) async {
+    testWidgets('a number of another company, or one cut short, is named as such and never asked about', (tester) async {
       final server = _server();
-      await _openTopUp(tester, server);
+      await _openPart(tester, server, PosPart.topUps);
+      await tap(tester, byKey('top-up-item-MA-TOPUP-5000'));
       await _type(tester, '07800000000');
       expect(find.text('رقم آسياسيل يبدأ بـ 077'), findsOneWidget);
+      expect(_canPress(tester, 'top-up-continue'), isFalse);
+      await _type(tester, '0770000');
+      tester.testTextInput.hide();
+      FocusManager.instance.primaryFocus?.unfocus();
+      await tester.pumpAndSettle();
+      expect(find.text('الرقم غير مكتمل'), findsOneWidget);
       expect(server.posted, isEmpty);
     });
 
-    testWidgets('a refused sale costs nothing; trying again is the same sale', (tester) async {
+    testWidgets('a refused sale costs nothing; trying again is the same sale, here or after closing it', (tester) async {
       var tries = 0;
       final server = _server(sale: () {
-        if (++tries == 1) throw ApiException('SUPPLIER_FAILED — nothing was charged', 409);
+        if (++tries < 3) throw ApiException('SUPPLIER_FAILED — nothing was charged', 409);
         return _sold();
       });
-      await _openTopUp(tester, server);
-      await _type(tester, '07700000000');
-      await tap(tester, byKey('top-up-continue'));
+      await _openPart(tester, server, PosPart.topUps);
+      await _toSecondLook(tester);
       await tap(tester, byKey('top-up-sell'));
       expect(byKey('top-up-failed'), findsOneWidget);
       expect(find.textContaining('لم يُخصم أي مبلغ'), findsOneWidget);
+      await tap(tester, byKey('top-up-sell'));
 
+      await tap(tester, find.text('تعديل الرقم'));
+      expect(find.text('0770 000 0000'), findsWidgets, reason: 'the number and the item stay');
+      await tap(tester, byKey('top-up-continue'));
       await tap(tester, byKey('top-up-sell'));
       expect(byKey('top-up-done'), findsOneWidget);
-      final keys = [for (final q in server.queries) if (q['clientRef'] != null) q['clientRef']];
-      expect(keys, hasLength(2));
-      expect(keys.toSet(), hasLength(1));
+      expect(_saleKeys(server), hasLength(3));
+      expect(_saleKeys(server).toSet(), hasLength(1));
+
+      await tap(tester, find.text('بيع جديد'));
+      await _toSecondLook(tester);
+      await tap(tester, byKey('top-up-sell'));
+      expect(_saleKeys(server).toSet(), hasLength(2), reason: 'the same customer again, once the first is sold, is a new sale');
     });
 
-    testWidgets('another number is another sale', (tester) async {
+    testWidgets('another number, or another amount, is another sale', (tester) async {
       final server = _server(sale: () => throw ApiException('NUMBER_REJECTED — x', 409));
-      await _openTopUp(tester, server);
-      for (final number in ['07700000099', '07700000000']) {
-        await _type(tester, number);
-        await tap(tester, byKey('top-up-continue'));
+      await _openPart(tester, server, PosPart.topUps);
+      for (final (number, sku) in [('07700000099', 'MA-TOPUP-5000'), ('07700000000', 'MA-TOPUP-5000'), ('07700000000', 'MA-TOPUP-10000')]) {
+        await _toSecondLook(tester, number: number, sku: sku);
         await tap(tester, byKey('top-up-sell'));
         expect(find.textContaining('آسياسيل لا تقبل هذه التعبئة لهذا الرقم'), findsOneWidget);
         await tap(tester, find.text('تعديل الرقم'));
       }
-      expect({for (final q in server.queries) ?q['clientRef']}, hasLength(2));
+      expect(_saleKeys(server).toSet(), hasLength(3));
     });
 
-    testWidgets('a balance that does not cover it: asked once more, then said, and nothing is sold', (tester) async {
+    testWidgets('a balance that does not cover it: asked once more, then said, and nothing is asked of Asiacell', (tester) async {
       final server = _server(affordable: 0, balance: 1000);
-      await _openTopUp(tester, server);
-      await _type(tester, '07700000000');
-      await tap(tester, byKey('top-up-continue'));
+      await _openPart(tester, server, PosPart.topUps);
+      await _toSecondLook(tester);
       expect(byKey('pos-no-balance-dialog'), findsOneWidget);
       expect(find.textContaining('البطاقة'), findsNothing, reason: 'it is not a card');
-      expect(server.posted.map((r) => r.path), [Endpoints.liveCheck]);
+      expect(server.posted, isEmpty);
+    });
+
+    testWidgets('a balance that has grown since the list was read lets it through', (tester) async {
+      final server = _server(affordable: 0);
+      await _openPart(tester, server, PosPart.topUps);
+      await _toSecondLook(tester);
+      expect(byKey('top-up-sell'), findsOneWidget);
     });
 
     testWidgets('a bundle says bundle', (tester) async {
-      final server = _server(sale: () => _sold(kind: 'bundle', name: 'ماكس كارد 6,000'));
-      await _openCompany(tester, server);
-      await tap(tester, byKey('pos-part-bundles'));
-      await tap(tester, find.text('ماكس كارد'));
-      await tap(tester, find.text('ماكس كارد 6,000'));
-      await _type(tester, '07700000000');
-      expect(find.text('الرقم يقبل هذه الباقة'), findsOneWidget);
+      final server = _server(sale: () => _sold(kind: 'bundle', name: 'ماكس كارد 6,000'), check: () => {'accepted': false});
+      await _openPart(tester, server, PosPart.bundles);
+      await _toSecondLook(tester, sku: 'MA-MAX-6');
+      expect(find.text('آسياسيل لا تقبل هذه الباقة لهذا الرقم'), findsOneWidget);
+      server.answer[Endpoints.liveCheck] = (_) => {'accepted': true};
       await tap(tester, byKey('top-up-continue'));
       await tap(tester, byKey('top-up-sell'));
       expect(find.text('تم تفعيل الباقة'), findsOneWidget);
@@ -266,9 +308,8 @@ void main() {
 
   group('nobody has answered for the sale', () {
     Future<void> sell(WidgetTester tester, FakeServer server) async {
-      await _openTopUp(tester, server);
-      await _type(tester, '07700000000');
-      await tap(tester, byKey('top-up-continue'));
+      await _openPart(tester, server, PosPart.topUps);
+      await _toSecondLook(tester);
       await tester.tap(byKey('top-up-sell'));
       await tester.pump();
       await tester.pump();
@@ -324,12 +365,20 @@ void main() {
       expect(find.text('لم تصل العملية إلى الخادم.'), findsOneWidget);
     });
 
-    testWidgets('closing it is allowed: the list behind reads the balance again', (tester) async {
+    testWidgets('closing it is allowed: the balance is read again, and the same number and amount is still that sale', (tester) async {
       final server = _server(sale: () => throw ApiException('timeout', null));
       await sell(tester, server);
       server.read.clear();
       await tap(tester, find.text('إغلاق'));
       expect(server.read.map((r) => r.path), contains(Endpoints.balance));
+      expect(find.byIcon(Icons.radio_button_checked), findsNothing, reason: 'ready for the next customer');
+
+      await _toSecondLook(tester);
+      await tester.tap(byKey('top-up-sell'));
+      await tester.pump();
+      expect(_saleKeys(server), hasLength(2));
+      expect(_saleKeys(server).toSet(), hasLength(1), reason: 'so the server cannot take it for a second one');
+      await tap(tester, find.text('إغلاق'));
     });
   });
 
@@ -373,21 +422,54 @@ void main() {
   testWidgets('every word fits a small terminal, in both languages', (tester) async {
     for (final lang in ['ar', 'en']) {
       final server = _server();
-      await _openTopUp(tester, server, lang: lang, width: 320);
-      void whole() {
+      void whole(String where) {
         for (final p in tester.renderObjectList<RenderParagraph>(find.byType(RichText))) {
-          expect(p.didExceedMaxLines, isFalse, reason: '«${p.text.toPlainText()}» is cut ($lang)');
+          expect(p.didExceedMaxLines, isFalse, reason: '«${p.text.toPlainText()}» is cut ($lang, $where)');
         }
-        expect(tester.takeException(), isNull);
+        expect(tester.takeException(), isNull, reason: '$lang, $where');
       }
 
-      whole();
-      await _type(tester, '07700000000');
-      whole();
-      await tap(tester, byKey('top-up-continue'));
-      whole();
+      await _openCompany(tester, server, lang: lang, width: 320, height: 533);
+      whole('the three rows');
+      await tap(tester, byKey('pos-part-bundles'));
+      whole('the bundles');
+      await tap(tester, find.byIcon(lang == 'ar' ? Icons.arrow_forward : Icons.arrow_back));
+      await tap(tester, byKey('pos-part-topUps'));
+      whole('the top-ups');
+      await _toSecondLook(tester);
+      whole('the second look');
       await tap(tester, byKey('top-up-sell'));
-      whole();
+      whole('the receipt');
     }
   });
+
+  testWidgets('with the keyboard open on a small terminal the number and the list stay, and what was typed too', (tester) async {
+    await _openPart(tester, _server(), PosPart.topUps, width: 320, height: 533);
+    await tester.showKeyboard(byKey('top-up-number'));
+    tester.view.viewInsets = const FakeViewPadding(bottom: 250);
+    addTearDown(tester.view.resetViewInsets);
+    await tester.pumpAndSettle();
+    await tester.enterText(byKey('top-up-number'), '0770');
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+    expect(byKey('top-up-continue'), findsNothing);
+    expect(byKey('top-up-item-MA-TOPUP-5000').hitTestable(), findsOneWidget);
+
+    tester.view.viewInsets = FakeViewPadding.zero;
+    await tester.pumpAndSettle();
+    expect(byKey('top-up-continue'), findsOneWidget);
+    expect(find.text('0770'), findsOneWidget);
+  });
+}
+
+/// Answers a check only once [asked] is done.
+class _SlowCheck extends FakeServer {
+  _SlowCheck(this.asked) : super(data: _server().data, answer: _server().answer);
+  final Future<Object?> asked;
+
+  @override
+  Future<Response<dynamic>> post(String path, {dynamic data, Map<String, dynamic>? params}) async {
+    if (path == Endpoints.liveCheck) await asked;
+    return super.post(path, data: data, params: params);
+  }
 }

@@ -6,75 +6,74 @@ import 'package:inteshar/app/theme.dart';
 import 'package:inteshar/core/api/api_client.dart';
 import 'package:inteshar/core/api/api_exception.dart';
 import 'package:inteshar/core/api/error_mapper.dart';
-import 'package:inteshar/core/images/net_picture.dart';
 import 'package:inteshar/core/printing/logo_loader.dart';
 import 'package:inteshar/core/printing/printer_service.dart';
 import 'package:inteshar/core/utils/formatters.dart';
-import 'package:inteshar/core/utils/image_decode.dart';
-import 'package:inteshar/features/auth/application/auth_controller.dart';
 import 'package:inteshar/features/inventory/data/product_repository.dart';
 import 'package:inteshar/features/pos/domain/sale_error.dart';
 import 'package:inteshar/features/pos/domain/top_up.dart';
 import 'package:inteshar/features/pos/presentation/not_printed_action.dart';
-import 'package:inteshar/features/pos/presentation/pos_no_balance_dialog.dart';
-import 'package:inteshar/features/pos/presentation/pos_tiles.dart';
 import 'package:inteshar/features/pos/presentation/top_up_receipt_view.dart';
-import 'package:inteshar/features/pricing/data/pricing_repository.dart';
 import 'package:inteshar/shared/widgets/brand_cta.dart';
-import 'package:inteshar/shared/widgets/own_direction_text.dart';
 import 'package:inteshar/shared/widgets/sheet_frame.dart';
 
-/// PROD-057: opens the sale of a top-up or bundle. Completes when it is closed: true = money moved, so the balance
-/// behind it is read again.
-Future<bool> showTopUpSheet(BuildContext context, SellableSku item) async {
-  var moved = false;
+/// How the sale of a top-up or bundle was left.
+enum TopUpEnd {
+  /// Nothing was sold.
+  closed,
+
+  /// Nothing was sold, and the shop wants another number.
+  changeNumber,
+
+  /// Closed while nobody has said whether it went through.
+  unanswered,
+  sold,
+}
+
+/// PROD-057: the second look at a number that takes [item], and the sale. Completes when it is closed. [clientRef] is the
+/// sale's own key: with the same one the server never makes a second sale. `moneyMoved` = the balance behind it is to be
+/// read again.
+Future<({TopUpEnd how, bool moneyMoved})> showTopUpSheet(BuildContext context,
+    {required SellableSku item, required String number, required String clientRef}) async {
+  var how = TopUpEnd.closed;
+  var moneyMoved = false;
   await showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
     // As on a card's sale sheet: a swipe would close it past its PopScope, with a sale on its way.
     enableDrag: false,
-    builder: (_) => TopUpSheet(item: item, onMoneyMoved: () => moved = true),
+    builder: (_) => TopUpSheet(
+      item: item,
+      number: number,
+      clientRef: clientRef,
+      onChange: (end) {
+        how = end;
+        if (end == TopUpEnd.sold || end == TopUpEnd.unanswered) moneyMoved = true;
+      },
+    ),
   );
-  return moved;
+  return (how: how, moneyMoved: moneyMoved);
 }
 
-/// What stands for an item without a picture of its own: a top-up is its amount, a bundle what sets it apart.
-Widget topUpArt(SellableSku item) =>
-    item.isTopUp && item.amount != null ? PosAmountArt(amount: item.amount!) : PosWordsArt(words: bundleWords(item));
+enum _Step { confirm, selling, waiting, done }
 
-enum _Step { number, confirm, selling, waiting, done }
-
-enum _Checked { notYet, asking, yes, refused, failed }
-
-/// The sale of a top-up or bundle to a customer's number, in the three steps of the owner's picture: the number, which
-/// Asiacell is asked about at once; the number again in large digits, to read back to the customer; the sale.
+/// The number in large digits, to read back to the customer; then the sale. The number was typed and checked with Asiacell
+/// on the page behind (`pos_by_number.dart`).
 ///
 /// Nothing prints by itself: the customer already has it, so a receipt is the shop's choice.
 class TopUpSheet extends ConsumerStatefulWidget {
   final SellableSku item;
-  final VoidCallback onMoneyMoved;
-  const TopUpSheet({super.key, required this.item, required this.onMoneyMoved});
+  final String number;
+  final String clientRef;
+  final ValueChanged<TopUpEnd> onChange;
+  const TopUpSheet({super.key, required this.item, required this.number, required this.clientRef, required this.onChange});
 
   @override
   ConsumerState<TopUpSheet> createState() => _TopUpSheetState();
 }
 
 class _TopUpSheetState extends ConsumerState<TopUpSheet> {
-  final _typed = TextEditingController();
-  final _focus = FocusNode();
-
-  _Step _step = _Step.number;
-
-  /// The number typed, once it is an Asiacell number, and what Asiacell said about it. [_asked] tells an answer about
-  /// this number from a late one about an earlier number.
-  String? _number;
-  _Checked _checked = _Checked.notYet;
-  int _asked = 0;
-  String? _checkProblem;
-  bool _readingBalance = false;
-
-  /// One key for each number: pressing «بيع» again after a failure is the same sale to the server, never a second one.
-  final _keys = <String, String>{};
+  _Step _step = _Step.confirm;
   PosSaleFailure? _failure;
 
   RevealResult? _sale;
@@ -99,95 +98,24 @@ class _TopUpSheetState extends ConsumerState<TopUpSheet> {
   @override
   void dispose() {
     _next?.cancel();
-    _typed.dispose();
-    _focus.dispose();
     super.dispose();
   }
 
-  // ── 1. The number ───────────────────────────────────────────────────────────
-
-  void _onTyped(String text) {
-    final number = asiacellNumber(text);
-    if (number != null && number == _number) return setState(() {}); // a space more or less
-    setState(() {
-      _number = number;
-      _checked = _Checked.notYet;
-      _checkProblem = null;
-      _failure = null;
-      _asked++;
-    });
-    if (number != null) unawaited(_check(number));
-  }
-
-  /// Asks Asiacell whether the number takes this. The shop goes on only with a yes: while Asiacell is silent, a sale
-  /// would only end up unconfirmed.
-  Future<void> _check(String number) async {
-    final asked = ++_asked;
-    setState(() {
-      _checked = _Checked.asking;
-      _checkProblem = null;
-    });
-    try {
-      final accepted = await _repo.checkNumber(sku: _item.sku, phone: number);
-      if (!mounted || asked != _asked) return;
-      setState(() => _checked = accepted ? _Checked.yes : _Checked.refused);
-      if (accepted) _focus.unfocus(); // the keyboard covers «متابعة»
-    } catch (e) {
-      if (!mounted || asked != _asked) return;
-      setState(() {
-        _checked = _Checked.failed;
-        _checkProblem = checkFailure(e, ar: _ar, friendly: friendlyError(e, context), bundle: _item.isBundle);
-      });
-    }
-  }
-
-  Future<void> _continue() async {
-    if (_checked != _Checked.yes || _readingBalance) return;
-    if (_item.affordable <= 0 && !await _covered()) return;
-    if (!mounted) return;
-    setState(() {
-      _step = _Step.confirm;
-      _failure = null;
-    });
-  }
-
-  /// PROD-125: the list knew the balance as too small. It may have grown since, so the server is asked once more before
-  /// the box that says so.
-  Future<bool> _covered() async {
-    setState(() => _readingBalance = true);
-    num? balance;
-    try {
-      balance = (await PricingRepository(ref.read(apiClientProvider))
-              .balance(entityId: ref.read(authStateProvider).signedIn?.entity.id)
-              .timeout(const Duration(seconds: 6)))
-          .available;
-    } catch (_) {
-      // The box then leaves the balance out.
-    }
-    if (!mounted) return false;
-    setState(() => _readingBalance = false);
-    if (balance != null && balance >= _item.price) return true;
-    await showPosNoBalanceDialog(context, price: _item.price, balance: balance, topUp: true);
-    return false;
-  }
-
-  // ── 2. The sale ─────────────────────────────────────────────────────────────
+  // ── 1. The sale ─────────────────────────────────────────────────────────────
 
   Future<void> _sell() async {
-    final number = _number;
-    if (number == null || _step != _Step.confirm) return;
-    final key = _keys.putIfAbsent(number, () => 'topup-${_item.sku}-${DateTime.now().microsecondsSinceEpoch}');
+    if (_step != _Step.confirm) return;
     setState(() {
       _step = _Step.selling;
       _failure = null;
     });
     try {
-      _sold(await _repo.topUp(sku: _item.sku, phone: number, clientRef: key));
+      _sold(await _repo.topUp(sku: _item.sku, phone: widget.number, clientRef: widget.clientRef));
     } catch (e) {
       if (!mounted) return;
       final failure = topUpFailure(e, ar: _ar, friendly: friendlyError(e, context), bundle: _item.isBundle);
       if (failure.outcomeUnknown) {
-        widget.onMoneyMoved(); // the amount is held
+        widget.onChange(TopUpEnd.unanswered); // the amount is held
         setState(() {
           _step = _Step.waiting;
           _failure = failure;
@@ -205,7 +133,7 @@ class _TopUpSheetState extends ConsumerState<TopUpSheet> {
 
   void _sold(RevealResult sale) {
     if (!mounted) return;
-    widget.onMoneyMoved();
+    widget.onChange(TopUpEnd.sold);
     _next?.cancel();
     setState(() {
       _step = _Step.done;
@@ -219,7 +147,7 @@ class _TopUpSheetState extends ConsumerState<TopUpSheet> {
     if (template.showCompanyLogo) loadReceiptLogo(sale.companyLogoUrl);
   }
 
-  // ── 3. Nobody has answered for it yet ───────────────────────────────────────
+  // ── 2. Nobody has answered for it yet ───────────────────────────────────────
 
   void _lookUpLater() {
     _next?.cancel();
@@ -228,18 +156,18 @@ class _TopUpSheetState extends ConsumerState<TopUpSheet> {
 
   /// Asks the server what became of this sale; it never makes another. The server asks Asiacell in turn.
   Future<void> _lookUp() async {
-    final key = _keys[_number];
-    if (key == null || _lookingUp || _step != _Step.waiting || !mounted) return;
+    if (_lookingUp || _step != _Step.waiting || !mounted) return;
     _next?.cancel();
     setState(() => _lookingUp = true);
     _lookups++;
     try {
-      _sold(await _repo.drawRecover(clientRef: key));
+      _sold(await _repo.drawRecover(clientRef: widget.clientRef));
     } catch (e) {
       if (!mounted) return;
       // The server has never heard of it. Said twice before it counts: the request itself may still be on its way.
       _neverHeardOf = ApiException.from(e)?.statusCode == 404 ? _neverHeardOf + 1 : 0;
       if (saleGivenBack(e) || _neverHeardOf >= 2) {
+        widget.onChange(TopUpEnd.closed);
         setState(() {
           _step = _Step.confirm;
           _failure = saleGivenBack(e)
@@ -281,7 +209,6 @@ class _TopUpSheetState extends ConsumerState<TopUpSheet> {
                   const SheetHandle(),
                   const SizedBox(height: 18),
                   ...switch (_step) {
-                    _Step.number => _numberStep(),
                     _Step.confirm || _Step.selling => _confirmStep(),
                     _Step.waiting => _waitingStep(),
                     _Step.done => _doneStep(_sale!),
@@ -309,115 +236,6 @@ class _TopUpSheetState extends ConsumerState<TopUpSheet> {
         Expanded(child: main),
       ]);
 
-  List<Widget> _numberStep() {
-    final cs = Theme.of(context).colorScheme;
-    const width = 156.0;
-    final picture = (_item.imageUrl ?? '').trim();
-    return [
-      Center(
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(IntesharRadii.lg),
-          child: SizedBox(
-            width: width,
-            height: width * kPosTilePictureRatio,
-            child: picture.isEmpty
-                ? topUpArt(_item)
-                : ColoredBox(
-                    color: Colors.white,
-                    child: NetPicture(picture,
-                        fit: BoxFit.contain,
-                        cacheWidth: decodePx(context, width),
-                        excludeFromSemantics: true,
-                        errorBuilder: (_, _, _) => topUpArt(_item)),
-                  ),
-          ),
-        ),
-      ),
-      const SizedBox(height: 12),
-      OwnDirectionText(_item.name,
-          textAlign: TextAlign.center,
-          style: IntesharType.codec(size: 22, w: FontWeight.w900, letterSpacing: -0.4, color: cs.onSurface)),
-      const SizedBox(height: 4),
-      Text(Formatters.iqdOf(context, _item.price),
-          textAlign: TextAlign.center,
-          style: IntesharType.codec(size: 17, w: FontWeight.w800, color: context.tones.brandInk)),
-      const SizedBox(height: 18),
-      TextField(
-        key: const ValueKey('top-up-number'),
-        controller: _typed,
-        focusNode: _focus,
-        autofocus: true,
-        keyboardType: TextInputType.phone,
-        textInputAction: TextInputAction.done,
-        textDirection: TextDirection.ltr,
-        onChanged: _onTyped,
-        onSubmitted: (_) => _continue(),
-        style: IntesharType.codec(size: 22, w: FontWeight.w800, letterSpacing: 0.6, color: cs.onSurface),
-        decoration: InputDecoration(
-          labelText: _t("Customer's number", 'رقم الزبون'),
-          hintText: '077X XXX XXXX',
-          hintTextDirection: TextDirection.ltr,
-        ),
-      ),
-      const SizedBox(height: 10),
-      _numberNote(),
-      const SizedBox(height: 14),
-      _buttons(
-        _t('Cancel', 'إلغاء'),
-        () => Navigator.pop(context),
-        BrandCTAButton(
-          key: const ValueKey('top-up-continue'),
-          label: _t('Continue', 'متابعة'),
-          loading: _readingBalance,
-          onPressed: _checked == _Checked.yes && !_readingBalance ? _continue : null,
-        ),
-      ),
-    ];
-  }
-
-  /// The line under the number: what is wrong with it, or what Asiacell says about it.
-  Widget _numberNote() {
-    final cs = Theme.of(context).colorScheme;
-    Widget line(String text, Color color, {Widget? before, Widget? after}) => ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 32),
-          child: Row(children: [
-            if (before != null) ...[before, const SizedBox(width: 8)],
-            Expanded(
-              child: Text(text, style: IntesharType.codec(size: 14, height: 1.35, w: FontWeight.w800, color: color)),
-            ),
-            ?after,
-          ]),
-        );
-    Icon icon(IconData data, Color color) => Icon(data, size: 19, color: color);
-    final problem = numberProblem(_typed.text, ar: _ar);
-    if (problem != null) return line(problem, cs.error, before: icon(Icons.error_outline, cs.error));
-    final it = _item.isBundle ? _t('this bundle', 'هذه الباقة') : _t('this top-up', 'هذه التعبئة');
-    return switch (_checked) {
-      _Checked.notYet => line(
-          _t('11 digits that start with 077', '11 مرتبة تبدأ بـ 077'), cs.onSurfaceVariant),
-      _Checked.asking => line(
-          _t('Checking the number…', 'جارٍ التحقق من الرقم…'),
-          cs.onSurfaceVariant,
-          before: const SizedBox(width: 17, height: 17, child: CircularProgressIndicator(strokeWidth: 2.2)),
-        ),
-      _Checked.yes => line(_t('The number takes $it', 'الرقم يقبل $it'), context.status.success,
-          before: icon(Icons.check_circle, context.status.success)),
-      _Checked.refused => line(
-          _t('Asiacell does not accept $it for this number', 'آسياسيل لا تقبل $it لهذا الرقم'), cs.error,
-          before: icon(Icons.cancel_outlined, cs.error)),
-      _Checked.failed => line(
-          _checkProblem ?? _t('The number could not be checked now.', 'تعذّر التحقق من الرقم الآن.'),
-          cs.onSurface,
-          before: icon(Icons.error_outline, context.status.warn),
-          after: TextButton(
-            key: const ValueKey('top-up-check-again'),
-            onPressed: () => _check(_number!),
-            child: Text(_t('Check again', 'أعد التحقق')),
-          ),
-        ),
-    };
-  }
-
   List<Widget> _confirmStep() {
     final cs = Theme.of(context).colorScheme;
     final selling = _step == _Step.selling;
@@ -438,7 +256,12 @@ class _TopUpSheetState extends ConsumerState<TopUpSheet> {
       const SizedBox(height: 16),
       _buttons(
         _t('Edit the number', 'تعديل الرقم'),
-        selling ? null : () => setState(() => _step = _Step.number),
+        selling
+            ? null
+            : () {
+                widget.onChange(TopUpEnd.changeNumber);
+                Navigator.pop(context);
+              },
         BrandCTAButton(
           key: const ValueKey('top-up-sell'),
           label: selling ? _t('Sending…', 'جارٍ الإرسال…') : _t('Sell', 'بيع'),
@@ -457,7 +280,7 @@ class _TopUpSheetState extends ConsumerState<TopUpSheet> {
         ),
         child: FittedBox(
           fit: BoxFit.scaleDown,
-          child: Text(spokenNumber(_number ?? ''),
+          child: Text(spokenNumber(widget.number),
               textDirection: TextDirection.ltr,
               style: IntesharType.codec(
                   size: 36, w: FontWeight.w900, letterSpacing: 0.5, color: Theme.of(context).colorScheme.onSurface)),

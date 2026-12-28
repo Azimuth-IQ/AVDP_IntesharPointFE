@@ -55,8 +55,8 @@ Map<String, dynamic> _cards({bool open = true, Set<String> hidden = const {}}) =
     };
 
 const _groups = [
-  {'key': 'فري سوشيال', 'name': 'سوشيال مجاني', 'imageUrl': null, 'place': 1, 'items': 1, 'published': 1},
-  {'key': 'التجوال', 'name': null, 'imageUrl': null, 'place': 2, 'items': 1, 'published': 1},
+  {'key': 'فري سوشيال', 'name': 'سوشيال مجاني', 'place': 1, 'items': 1, 'published': 1},
+  {'key': 'التجوال', 'name': null, 'place': 2, 'items': 1, 'published': 1},
 ];
 
 /// The price page of HQ, or of an [agent] that follows it but for its [own] prices.
@@ -81,7 +81,7 @@ Map<String, dynamic> _prices({bool agent = false, Map<String, num> own = const {
       ],
     };
 
-const _company = {'key': 'asiacell', 'name': 'Asiacell', 'byHand': false, 'cards': 4, 'published': 4};
+const _company = {'key': 'asiacell', 'name': 'آسياسيل', 'byHand': false, 'cards': 4, 'published': 4};
 
 Map<String, dynamic> _sale(String id, String status, [Map<String, dynamic> more = const {}]) => {
       'id': id, 'status': status, 'sku': 'MA-TOPUP-5000', 'governorate': null, 'createdAt': '2026-12-27T10:00:00Z',
@@ -241,6 +241,17 @@ void main() {
       expect(texts(tester, byKey('asiacell-item-MA-TOPUP-5000')), ['تعبئة 5,000', 'Our cost 5,000 · Price 5,200']);
       final five = tester.getTopLeft(byKey('asiacell-item-MA-TOPUP-5000')).dy;
       expect(five, lessThan(tester.getTopLeft(byKey('asiacell-item-MA-TOPUP-10000')).dy), reason: 'by amount');
+    });
+
+    testWidgets('are opened under the company of their uploaded cards, however HQ spelled it', (tester) async {
+      for (final (ours, found) in [('اسياسل', true), ('ASIACELL', true), ('آسيا سيل', true), ('Asia Sport', false)]) {
+        final server = _server(open: false);
+        server.data[Endpoints.companyReadAll] = (_) => [{'id': 'c1', 'name': 'Zain'}, {'id': 'c2', 'name': ours}];
+        await _open(tester, server, tab: 'companies');
+        await tap(tester, byKey('nojoom-company-open-asiacell'));
+        await tap(tester, byKey('nojoom-open-confirm'));
+        expect(server.posted.single.body, found ? containsPair('companyId', 'c2') : containsPair('newName', 'آسياسيل'), reason: ours);
+      }
     });
 
     testWidgets('once open, says what has no price and leads to the prices', (tester) async {

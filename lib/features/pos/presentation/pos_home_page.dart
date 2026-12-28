@@ -43,6 +43,7 @@ import 'package:inteshar/features/notifications/presentation/alert_banner.dart';
 import 'package:inteshar/features/pos/presentation/bein_subscriber_form.dart';
 import 'package:inteshar/features/pos/presentation/pos_account_panel.dart';
 import 'package:inteshar/features/pos/presentation/pos_brand.dart';
+import 'package:inteshar/features/pos/presentation/pos_by_number.dart';
 import 'package:inteshar/features/pos/presentation/pos_no_balance_dialog.dart';
 import 'package:inteshar/features/pos/presentation/pos_app_bar_title.dart';
 import 'package:inteshar/core/geo/device_location.dart';
@@ -52,7 +53,6 @@ import 'package:inteshar/features/pos/presentation/pos_tiles.dart';
 import 'package:inteshar/features/pos/presentation/print_queue_indicator.dart';
 import 'package:inteshar/features/pos/presentation/printer_picker_page.dart';
 import 'package:inteshar/features/pos/presentation/printer_status_chip.dart';
-import 'package:inteshar/features/pos/presentation/top_up_sheet.dart';
 import 'package:inteshar/shared/widgets/map_location_picker.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:inteshar/l10n/app_localizations.dart';
@@ -113,10 +113,8 @@ class _PosHomePageState extends ConsumerState<PosHomePage> with WidgetsBindingOb
   // governorate step). Null [_company] == the home step.
   String? _company;      // selected company key ('' = the "Other" bucket)
 
-  /// PROD-057: the part of that company on screen (cards, top-ups, bundles; null = its first), and the family of bundles
-  /// that is open.
+  /// PROD-057: what was opened of a company that sells more than cards (Asiacell); null = its list of parts is on screen.
   PosPart? _part;
-  String? _family;
 
   // PROD-076 (the client, 6 Dec): the PIN comes back when the app returns from the background
   // after [posPinGrace] (5 minutes) or more — screen off, or another app in front. A shorter trip,
@@ -330,6 +328,17 @@ class _PosHomePageState extends ConsumerState<PosHomePage> with WidgetsBindingOb
         ? auth.entity.meta.name
         : l.posHome;
 
+    return PopScope(
+      // The phone's own back button goes one step up, as the arrow does. From the companies it leaves the app.
+      canPop: _tab != 0 || _company == null,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _stepBack();
+      },
+      child: _page(l, shopName),
+    );
+  }
+
+  Widget _page(AppLocalizations l, String shopName) {
     return Scaffold(
       appBar: AppBar(
         titleSpacing: 16,
@@ -376,7 +385,7 @@ class _PosHomePageState extends ConsumerState<PosHomePage> with WidgetsBindingOb
       ),
       // POS bottom nav (سستم تطبيق A92-A95): Store (sell), الحسابات (statement),
       // التقارير (purchased cards), الحساب (profile). Printer setup lives inside الحساب.
-      bottomNavigationBar: NavigationBar(
+      bottomNavigationBar: _onNumberPage ? null : NavigationBar(
         selectedIndex: _tab,
         onDestinationSelected: (i) => setState(() => _tab = i),
         destinations: [
@@ -495,8 +504,28 @@ class _PosHomePageState extends ConsumerState<PosHomePage> with WidgetsBindingOb
   void _openCompany(String? companyKey) => setState(() {
         _company = companyKey;
         _part = null;
-        _family = null;
       });
+
+  /// PROD-057: what is on screen of a company with [parts]: the one opened, or its only one. Null = its list of parts.
+  PosPart? _openPart(List<PosPart> parts) =>
+      parts.length < 2 ? parts.firstOrNull ?? PosPart.cards : parts.contains(_part) ? _part : null;
+
+  /// One step up, for the arrow and for the phone's own back button.
+  void _stepBack() {
+    final parts = posParts(_currentRows());
+    if (parts.length > 1 && _openPart(parts) != null) {
+      setState(() => _part = null);
+    } else {
+      _openCompany(null);
+    }
+  }
+
+  /// PROD-057: a page with its own button at the foot, which stands in the place of the tabs.
+  bool get _onNumberPage {
+    if (_tab != 0 || _company == null) return false;
+    final part = _openPart(posParts(_currentRows()));
+    return part == PosPart.topUps || part == PosPart.bundles;
+  }
 
   // ── Step router ─────────────────────────────────────────────────────────────
 
@@ -514,7 +543,7 @@ class _PosHomePageState extends ConsumerState<PosHomePage> with WidgetsBindingOb
       });
     }
     if (_company == null) return _homeStep(l);
-    return _cardsStep(l);
+    return _companyStep(l);
   }
 
   String _companyLabel(String key) =>
@@ -526,6 +555,12 @@ class _PosHomePageState extends ConsumerState<PosHomePage> with WidgetsBindingOb
   int _gridCols() => posGridColumns(context.screenSize);
 
   static const double _gridSpacing = 12;
+
+  /// A list of rows is read across: on a wide screen it stays this narrow.
+  static const double _listWidth = 640;
+
+  String? _companyLogo(List<SellableSku> rows) =>
+      rows.map((s) => s.companyLogoUrl).firstWhere((url) => (url ?? '').isNotEmpty, orElse: () => null);
 
   // Home: HQ slider + a grid of telecom companies (printing companies).
   /// Unread-chat badge for the التواصل tab. Silent on error (the provider yields
@@ -594,9 +629,7 @@ class _PosHomePageState extends ConsumerState<PosHomePage> with WidgetsBindingOb
                             return PosPictureTile(
                               decodeWidth: c.crossAxisExtent / cols,
                               name: name,
-                              imageUrl: rows
-                                  .firstWhere((s) => (s.companyLogoUrl ?? '').isNotEmpty, orElse: () => rows.first)
-                                  .companyLogoUrl,
+                              imageUrl: _companyLogo(rows),
                               fallback: PosLetterArt(name: name),
                               onTap: () => _openCompany(key),
                             );
@@ -613,44 +646,56 @@ class _PosHomePageState extends ConsumerState<PosHomePage> with WidgetsBindingOb
     );
   }
 
-  // Card-types step: the SKUs (with artwork) for the chosen company/governorate.
-  //
-  // PROD-057: a company that also sells top-ups and bundles (Asiacell) has a bar with its parts under the header, and
-  // its bundles come in families: a family's tile opens the family's own list, with its name as the title.
-  Widget _cardsStep(AppLocalizations l) {
+  // A company's step: its card types (with artwork). One that sells more than cards (Asiacell) opens with a row for each
+  // part, and a part opens on a page of its own (PROD-057).
+  Widget _companyStep(AppLocalizations l) {
     final rows = _currentRows();
     final parts = posParts(rows);
-    final part = parts.contains(_part) ? _part! : (parts.isEmpty ? PosPart.cards : parts.first);
-    final families = part == PosPart.bundles ? bundleFamilies(rows) : const <BundleFamily>[];
-    final family = families.length < 2 ? null : families.where((f) => f.key == _family).firstOrNull;
-    final pickFamily = families.length > 1 && family == null;
-    final cards = pickFamily
-        ? const <SellableSku>[]
-        : orderCards(family?.bundles ?? [for (final s in rows) if (PosPart.of(s) == part) s]);
+    final part = _openPart(parts);
+    final name = _companyLabel(_company!);
+    Widget header([String? subtitle]) => _header(l, title: name, subtitle: subtitle, onBack: _stepBack);
+    if (part == null) {
+      return MaxWidthBox(
+        maxWidth: _listWidth,
+        child: Column(children: [
+          header(),
+          Expanded(
+            child: RefreshIndicator(
+              onRefresh: _pullToRefresh,
+              child: ListView(padding: const EdgeInsets.fromLTRB(20, 8, 20, 24), children: [
+                PosPartList(
+                  parts: parts,
+                  company: name,
+                  logoUrl: _companyLogo(rows),
+                  onOpen: (p) => setState(() => _part = p),
+                ),
+              ]),
+            ),
+          ),
+        ]),
+      );
+    }
+    final cards = orderCards([for (final s in rows) if (PosPart.of(s) == part) s]);
+    if (part != PosPart.cards) {
+      return MaxWidthBox(
+        maxWidth: _listWidth,
+        child: PosByNumberPage(
+          key: ValueKey((_company, part)),
+          part: part,
+          items: cards,
+          header: header(part.label(_ar)),
+          onRefresh: _pullToRefresh,
+          onMoneyMoved: () => unawaited(_load()),
+        ),
+      );
+    }
     final cols = _gridCols();
 
     return MaxWidthBox(
       child: Column(
         children: [
-          _header(
-            l,
-            title: family?.title(_ar) ?? _companyLabel(_company!),
-            // PROD-012: never a governorate name («اخفاء اسماء المحافظات بالتطبيق»).
-            subtitle: family != null || parts.length > 1 ? null : part.prompt(_ar),
-            onBack: () => family != null ? setState(() => _family = null) : _openCompany(null),
-          ),
-          if (family == null && parts.length > 1)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 6, 20, 6),
-              child: PosPartBar(
-                parts: parts,
-                selected: part,
-                onSelected: (p) => setState(() {
-                  _part = p;
-                  _family = null;
-                }),
-              ),
-            ),
+          // PROD-012: never a governorate name («اخفاء اسماء المحافظات بالتطبيق»).
+          header(part.prompt(_ar)),
           const SizedBox(height: 8),
           if (rows.isEmpty)
             Expanded(
@@ -668,7 +713,6 @@ class _PosHomePageState extends ConsumerState<PosHomePage> with WidgetsBindingOb
                   builder: (context, c) {
                     final width = c.maxWidth - 40; // the grid's own side padding
                     return GridView.builder(
-                      key: ValueKey((part, family?.key)), // each list starts at its top
                       padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
                       gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                         crossAxisCount: cols,
@@ -676,30 +720,9 @@ class _PosHomePageState extends ConsumerState<PosHomePage> with WidgetsBindingOb
                         crossAxisSpacing: _gridSpacing,
                         mainAxisExtent: posTileExtent(width, cols, spacing: _gridSpacing),
                       ),
-                      itemCount: pickFamily ? families.length : cards.length,
-                      itemBuilder: (context, i) {
-                        if (pickFamily) {
-                          final f = families[i];
-                          return PosPictureTile(
-                            name: f.title(_ar),
-                            imageUrl: f.imageUrl,
-                            decodeWidth: width / cols,
-                            fallback: PosWordsArt(words: f.title(_ar)),
-                            onTap: () => setState(() => _family = f.key),
-                          );
-                        }
-                        final s = cards[i];
-                        if (s.byNumber) {
-                          return PosPictureTile(
-                            name: s.name,
-                            imageUrl: s.imageUrl,
-                            decodeWidth: width / cols,
-                            fallback: topUpArt(s),
-                            onTap: () => _showTopUp(s),
-                          );
-                        }
-                        return _SkuCard(sellable: s, decodeWidth: width / cols, onTap: () => _showVoucher(s));
-                      },
+                      itemCount: cards.length,
+                      itemBuilder: (context, i) =>
+                          _SkuCard(sellable: cards[i], decodeWidth: width / cols, onTap: () => _showVoucher(cards[i])),
                     );
                   },
                 ),
@@ -718,10 +741,6 @@ class _PosHomePageState extends ConsumerState<PosHomePage> with WidgetsBindingOb
         backTooltip: l.posHomeCancel,
         balance: _balance,
       );
-
-  Future<void> _showTopUp(SellableSku item) async {
-    if (await showTopUpSheet(context, item) && mounted) unawaited(_load()); // the balance moved
-  }
 
   void _showVoucher(SellableSku sku) {
     // A successful draw consumes one card from the parent pool. We can't optimistically
@@ -821,7 +840,7 @@ class PosStepHeader extends StatelessWidget {
                     Text(
                       subtitle!,
                       style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: cs.onSurfaceVariant),
-                      maxLines: 1,
+                      maxLines: 2, // on a terminal 320 wide a balance leaves it half the row
                       overflow: TextOverflow.ellipsis,
                     ),
                   ],

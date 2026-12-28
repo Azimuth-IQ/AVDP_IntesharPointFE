@@ -6,7 +6,6 @@ import 'package:inteshar/features/suppliers/domain/supplier.dart';
 import 'package:inteshar/features/suppliers/presentation/asiacell_strings.dart';
 import 'package:inteshar/features/suppliers/presentation/nojoom_widgets.dart';
 import 'package:inteshar/shared/widgets/design_system.dart';
-import 'package:inteshar/shared/widgets/image_upload_field.dart';
 import 'package:inteshar/shared/widgets/own_direction_text.dart';
 
 /// Asiacell's list in its parts (PROD-057): the top-ups, then each family of bundles, in the order the shops see them.
@@ -61,7 +60,7 @@ class _AsiacellPartsState<T> extends State<AsiacellParts<T>> {
                   child: Padding(
                     padding: const EdgeInsets.symmetric(vertical: 6),
                     child: Row(children: [
-                      NojoomPicture(part.group?.imageUrl, icon: Supplier.asiacell.icon),
+                      NojoomPicture(null, icon: Supplier.asiacell.icon),
                       const SizedBox(width: 12),
                       Expanded(
                         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -99,7 +98,7 @@ class _AsiacellPartsState<T> extends State<AsiacellParts<T>> {
 }
 
 /// What Asiacell sells, on HQ's page: each item with what it costs HQ and its price, and a switch that puts it on sale.
-/// HQ names the families here; an item's own name and picture are the catalog's.
+/// HQ names the families here; an item's own name is the catalog's.
 class AsiacellItems extends StatelessWidget {
   final AsiacellStrings words;
   final List<NojoomCard> cards;
@@ -222,10 +221,10 @@ class AsiacellItems extends StatelessWidget {
   }
 }
 
-/// What HQ changed of a family: null = as it was, an empty text = back to Masal's name, or to no picture.
-typedef AsiacellFamilyChange = ({String? name, String? imageUrl, int? place});
+/// What HQ changed of a family: null = as it was, an empty name = back to Masal's.
+typedef AsiacellFamilyChange = ({String? name, int? place});
 
-/// HQ's own name and picture for a family of bundles, and its place among the [of] families the shops see.
+/// HQ's own name for a family of bundles, and its place among the [of] families the shops see.
 class AsiacellFamilyDialog extends StatefulWidget {
   final AsiacellStrings words;
   final NojoomGroup group;
@@ -238,7 +237,6 @@ class AsiacellFamilyDialog extends StatefulWidget {
 
 class _AsiacellFamilyDialogState extends State<AsiacellFamilyDialog> {
   late final _name = TextEditingController(text: widget.group.name);
-  late String _picture = widget.group.imageUrl ?? '';
   late int _place = widget.group.place.clamp(1, widget.of);
 
   @override
@@ -252,7 +250,6 @@ class _AsiacellFamilyDialogState extends State<AsiacellFamilyDialog> {
     final name = _name.text.trim();
     Navigator.pop<AsiacellFamilyChange>(context, (
       name: name == g.name ? null : name,
-      imageUrl: _picture == (g.imageUrl ?? '') ? null : _picture,
       place: _place == g.place ? null : _place,
     ));
   }
@@ -285,19 +282,6 @@ class _AsiacellFamilyDialogState extends State<AsiacellFamilyDialog> {
               items: [for (var i = 1; i <= widget.of; i++) DropdownMenuItem(value: i, child: Text('$i'))],
               onChanged: (v) => _place = v ?? _place,
             ),
-            const SizedBox(height: 16),
-            ImageUploadField(
-              value: _picture,
-              kind: 'product-image',
-              label: s.picture,
-              onChanged: (url) => setState(() => _picture = url),
-            ),
-            if (_picture.isNotEmpty)
-              TextButton(
-                key: const ValueKey('asiacell-family-no-picture'),
-                onPressed: () => setState(() => _picture = ''),
-                child: Text(s.removePicture),
-              ),
           ]),
         ),
       ),

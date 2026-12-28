@@ -154,10 +154,9 @@ class NojoomRepository {
     return _api.unwrap(r, (d) => _list(d, NojoomGroup.fromJson));
   }
 
-  /// HQ names a family, gives it a picture or moves it. What is left out stays as it is; an empty text goes back to
-  /// the supplier's own name, or to no picture.
-  Future<List<NojoomGroup>> setGroup(String key, {String? name, String? imageUrl, int? place}) async {
-    final r = await _post(Endpoints.masalGroups, data: {'key': key, 'name': ?name, 'imageUrl': ?imageUrl, 'place': ?place});
+  /// HQ names a family or moves it. What is left out stays as it is; an empty name goes back to the supplier's own.
+  Future<List<NojoomGroup>> setGroup(String key, {String? name, int? place}) async {
+    final r = await _post(Endpoints.masalGroups, data: {'key': key, 'name': ?name, 'place': ?place});
     return _api.unwrap(r, (d) => _list(d, NojoomGroup.fromJson));
   }
 

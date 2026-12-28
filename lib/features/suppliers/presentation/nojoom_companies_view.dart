@@ -190,15 +190,15 @@ class _NojoomCompaniesViewState extends ConsumerState<NojoomCompaniesView> {
     }
   }
 
-  /// Asiacell: HQ's name, picture and place for a family of bundles.
+  /// Asiacell: HQ's name and place for a family of bundles.
   Future<void> _family(AsiacellStrings s, NojoomGroup g) async {
     final as = await showDialog<AsiacellFamilyChange>(
       context: context,
       builder: (_) => AsiacellFamilyDialog(words: s, group: g, of: _groups.length),
     );
-    if (as == null || !mounted || (as.name == null && as.imageUrl == null && as.place == null)) return;
+    if (as == null || !mounted || (as.name == null && as.place == null)) return;
     await _run(() async {
-      await _repo.setGroup(g.key, name: as.name, imageUrl: as.imageUrl, place: as.place);
+      await _repo.setGroup(g.key, name: as.name, place: as.place);
       return s.saved;
     });
   }

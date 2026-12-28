@@ -39,7 +39,7 @@ String shortReference(String reference) =>
 
 // ── What a company sells ─────────────────────────────────────────────────────
 
-/// The parts a company's list is shown in, in this order.
+/// What a company sells, in this order: each is a row of its page (the client's picture, 28 Dec 2026).
 enum PosPart {
   cards,
   topUps,
@@ -48,44 +48,33 @@ enum PosPart {
   static PosPart of(SellableSku s) => s.isTopUp ? topUps : s.isBundle ? bundles : cards;
 
   String label(bool ar) => switch (this) {
-        cards => ar ? 'بطاقات' : 'Cards',
-        topUps => ar ? 'تعبئة رصيد' : 'Top-up',
-        bundles => ar ? 'باقات' : 'Bundles',
+        cards => ar ? 'بطاقات رصيد' : 'Credit cards',
+        topUps => ar ? 'تعبئة مباشرة' : 'Direct top-up',
+        bundles => ar ? 'باقات وعروض' : 'Bundles and offers',
       };
 
   /// What the shop does in this part.
   String prompt(bool ar) => switch (this) {
         cards => ar ? 'اختر نوع البطاقة' : 'Choose a card type',
         topUps => ar ? 'اختر المبلغ' : 'Choose the amount',
-        bundles => ar ? 'اختر نوع الباقة' : 'Choose a kind of bundle',
+        bundles => ar ? 'اختر الباقة' : 'Choose the bundle',
       };
 }
 
-/// The parts [rows] come in: a company that only sells cards has one, and shows no bar.
+/// The parts [rows] come in: a company that only sells cards has one, and opens straight on its cards.
 List<PosPart> posParts(List<SellableSku> rows) =>
     [for (final part in PosPart.values) if (rows.any((s) => PosPart.of(s) == part)) part];
 
-/// A family of bundles («ماكس كارد») with HQ's name, picture and place for it.
+/// A family of bundles («ماكس كارد») with HQ's name and place for it.
 class BundleFamily {
   final String key;
   final String name;
-  final String? imageUrl;
   final int order;
   final List<SellableSku> bundles;
 
-  const BundleFamily({required this.key, required this.name, this.imageUrl, this.order = 0, this.bundles = const []});
+  const BundleFamily({required this.key, required this.name, this.order = 0, this.bundles = const []});
 
   String title(bool ar) => name.isNotEmpty ? name : (ar ? 'باقات أخرى' : 'Other bundles');
-}
-
-/// What tells [bundle] from the others of its family: «50 GB شهرية» of «فري سوشيال 50 GB شهرية».
-String bundleWords(SellableSku bundle) {
-  final name = bundle.name.trim();
-  for (final family in [bundle.groupKey, bundle.groupName]) {
-    final words = (family ?? '').trim();
-    if (words.isNotEmpty && name.startsWith('$words ')) return name.substring(words.length).trim();
-  }
-  return name;
 }
 
 /// The bundles in [rows] by family, in HQ's order; the ones with no family come last.
@@ -99,7 +88,6 @@ List<BundleFamily> bundleFamilies(List<SellableSku> rows) {
       BundleFamily(
         key: key,
         name: (bundles.first.groupName ?? '').trim(),
-        imageUrl: bundles.first.groupImageUrl,
         order: bundles.first.groupOrder,
         bundles: bundles,
       ),

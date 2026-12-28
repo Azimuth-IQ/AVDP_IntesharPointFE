@@ -187,10 +187,9 @@ class SellableSku {
   final String? kind;
   final num? amount;
 
-  /// The family a bundle belongs to («ماكس كارد»), with HQ's name, picture and place for it.
+  /// The family a bundle belongs to («ماكس كارد»), with HQ's name and place for it.
   final String? groupKey;
   final String? groupName;
-  final String? groupImageUrl;
   final int groupOrder;
 
   bool get isTopUp => kind == 'recharge';
@@ -216,7 +215,6 @@ class SellableSku {
     this.amount,
     this.groupKey,
     this.groupName,
-    this.groupImageUrl,
     this.groupOrder = 0,
   });
 
@@ -238,7 +236,6 @@ class SellableSku {
         amount: m['amount'] as num?,
         groupKey: m['groupKey'] as String?,
         groupName: m['groupName'] as String?,
-        groupImageUrl: m['groupImageUrl'] as String?,
         groupOrder: (m['groupOrder'] as num?)?.toInt() ?? 0,
       );
 }

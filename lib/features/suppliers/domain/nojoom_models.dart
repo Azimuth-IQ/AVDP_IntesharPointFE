@@ -546,16 +546,15 @@ class NojoomKind {
 }
 
 /// PROD-057: a family of bundles («ماكس كارد»). [key] = the supplier's name for it; [name] = HQ's own, '' while it has
-/// none. The shops see it with HQ's picture, if any, at its [place] in the list, counted from 1.
+/// none. The shops see it at its [place] in the list, counted from 1.
 class NojoomGroup {
   final String key;
   final String name;
-  final String? imageUrl;
   final int place;
   final int items;
   final int published;
 
-  const NojoomGroup({required this.key, this.name = '', this.imageUrl, this.place = 0, this.items = 0, this.published = 0});
+  const NojoomGroup({required this.key, this.name = '', this.place = 0, this.items = 0, this.published = 0});
 
   /// What people read.
   String get title => name.isEmpty ? key : name;
@@ -563,7 +562,6 @@ class NojoomGroup {
   factory NojoomGroup.fromJson(Map<String, dynamic> j) => NojoomGroup(
         key: j['key'] as String? ?? '',
         name: j['name'] as String? ?? '',
-        imageUrl: j['imageUrl'] as String?,
         place: _i(j['place']),
         items: _i(j['items']),
         published: _i(j['published']),

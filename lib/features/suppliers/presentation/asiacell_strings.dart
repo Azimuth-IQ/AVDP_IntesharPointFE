@@ -213,9 +213,15 @@ class AsiacellStrings extends NojoomStrings {
   String get otherBundles => p('Other bundles', 'باقات أخرى');
   String onSaleOf(int n, int of) => p('On sale: $n of $of', 'معروض للبيع: $n من $of');
   String itemsN(int n) => p(n == 1 ? '1 item' : '$n items', '$n ${n % 100 >= 3 && n % 100 <= 10 ? 'أصناف' : 'صنف'}');
+
+  /// An agent with a price of its own sells an item that has none for everyone.
   String unpricedOnSale(int n) => p(
-      n == 1 ? '1 item on sale has no price, so shops do not see it.' : '$n items on sale have no price, so shops do not see them.',
-      'أصناف معروضة بلا سعر، فلا تراها المتاجر: $n');
+      n == 1
+          ? '1 item on sale has no price under «$forEveryone». Only agents with their own price sell it.'
+          : '$n items on sale have no price under «$forEveryone». Only agents with their own price sell them.',
+      'أصناف معروضة بلا سعر في «$forEveryone»، فلا يبيعها إلا وكيل له سعر خاص: $n');
+  String get noneForEveryone => p('No price for everyone', 'بلا سعر للجميع');
+  String noneForEveryoneN(int n) => '$noneForEveryone: $n';
   String get paused => p('Stopped by Asiacell', 'أوقفتها آسياسيل');
   String get itemsHelp => p('An item\'s name is changed in the catalog.', 'لتغيير اسم صنف افتح «الكتالوج».');
   String get family => p('Group', 'المجموعة');

@@ -233,8 +233,8 @@ void main() {
 
     testWidgets('stand in the parts the shops see; before Asiacell is opened there is nothing to switch', (tester) async {
       await _open(tester, _server(open: false), tab: 'companies');
-      expect(part(tester, 'top-ups'), ['Top-ups', '2 items · Without a price: 1']);
-      expect(part(tester, 'فري سوشيال'), ['سوشيال مجاني', '1 item · Without a price: 1'], reason: 'HQ\'s own name for the family');
+      expect(part(tester, 'top-ups'), ['Top-ups', '2 items · No price for everyone: 1']);
+      expect(part(tester, 'فري سوشيال'), ['سوشيال مجاني', '1 item · No price for everyone: 1'], reason: 'HQ\'s own name for the family');
       expect(part(tester, 'التجوال').first, 'التجوال');
       expect(find.byType(Switch), findsNothing);
       expect(byKey('asiacell-unpriced'), findsNothing);
@@ -257,8 +257,8 @@ void main() {
     testWidgets('once open, says what has no price and leads to the prices', (tester) async {
       final server = _server();
       await _open(tester, server, tab: 'companies');
-      expect(part(tester, 'top-ups'), ['Top-ups', 'On sale: 2 of 2 · Without a price: 1']);
-      expect(texts(tester, byKey('asiacell-unpriced')).first, '3 items on sale have no price, so shops do not see them.');
+      expect(part(tester, 'top-ups'), ['Top-ups', 'On sale: 2 of 2 · No price for everyone: 1']);
+      expect(texts(tester, byKey('asiacell-unpriced')).first, '3 items on sale have no price under «Prices for everyone». Only agents with their own price sell them.');
       await tap(tester, byKey('asiacell-see-prices'));
       expect(byKey('nojoom-prices-m1'), findsOneWidget, reason: 'the prices tab');
     });
@@ -269,13 +269,13 @@ void main() {
       await tap(tester, byKey('asiacell-publish-MA-TOPUP-5000'));
       expect(server.posted.single, sent(_at(Endpoints.nojoomPublish), {'sku': 'MA-TOPUP-5000', 'published': false}));
       expect(tester.widget<Switch>(byKey('asiacell-publish-MA-TOPUP-5000')).value, isFalse);
-      expect(part(tester, 'top-ups').last, 'On sale: 1 of 2 · Without a price: 1');
+      expect(part(tester, 'top-ups').last, 'On sale: 1 of 2 · No price for everyone: 1');
     });
 
     testWidgets('an item Asiacell stopped says so', (tester) async {
       await _open(tester, _server(), tab: 'companies');
       await tap(tester, byKey('asiacell-part-التجوال'));
-      expect(texts(tester, byKey('asiacell-item-MA-ROAM')), ['التجوال 1 GB', 'Our cost 25,000', 'No price', 'Stopped by Asiacell']);
+      expect(texts(tester, byKey('asiacell-item-MA-ROAM')), ['التجوال 1 GB', 'Our cost 25,000', 'No price for everyone', 'Stopped by Asiacell']);
     });
 
     testWidgets('HQ names a family and moves it; only what changed is sent', (tester) async {

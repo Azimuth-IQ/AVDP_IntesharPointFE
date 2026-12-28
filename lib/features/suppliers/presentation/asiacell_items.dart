@@ -104,7 +104,7 @@ class AsiacellItems extends StatelessWidget {
   final List<NojoomCard> cards;
   final List<NojoomGroup> groups;
 
-  /// HQ's prices, by item. An item without one is not sold.
+  /// HQ's prices for everyone, by item. An item without one is sold only under an agent with a price of its own.
   final Map<String, NojoomPriceRow> prices;
 
   /// Asiacell is open to someone. Until then nothing is on sale, whatever its switch says.
@@ -157,7 +157,7 @@ class AsiacellItems extends StatelessWidget {
           final without = p.items.where((c) => _price(c) == null).length;
           return [
             open ? s.onSaleOf(p.items.where((c) => c.published).length, p.items.length) : s.itemsN(p.items.length),
-            if (without > 0) s.unpriced(without),
+            if (without > 0) s.noneForEveryoneN(without),
           ].join(' · ');
         },
         action: (p) => p.group == null || onEditGroup == null
@@ -201,7 +201,7 @@ class AsiacellItems extends StatelessWidget {
               Padding(
                 padding: const EdgeInsets.only(top: 4),
                 child: Wrap(spacing: 6, runSpacing: 4, children: [
-                  if (price == null) StampPill(label: s.notPriced, color: context.status.warn, filled: false),
+                  if (price == null) StampPill(label: s.noneForEveryone, color: context.status.warn, filled: false),
                   if (paused) StampPill(label: s.paused, color: context.status.neutral, filled: false),
                 ]),
               ),

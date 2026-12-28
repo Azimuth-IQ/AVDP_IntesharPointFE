@@ -251,6 +251,9 @@ class ApiClient {
   /// it and say «مشكلة في الاتصال» while the server went on and finished. (The load balancer waits 5 minutes.)
   static const Map<String, Duration> patientPosts = {
     Endpoints.pricingSetBulk: Duration(minutes: 3),
+    // PROD-171: our server waits up to 23 seconds for Al-Rabiaa.
+    Endpoints.liveActivation: Duration(seconds: 30),
+    Endpoints.liveActivationReceiver: Duration(seconds: 30),
   };
 
   Future<Response<dynamic>> post(String path, {dynamic data, Map<String, dynamic>? params}) async {

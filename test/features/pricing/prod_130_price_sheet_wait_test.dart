@@ -31,7 +31,7 @@ class _Capture implements HttpClientAdapter {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  test('the price sheet is waited for 3 minutes; every other call keeps the usual 15 seconds', () async {
+  test('the price sheet is waited for 3 minutes; an ordinary call keeps the usual 15 seconds', () async {
     SharedPreferences.setMockInitialValues({});
     final adapter = _Capture();
     final dio = Dio(BaseOptions(receiveTimeout: const Duration(seconds: 15)))..httpClientAdapter = adapter;
@@ -42,7 +42,9 @@ void main() {
 
     expect(adapter.seen[Endpoints.pricingSetBulk], const Duration(minutes: 3));
     expect(adapter.seen[Endpoints.balanceGrant], const Duration(seconds: 15));
-    expect(ApiClient.patientPosts.keys, [Endpoints.pricingSetBulk], reason: 'patience is for this call only');
+    // PROD-171: the other two wait for Al-Rabiaa through our server, which itself gives up after 23 seconds.
+    expect(ApiClient.patientPosts.keys, [Endpoints.pricingSetBulk, Endpoints.liveActivation, Endpoints.liveActivationReceiver],
+        reason: 'patience is for these calls only');
   });
 
   group('an answer that is late is not «مشكلة في الاتصال»', () {

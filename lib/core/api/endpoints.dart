@@ -188,6 +188,9 @@ class Endpoints {
   static const supplierSimulatorWallet = '/api/supplier/simulator/wallet'; // PROD-133
   // What a shop needs to sell a supplier card (any signed-in account).
   static const liveBeinProvinces = '/api/live/bein-provinces';
+  // PROD-171: a card put on the customer's receiver.
+  static const liveActivation = '/api/live/activation';
+  static const liveActivationReceiver = '/api/live/activation/receiver';
   static const balanceGrant = '/api/balance/grant';
   static const balanceGrants = '/api/balance/grants';
   /// PROD-137: what each of a list of accounts has left (the rows a page shows), and the credit of the accounts

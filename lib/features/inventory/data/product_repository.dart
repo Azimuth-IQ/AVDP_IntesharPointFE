@@ -172,6 +172,9 @@ class SellableSku {
 
   /// A BeIN Premium card: the sale needs the subscriber's name, phone and BeIN province.
   final bool subscriberRequired;
+
+  /// PROD-171: the shop can buy it for a customer's receiver and have it activated there.
+  final bool activatable;
   const SellableSku({
     required this.sku,
     required this.name,
@@ -186,6 +189,7 @@ class SellableSku {
     this.affordable = 0,
     this.live = false,
     this.subscriberRequired = false,
+    this.activatable = false,
   });
 
   factory SellableSku.fromJson(Map<String, dynamic> m) => SellableSku(
@@ -202,6 +206,7 @@ class SellableSku {
         affordable: (m['affordable'] as num?)?.toInt() ?? 0,
         live: m['live'] == true,
         subscriberRequired: m['subscriberRequired'] == true,
+        activatable: m['activatable'] == true,
       );
 }
 

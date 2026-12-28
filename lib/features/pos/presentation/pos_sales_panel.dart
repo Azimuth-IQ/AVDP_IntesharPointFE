@@ -405,11 +405,7 @@ class _PosSalesPanelState extends ConsumerState<PosSalesPanel> {
   /// A sale read again: a card with its code.
   Future<void> _openSold(PrintOperation op, RevealResult sold) {
     setState(() => _busyOpId = null); // it is here: nothing spins behind the sheet
-    return showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      builder: (_) => _ReprintSheet(recovered: sold, op: op, onPrinted: _load),
-    );
+    return showSoldCard(context, sold, saleId: op.id, onPrinted: _load);
   }
 
   /// Re-serves the SAME sale (recover — no new card, no new debit) and offers
@@ -876,12 +872,20 @@ class _PosSalesPanelState extends ConsumerState<PosSalesPanel> {
   }
 }
 
+/// A card this shop has sold, to print, copy or share.
+Future<void> showSoldCard(BuildContext context, RevealResult sold, {String? saleId, required VoidCallback onPrinted}) =>
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (_) => _ReprintSheet(recovered: sold, saleId: sold.operationId ?? saleId ?? '', onPrinted: onPrinted),
+    );
+
 /// Bottom sheet for a recovered sale: print again (confirms the print outcome),
 /// copy the PIN, or share the receipt as text.
 class _ReprintSheet extends ConsumerStatefulWidget {
-  const _ReprintSheet({required this.recovered, required this.op, required this.onPrinted});
+  const _ReprintSheet({required this.recovered, required this.saleId, required this.onPrinted});
   final RevealResult recovered;
-  final PrintOperation op;
+  final String saleId;
   final VoidCallback onPrinted;
 
   @override
@@ -947,7 +951,7 @@ class _ReprintSheetState extends ConsumerState<_ReprintSheet> {
       );
       await ref.read(printQueueProvider).enqueue(job);
       // B-054: a successful physical print confirms the sale's print outcome.
-      final opId = widget.recovered.operationId ?? widget.op.id;
+      final opId = widget.saleId;
       if (opId.isNotEmpty) {
         try {
           await ProductRepository(ref.read(apiClientProvider))

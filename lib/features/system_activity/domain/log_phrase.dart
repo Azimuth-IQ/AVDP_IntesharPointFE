@@ -161,6 +161,8 @@ const Map<String, (String, String)> _routes = {
   '/supplier/statement': ('Monthly check with Al-Rabiaa', 'المطابقة الشهرية مع الرابعة'),
   '/supplier/status': ('Al-Rabiaa status', 'حالة الرابعة'),
   '/live/bein-provinces': ('BeIN provinces', 'محافظات BeIN'),
+  '/live/activation/receiver': ('Al-Rabiaa receiver checked', 'التحقق من جهاز الرابعة'),
+  '/live/activation': ('Al-Rabiaa receiver activation', 'تفعيل جهاز الرابعة'),
   '/pricing/set-bulk': ('Prices uploaded', 'رفع الأسعار'),
   '/pricing/set': ('Price set', 'تعديل سعر'),
   '/pricing/catalog': ('Price list', 'قائمة الأسعار'),

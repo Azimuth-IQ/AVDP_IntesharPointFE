@@ -25,6 +25,9 @@ import 'package:inteshar/features/chat/application/chat_provider.dart';
 import 'package:inteshar/features/inventory/domain/product_definition.dart' show categoryOrderKey;
 import 'package:inteshar/features/inventory/data/product_repository.dart';
 import 'package:inteshar/features/inventory/domain/product.dart';
+import 'package:inteshar/features/activation/data/activation_repository.dart';
+import 'package:inteshar/features/activation/domain/activation.dart';
+import 'package:inteshar/features/activation/presentation/activation_page.dart';
 import 'package:inteshar/features/pricing/data/pricing_repository.dart';
 import 'package:inteshar/features/pricing/domain/pricing_models.dart';
 import 'package:inteshar/features/pos/application/pos_pin_controller.dart';
@@ -243,6 +246,7 @@ class _PosHomePageState extends ConsumerState<PosHomePage> with WidgetsBindingOb
   Future<void> _pullToRefresh() async {
     await ref.read(authStateProvider.notifier).refresh();
     await _load();
+    if (mounted) ref.invalidate(activationOnProvider);
   }
 
   /// Fetch the sellable pool + balance.
@@ -486,6 +490,20 @@ class _PosHomePageState extends ConsumerState<PosHomePage> with WidgetsBindingOb
   List<SellableSku> _currentCards() =>
       orderCards(posMergeRegions(_companyGroups()[_company] ?? const <SellableSku>[]));
 
+  /// PROD-171: the cards that can go on a customer's receiver, in the order the shop sees its companies and cards.
+  void _openActivation() {
+    final groups = _companyGroups();
+    final cards = [
+      for (final company in orderCompanies(groups, _companyLabel))
+        ...orderCards(posMergeRegions([for (final s in groups[company]!) if (s.activatable) s])),
+    ];
+    var sale = false;
+    Navigator.push<void>(context, MaterialPageRoute(builder: (_) => ActivationPage(cards: cards, onSale: () => sale = true)))
+        .whenComplete(() {
+      if (sale && mounted) _load();
+    });
+  }
+
   void _openCompany(String companyKey) => setState(() => _company = companyKey);
 
   void _back() => setState(() => _company = null);
@@ -545,6 +563,13 @@ class _PosHomePageState extends ConsumerState<PosHomePage> with WidgetsBindingOb
             // PROD-012: no search bar (the client: «الغي شريط البحث ما احتاجة»).
               if (_sliderUrls.isNotEmpty)
                 SliverToBoxAdapter(child: _HomeSlider(urls: _sliderUrls)),
+              if (ref.watch(activationOnProvider).valueOrNull ?? false)
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
+                    child: ActivationButton(onTap: _openActivation),
+                  ),
+                ),
               SliverToBoxAdapter(
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(20, 18, 20, 10),
@@ -1146,6 +1171,86 @@ List<SellableSku> orderCards(List<SellableSku> cards) => List.of(cards)
 /// With no printer the code is shown on screen with Copy/Share, as before.
 bool autoPrintAfterSale(PrinterState printer) => printer.hasPrinter;
 
+/// PROD-171: the sale sheet of a card that goes straight onto a receiver. Its one button buys the card and hands it
+/// over: it is printed after the activation, not here. Null when nothing was bought.
+Future<RevealResult?> buyForReceiver(BuildContext context, SellableSku sku) => showModalBottomSheet<RevealResult>(
+      context: context,
+      isScrollControlled: true,
+      enableDrag: false, // as in _showVoucher
+      builder: (ctx) => _VoucherSheet(
+        sku: sku,
+        onConsumed: () {},
+        onPrinted: () {},
+        onBought: (card) => Navigator.pop(ctx, card),
+      ),
+    );
+
+/// PROD-171: the card just sold goes on a receiver. Its code is read here, where the sale is, and not on the page that
+/// asked for it (PROD-167).
+Future<ActivationAnswer> putOnReceiver(ActivationRepository repo, RevealResult card, String receiver) =>
+    repo.activate(receiver: receiver, code: card.product.pin, saleId: card.operationId);
+
+/// The receipt's labels, in the words the voucher has on the screen.
+ReceiptLabels receiptLabelsOf(BuildContext context) {
+  final l = AppLocalizations.of(context)!;
+  final arabic = Localizations.localeOf(context).languageCode == 'ar';
+  return ReceiptLabels(
+    serial: l.posSerial,
+    pin: l.posPin,
+    expiry: arabic ? 'تاريخ الانتهاء' : 'Expiry',
+    receiptNo: arabic ? 'رقم العملية' : 'Receipt #',
+  );
+}
+
+/// Prints one sold card and reports its sale printed. Throws the printer's own error. False when only the report
+/// failed: the sale stays «not printed» and can be printed again from التقارير.
+Future<bool> printSoldCard(WidgetRef ref, RevealResult card, ReceiptLabels labels) async {
+  // Read before any await: the screen may be gone by the time the paper is out.
+  final auth = ref.read(authStateProvider).signedIn;
+  final queue = ref.read(printQueueProvider);
+  final repo = ProductRepository(ref.read(apiClientProvider));
+  final p = card.product;
+  final def = p.productDefinition;
+  final t = def.template;
+  // CR-06: one receipt, one queue, whatever the printer. The transport picks
+  // bytes or text; the POS no longer branches on the terminal's brand.
+  // UX-59: the CARD IS ALREADY SOLD by the time we get here — the logo is
+  // decorative and must never hold up the paper. Cached logos (the reveal warms
+  // them) come back instantly; an unfetched one gets a short budget and is then
+  // skipped, with the download left running for the next receipt.
+  final agentLogo = t.showAgentLogo ? await receiptLogoForPrinting(card.agentLogoUrl) : null;
+  final companyLogo = t.showCompanyLogo ? await receiptLogoForPrinting(card.companyLogoUrl) : null;
+  final job = await buildVoucherPrintJob(
+    template: t,
+    headerFallback: auth?.entity.meta.name ?? 'POS',
+    shopName: auth?.entity.meta.name ?? 'Store',
+    productName: def.name,
+    price: Formatters.iqd(def.defaultPrice),
+    serial: p.serialNumber,
+    pin: p.pin,
+    timestamp: DateTime.now(),
+    agentLogo: agentLogo,
+    companyLogo: companyLogo,
+    companyName: card.companyName,
+    categoryName: card.categoryName ?? def.name,
+    expiry: p.expiryDate,
+    receiptNo: card.receiptNo,
+    labelSerial: labels.serial,
+    labelPin: labels.pin,
+    labelExpiry: labels.expiry,
+    labelReceiptNo: labels.receiptNo,
+  );
+  await queue.enqueue(job);
+  final id = card.operationId;
+  if (id == null || id.isEmpty) return false;
+  try {
+    await repo.confirmPrint(id, printed: true);
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
 class _VoucherSheet extends ConsumerStatefulWidget {
   final SellableSku sku;
   // Fired the instant a card is drawn from the pool (a successful sale) so the parent
@@ -1153,7 +1258,10 @@ class _VoucherSheet extends ConsumerStatefulWidget {
   final VoidCallback onConsumed;
   final VoidCallback onPrinted;
 
-  const _VoucherSheet({required this.sku, required this.onConsumed, required this.onPrinted});
+  /// PROD-171: set when the card is for a receiver (see [buyForReceiver]).
+  final ValueChanged<RevealResult>? onBought;
+
+  const _VoucherSheet({required this.sku, required this.onConsumed, required this.onPrinted, this.onBought});
 
   @override
   ConsumerState<_VoucherSheet> createState() => _VoucherSheetState();
@@ -1316,7 +1424,7 @@ class _VoucherSheetState extends ConsumerState<_VoucherSheet> {
     return q.maxAllowed < 1 ? 1 : q.maxAllowed;
   }
 
-  bool get _bulkAvailable => (_quote?.bulkEnabled ?? false) && _maxQty > 1;
+  bool get _bulkAvailable => widget.onBought == null && (_quote?.bulkEnabled ?? false) && _maxQty > 1;
 
   /// Re-verify the POS PIN against the SERVER before a large bulk sale. Comparing locally
   /// would be theatre — this makes the operator actually know the PIN, which is the real
@@ -1463,63 +1571,10 @@ class _VoucherSheetState extends ConsumerState<_VoucherSheet> {
   /// the التقارير tab exactly like a single sale.
 
   /// Localized receipt labels, read while a BuildContext is still valid.
-  ReceiptLabels _receiptLabels() {
-    final l = AppLocalizations.of(context)!;
-    final arabic = Localizations.localeOf(context).languageCode == 'ar';
-    return ReceiptLabels(
-      serial: l.posSerial,
-      pin: l.posPin,
-      expiry: arabic ? 'تاريخ الانتهاء' : 'Expiry',
-      receiptNo: arabic ? 'رقم العملية' : 'Receipt #',
-    );
-  }
+  ReceiptLabels _receiptLabels() => receiptLabelsOf(context);
 
   Future<void> _printCard(RevealResult card) async {
-    // Captured before any await: the printed labels must match the voucher the
-    // operator is looking at, and context must not be read across an async gap.
-    final labels = _receiptLabels();
-    final auth = ref.read(authStateProvider).signedIn;
-    final p = card.product;
-    final def = p.productDefinition;
-    final t = def.template;
-    // CR-06: one receipt, one queue, whatever the printer. The transport picks
-    // bytes or text; the POS no longer branches on the terminal's brand.
-    // UX-59: the CARD IS ALREADY SOLD by the time we get here — the logo is
-    // decorative and must never hold up the paper. Cached logos (the reveal warms
-    // them) come back instantly; an unfetched one gets a short budget and is then
-    // skipped, with the download left running for the next receipt.
-    final agentLogo = t.showAgentLogo ? await receiptLogoForPrinting(card.agentLogoUrl) : null;
-    final companyLogo = t.showCompanyLogo ? await receiptLogoForPrinting(card.companyLogoUrl) : null;
-    final job = await buildVoucherPrintJob(
-      template: t,
-      headerFallback: auth?.entity.meta.name ?? 'POS',
-      shopName: auth?.entity.meta.name ?? 'Store',
-      productName: def.name,
-      price: Formatters.iqd(def.defaultPrice),
-      serial: p.serialNumber,
-      pin: p.pin,
-      timestamp: DateTime.now(),
-      agentLogo: agentLogo,
-      companyLogo: companyLogo,
-      companyName: card.companyName,
-      categoryName: card.categoryName ?? def.name,
-      expiry: p.expiryDate,
-      receiptNo: card.receiptNo,
-      labelSerial: labels.serial,
-      labelPin: labels.pin,
-      labelExpiry: labels.expiry,
-      labelReceiptNo: labels.receiptNo,
-    );
-    await ref.read(printQueueProvider).enqueue(job);
-    final id = card.operationId;
-    if (id != null && id.isNotEmpty) {
-      try {
-        await ProductRepository(ref.read(apiClientProvider)).confirmPrint(id, printed: true);
-        _deliveredIds.add(id);
-      } catch (_) {
-        // Best-effort: the row stays "not printed" and is reprintable from التقارير.
-      }
-    }
+    if (await printSoldCard(ref, card, _receiptLabels())) _deliveredIds.add(card.operationId!);
   }
 
   /// Reprint a single row on demand (per-row retry after a failed print).
@@ -1678,6 +1733,7 @@ class _VoucherSheetState extends ConsumerState<_VoucherSheet> {
       _revealing = true;
       _saleError = null;
     });
+    var handedOver = false;
     try {
       final api = ref.read(apiClientProvider);
       final full = await ProductRepository(api).draw(
@@ -1689,6 +1745,17 @@ class _VoucherSheetState extends ConsumerState<_VoucherSheet> {
       // A card has been drawn from the pool (atomically claimed + debited). Mark the sheet
       // consumed so the parent reloads pool counts on close.
       widget.onConsumed();
+      // Warm the logo cache now (off the print's critical path) so the eventual
+      // print is instant and works even if the link drops by then.
+      final t = full.product.productDefinition.template;
+      if (t.showAgentLogo) loadReceiptLogo(full.agentLogoUrl);
+      if (t.showCompanyLogo) loadReceiptLogo(full.companyLogoUrl);
+      if (widget.onBought case final onBought?) {
+        // The button stays busy while the sheet closes: a second tap would hand the card over twice.
+        handedOver = true;
+        if (mounted) onBought(full);
+        return;
+      }
       if (mounted) {
         setState(() {
           _sent = full.product;
@@ -1700,11 +1767,6 @@ class _VoucherSheetState extends ConsumerState<_VoucherSheet> {
           _categoryName = full.categoryName;
           _beinStatus = full.beinStatus;
         });
-        // Warm the logo cache now (off the print's critical path) so the eventual
-        // print is instant and works even if the link drops by then.
-        final t = full.product.productDefinition.template;
-        if (t.showAgentLogo) loadReceiptLogo(full.agentLogoUrl);
-        if (t.showCompanyLogo) loadReceiptLogo(full.companyLogoUrl);
         // PROD-014: one tap sells AND prints — no scrolling down to a Print button.
         // A failed print keeps the persistent banner + Reprint (the code is sold).
         // PROD-074: «بيع ونسخ» puts the PIN on the clipboard instead of the printer.
@@ -1724,7 +1786,7 @@ class _VoucherSheetState extends ConsumerState<_VoucherSheet> {
       setState(() => _saleError =
           posSaleFailure(e, ar: _ar, friendly: friendlyError(e, context)));
     } finally {
-      if (mounted) setState(() => _revealing = false);
+      if (mounted && !handedOver) setState(() => _revealing = false);
     }
   }
 
@@ -2537,7 +2599,11 @@ class _VoucherSheetState extends ConsumerState<_VoucherSheet> {
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(
-                    l.posRevealWarning,
+                    widget.onBought == null
+                        ? l.posRevealWarning
+                        : (ar
+                            ? 'تُشترى البطاقة وتُفعَّل على الجهاز مباشرة. لا يمكن التراجع.'
+                            : 'The card is bought and put on the receiver at once. This can\'t be undone.'),
                     style: IntesharType.codec(size: 12, height: 1.35, w: IntesharWeight.semibold, color: cs.onSurface),
                   ),
                 ),
@@ -2563,16 +2629,18 @@ class _VoucherSheetState extends ConsumerState<_VoucherSheet> {
                       ? l.posRevealing
                       : (_saleError != null
                           ? (ar ? 'أعد المحاولة' : 'Retry')
-                          : (_qty > 1
-                              // Name the consequence: how many cards and for how much.
-                              ? (ar
-                                  ? 'بيع $_qty بطاقة · ${Formatters.iqd(((_quote?.unitPrice ?? widget.sku.price.toDouble()) * _qty).round())}'
-                                  : 'Sell $_qty cards · ${Formatters.iqd(((_quote?.unitPrice ?? widget.sku.price.toDouble()) * _qty).round())}')
-                              : (autoPrintAfterSale(ref.watch(printerServiceProvider))
-                                  ? (ar ? 'بيع وطباعة' : 'Sell & print')
-                                  : (ar ? 'بيع وإظهار' : 'Sell & reveal')))),
+                          : widget.onBought != null
+                              ? (ar ? 'شراء وتفعيل' : 'Buy & activate')
+                              : (_qty > 1
+                                  // Name the consequence: how many cards and for how much.
+                                  ? (ar
+                                      ? 'بيع $_qty بطاقة · ${Formatters.iqd(((_quote?.unitPrice ?? widget.sku.price.toDouble()) * _qty).round())}'
+                                      : 'Sell $_qty cards · ${Formatters.iqd(((_quote?.unitPrice ?? widget.sku.price.toDouble()) * _qty).round())}')
+                                  : (autoPrintAfterSale(ref.watch(printerServiceProvider))
+                                      ? (ar ? 'بيع وطباعة' : 'Sell & print')
+                                      : (ar ? 'بيع وإظهار' : 'Sell & reveal')))),
                   // No icon beside «try again»: the word needs the width of this half button.
-                  leading: _revealing || _saleError != null
+                  leading: _revealing || _saleError != null || widget.onBought != null
                       ? null
                       : (autoPrintAfterSale(ref.watch(printerServiceProvider))
                           ? Icons.print_outlined
@@ -2590,17 +2658,19 @@ class _VoucherSheetState extends ConsumerState<_VoucherSheet> {
           ),
           // PROD-074: shops that hand codes over as text sell without the printer — the
           // PINs land on the clipboard as one message (header + one PIN per line).
-          const SizedBox(height: 10),
-          BrandCTAButton(
-            key: const ValueKey('pos-sell-and-copy'),
-            label: _qty > 1
-                ? (ar ? 'بيع ونسخ $_qty رمز' : 'Sell & copy $_qty codes')
-                : (ar ? 'بيع ونسخ' : 'Sell & copy'),
-            leading: (_revealing && _copyMode) ? null : Icons.copy_outlined,
-            loading: _revealing && _copyMode,
-            variant: BrandCTAVariant.outline,
-            onPressed: (_revealing || _checkingBalance || _needsSubscriber) ? null : () => _startSale(copy: true),
-          ),
+          if (widget.onBought == null) ...[
+            const SizedBox(height: 10),
+            BrandCTAButton(
+              key: const ValueKey('pos-sell-and-copy'),
+              label: _qty > 1
+                  ? (ar ? 'بيع ونسخ $_qty رمز' : 'Sell & copy $_qty codes')
+                  : (ar ? 'بيع ونسخ' : 'Sell & copy'),
+              leading: (_revealing && _copyMode) ? null : Icons.copy_outlined,
+              loading: _revealing && _copyMode,
+              variant: BrandCTAVariant.outline,
+              onPressed: (_revealing || _checkingBalance || _needsSubscriber) ? null : () => _startSale(copy: true),
+            ),
+          ],
         ],
       ),
     );

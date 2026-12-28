@@ -2,8 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_blue_plus/flutter_blue_plus.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:inteshar/core/api/api_client.dart';
 import 'package:inteshar/core/utils/hand_off.dart';
+import 'package:inteshar/features/inventory/data/product_repository.dart';
 import 'package:inteshar/features/pos/application/print_check.dart';
+import 'package:inteshar/features/pos/presentation/not_printed_action.dart';
 import 'package:inteshar/features/pos/presentation/print_check_page.dart';
 import 'package:inteshar/app/theme.dart';
 import 'package:inteshar/core/printing/escpos_builder.dart';
@@ -450,6 +453,8 @@ class _PrinterPickerPageState extends ConsumerState<PrinterPickerPage>
             style: Theme.of(context).textTheme.bodySmall,
           ),
           const SizedBox(height: 18),
+          _reportRow(cs, ar),
+          const SizedBox(height: 18),
 
           SectionLabel(ar ? 'الطابعات المتاحة' : 'Available printers'),
           const SizedBox(height: 4),
@@ -701,11 +706,7 @@ class _PrinterPickerPageState extends ConsumerState<PrinterPickerPage>
                       printerState.deviceName ?? l.printerPickerUnknown,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      // UX-127: was an off-scale 18. Snapped DOWN rather than up
-                      // on purpose — this line is `maxLines: 1, ellipsis` and
-                      // shares its row with the Test print / Disconnect buttons,
-                      // so 20 would just truncate a MAC-named printer sooner.
-                      // 16 is the scale's card-title step.
+                      // UX-127: 16 is the scale's card-title step.
                       style: IntesharType.serif(
                         IntesharScale.title,
                         color: cs.onSurface,
@@ -722,6 +723,12 @@ class _PrinterPickerPageState extends ConsumerState<PrinterPickerPage>
                   ],
                 ),
               ),
+            ],
+          ),
+          // PROD-176: under the name, not beside it: on a 360-wide POS they left it no room («متصل» letter under letter).
+          Wrap(
+            spacing: 8,
+            children: [
               TextButton(
                 onPressed: _testPrint,
                 child: Text(l.printerPickerTestPrint),
@@ -771,6 +778,34 @@ class _PrinterPickerPageState extends ConsumerState<PrinterPickerPage>
       ),
     );
   }
+
+  /// PROD-176 (Ahmed, 28 Dec): «ما طلع الوصل؟» lives here, not on a note after every print.
+  Widget _reportRow(ColorScheme cs, bool ar) => InkCard(
+        key: const ValueKey('printer-report-problem'),
+        density: CardDensity.dense,
+        onTap: () => openReceiptNotOut(context, repo: ProductRepository(ref.read(apiClientProvider)), printer: _service),
+        child: Row(children: [
+          Icon(Icons.report_problem_outlined, size: 18, color: cs.onSurfaceVariant),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  ar ? 'بلّغ عن مشكلة طباعة' : 'Report a printing problem',
+                  style: IntesharType.sans(14, color: cs.onSurface, w: FontWeight.w700),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  ar ? 'ما طلع الوصل؟ اختر البيع حتى تعيد طباعته.' : 'No receipt came out? Pick the sale to print it again.',
+                  style: IntesharType.sans(12, color: cs.onSurfaceVariant),
+                ),
+              ],
+            ),
+          ),
+          Icon(Icons.chevron_right, size: 18, color: cs.onSurfaceVariant),
+        ]),
+      );
 
   /// B-150: why the list may be missing the printer, with the one tap that fixes
   /// it. Only when nothing non-Bluetooth will print — on a Sunmi the head works

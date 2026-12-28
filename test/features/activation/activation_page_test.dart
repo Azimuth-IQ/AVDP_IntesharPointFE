@@ -21,8 +21,12 @@ import 'activation_rules_test.dart' show receiverQr;
 const _code = '4821759036'; // made up
 const _userId = '63AC86150000EC39';
 
-Map<String, Object?> _card(String sku, String name, {num price = 25000, bool activatable = true, int affordable = 4}) => {
-      'sku': sku, 'name': name, 'price': price, 'available': 999, 'affordable': affordable, 'companyName': 'نجوم الرابعة',
+const _rabiaa = 'شبكة النجوم';
+
+Map<String, Object?> _card(String sku, String name,
+        {num price = 25000, bool activatable = true, int affordable = 4, String company = _rabiaa}) =>
+    {
+      'sku': sku, 'name': name, 'price': price, 'available': 999, 'affordable': affordable, 'companyName': company,
       'governorate': 'BAGHDAD', 'live': true, 'activatable': activatable,
     };
 
@@ -36,15 +40,17 @@ Map<String, Object?> _sold() => {
 
 Map<String, Object?> _says(String result, {String? said, String? details}) => {'result': result, 'said': said, 'details': details};
 
-/// Al-Rabiaa through our server: it knows [_userId] and [receiverQr], and answers [onCard] to a card.
+/// Al-Rabiaa through our server: it knows [_userId] and [receiverQr], and answers [onCard] to a card. While [on] is
+/// false (the activation is off, or the server is older) no card says that it can go on a receiver.
 FakeServer _server({bool on = true, Object? Function(Map<String, dynamic>)? onCard, Object? Function()? sale, int affordable = 4}) => FakeServer(data: {
       Endpoints.productSellable: (_) => [
-            _card('NJ-1M', 'اشتراك شهر', affordable: affordable),
-            _card('NJ-12M', 'اشتراك سنة', price: 165000),
+            _card('NJ-1M', 'اشتراك شهر', affordable: affordable, activatable: on),
+            _card('NJ-12M', 'اشتراك سنة', price: 165000, activatable: on),
             _card('NJ-BEIN', 'BeIN Premium', activatable: false),
+            _card('QN-1M', 'قمر شهر', activatable: on, company: 'قمر النوارس'),
+            _card('ZN-5', 'زين 5,000', price: 5000, activatable: false, company: 'زين'),
           ],
       Endpoints.balance: (_) => {'entityId': 'me', 'tier': 'WALLET', 'available': 12000},
-      Endpoints.liveActivation: (_) => {'on': on},
     }, answer: {
       Endpoints.liveActivationReceiver: (b) => [_userId, receiverQr].contains(b['receiver'])
           ? _says('RECEIVER_KNOWN')
@@ -86,6 +92,7 @@ Future<_Printer> _open(WidgetTester tester, FakeServer server,
           }
         : null),
   ]);
+  await tap(tester, find.text(_rabiaa));
   await tap(tester, byKey('pos-activation'));
   return p;
 }
@@ -119,22 +126,35 @@ List<Map<String, dynamic>> _sent(FakeServer s, String path) => [for (final p in 
 void main() {
   setUpAll(loadAppFonts);
 
-  group('the button on the shop\'s home', () {
-    testWidgets('is there only when the server says so', (tester) async {
-      final printer = printerServiceProvider.overrideWith(() => _Printer(false));
-      for (final (on, there) in [(true, findsOneWidget), (false, findsNothing)]) {
-        await open(tester, _server(on: on), const PosHomePage(),
-            session: () => FakeSession(type: 'STORE'), overrides: [posUnlockedProvider.overrideWith((_) => true), printer]);
-        expect(byKey('pos-activation'), there);
+  group('the button', () {
+    Future<void> home(WidgetTester tester, FakeServer server) => open(tester, server, const PosHomePage(),
+        session: () => FakeSession(type: 'STORE'),
+        overrides: [posUnlockedProvider.overrideWith((_) => true), printerServiceProvider.overrideWith(() => _Printer(false))]);
+
+    testWidgets('stands above the cards of a company whose cards can go on a receiver, and nowhere else', (tester) async {
+      await home(tester, _server());
+      expect(byKey('pos-activation'), findsNothing, reason: 'the owner, 28 Dec 2026: not on the home');
+      for (final (company, there) in [(_rabiaa, findsOneWidget), ('قمر النوارس', findsOneWidget), ('زين', findsNothing)]) {
+        await tap(tester, find.text(company));
+        expect(byKey('pos-activation'), there, reason: company);
+        await tap(tester, find.byIcon(Icons.arrow_back));
       }
     });
 
-    testWidgets('offers the cards that can go on a receiver, and no others', (tester) async {
+    testWidgets('is not there when the server says of no card that it can go on one', (tester) async {
+      await home(tester, _server(on: false));
+      await tap(tester, find.text(_rabiaa));
+      expect(find.text('اشتراك شهر'), findsOneWidget);
+      expect(byKey('pos-activation'), findsNothing);
+    });
+
+    testWidgets('offers the cards of that company that can go on a receiver, and no others', (tester) async {
       await _open(tester, _server());
       await _scanReceiver(tester);
       expect(byKey('activation-buy-NJ-1M'), findsOneWidget);
       expect(byKey('activation-buy-NJ-12M'), findsOneWidget);
       expect(byKey('activation-buy-NJ-BEIN'), findsNothing);
+      expect(byKey('activation-buy-QN-1M'), findsNothing);
     });
   });
 

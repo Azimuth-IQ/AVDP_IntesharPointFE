@@ -15,15 +15,6 @@ class ActivationRepository {
   final Duration patience;
   ActivationRepository(this._api, {this.pause = const Duration(seconds: 2), this.patience = const Duration(seconds: 60)});
 
-  /// Whether this shop can do it. A server that has never heard of it says no by itself.
-  Future<bool> on() async {
-    try {
-      return _api.unwrap(await _api.get(Endpoints.liveActivation), (d) => (d as Map)['on'] == true);
-    } catch (_) {
-      return false;
-    }
-  }
-
   /// Asks about a receiver; no card is involved.
   Future<ActivationAnswer> check(String receiver) async =>
       _api.unwrap(await _api.post(Endpoints.liveActivationReceiver, data: {'receiver': receiver}), _answer);
@@ -59,6 +50,3 @@ class ActivationRepository {
 }
 
 final activationRepositoryProvider = Provider<ActivationRepository>((ref) => ActivationRepository(ref.watch(apiClientProvider)));
-
-/// Read once for each opening of the shop's home, and again when it is pulled down.
-final activationOnProvider = FutureProvider.autoDispose<bool>((ref) => ref.watch(activationRepositoryProvider).on());

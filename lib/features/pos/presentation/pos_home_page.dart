@@ -251,7 +251,6 @@ class _PosHomePageState extends ConsumerState<PosHomePage> with WidgetsBindingOb
   Future<void> _pullToRefresh() async {
     await ref.read(authStateProvider.notifier).refresh();
     await _load();
-    if (mounted) ref.invalidate(activationOnProvider);
   }
 
   /// Fetch the sellable pool + balance.
@@ -505,13 +504,8 @@ class _PosHomePageState extends ConsumerState<PosHomePage> with WidgetsBindingOb
   /// name or a governorate step (see [posMergeRegions]).
   List<SellableSku> _currentRows() => posMergeRegions(_companyGroups()[_company] ?? const <SellableSku>[]);
 
-  /// PROD-171: the cards that can go on a customer's receiver, in the order the shop sees its companies and cards.
-  void _openActivation() {
-    final groups = _companyGroups();
-    final cards = [
-      for (final company in orderCompanies(groups, _companyLabel))
-        ...orderCards(posMergeRegions([for (final s in groups[company]!) if (s.activatable) s])),
-    ];
+  /// PROD-171: one of [cards], all of the company on screen, goes on a customer's receiver.
+  void _openActivation(List<SellableSku> cards) {
     var sale = false;
     Navigator.push<void>(context, MaterialPageRoute(builder: (_) => ActivationPage(cards: cards, onSale: () => sale = true)))
         .whenComplete(() {
@@ -606,13 +600,6 @@ class _PosHomePageState extends ConsumerState<PosHomePage> with WidgetsBindingOb
             // PROD-012: no search bar (the client: «الغي شريط البحث ما احتاجة»).
               if (_sliderUrls.isNotEmpty)
                 SliverToBoxAdapter(child: _HomeSlider(urls: _sliderUrls)),
-              if (ref.watch(activationOnProvider).valueOrNull ?? false)
-                SliverToBoxAdapter(
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
-                    child: ActivationButton(onTap: _openActivation),
-                  ),
-                ),
               SliverToBoxAdapter(
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(20, 18, 20, 10),
@@ -714,6 +701,7 @@ class _PosHomePageState extends ConsumerState<PosHomePage> with WidgetsBindingOb
         ),
       );
     }
+    final forReceiver = [for (final s in cards) if (s.activatable) s];
     final cols = _gridCols();
 
     return MaxWidthBox(
@@ -737,18 +725,32 @@ class _PosHomePageState extends ConsumerState<PosHomePage> with WidgetsBindingOb
                 child: LayoutBuilder(
                   builder: (context, c) {
                     final width = c.maxWidth - 40; // the grid's own side padding
-                    return GridView.builder(
-                      padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
-                      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                        crossAxisCount: cols,
-                        mainAxisSpacing: _gridSpacing,
-                        crossAxisSpacing: _gridSpacing,
-                        mainAxisExtent: posTileExtent(width, cols, spacing: _gridSpacing),
+                    return CustomScrollView(slivers: [
+                      // PROD-171: the owner, 28 Dec 2026: inside the company's page, not on the home.
+                      if (forReceiver.isNotEmpty)
+                        SliverPadding(
+                          padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+                          sliver: SliverToBoxAdapter(child: ActivationButton(onTap: () => _openActivation(forReceiver))),
+                        ),
+                      SliverPadding(
+                        padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+                        sliver: SliverGrid(
+                          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                            crossAxisCount: cols,
+                            mainAxisSpacing: _gridSpacing,
+                            crossAxisSpacing: _gridSpacing,
+                            mainAxisExtent: posTileExtent(width, cols, spacing: _gridSpacing),
+                          ),
+                          delegate: SliverChildBuilderDelegate(
+                            (context, i) {
+                              final s = cards[i];
+                              return _SkuCard(sellable: s, decodeWidth: width / cols, onTap: () => _showVoucher(s));
+                            },
+                            childCount: cards.length,
+                          ),
+                        ),
                       ),
-                      itemCount: cards.length,
-                      itemBuilder: (context, i) =>
-                          _SkuCard(sellable: cards[i], decodeWidth: width / cols, onTap: () => _showVoucher(cards[i])),
-                    );
+                    ]);
                   },
                 ),
               ),

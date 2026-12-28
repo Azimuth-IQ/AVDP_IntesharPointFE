@@ -10,6 +10,7 @@ import 'package:inteshar/features/companies/data/company_repository.dart';
 import 'package:inteshar/features/companies/domain/company.dart';
 import 'package:inteshar/features/inventory/domain/sku_from_name.dart';
 import 'package:inteshar/features/inventory/data/definition_repository.dart';
+import 'package:inteshar/features/inventory/domain/copy_as.dart';
 import 'package:inteshar/features/inventory/domain/product_definition.dart';
 import 'package:inteshar/features/inventory/domain/voucher_template.dart';
 import 'package:inteshar/features/suppliers/domain/supplier.dart';
@@ -130,6 +131,8 @@ class _DefinitionsPageState extends ConsumerState<DefinitionsPage> {
     bool live = existing?.isLive ?? false;
     // PROD-057: a top-up or bundle of Asiacell's comes from Masal's list and stays what it is.
     final topUp = existing?.supplier == Supplier.asiacell;
+    // PROD-177: a card nobody set follows its company.
+    CopyAs copyAs = existing?.copyAs ?? CopyAs.company;
     // UX-75: the document id is generated here and never shown. It is a storage
     // key with no format rule and no uniqueness check the operator could satisfy,
     // and stock and prices hang off it — the operator-facing identity is the SKU,
@@ -172,6 +175,8 @@ class _DefinitionsPageState extends ConsumerState<DefinitionsPage> {
         topUp: topUp,
         initialLive: live,
         onLiveChanged: (v) => live = v,
+        initialCopyAs: copyAs,
+        onCopyAsChanged: (v) => copyAs = v,
         onSave: () async {
           final repo = DefinitionRepository(api);
           final def = ProductDefinition(
@@ -187,6 +192,7 @@ class _DefinitionsPageState extends ConsumerState<DefinitionsPage> {
             imageUrl: imageUrl,
             template: existing?.template ?? const VoucherTemplate(),
             displayOrder: int.tryParse(orderCtrl.text.trim()) ?? 0, // PROD-084
+            copyAs: topUp ? null : copyAs, // PROD-177
             // Sent only when it changes something: a body without it keeps what the
             // server has stored.
             fulfilment: topUp ? '' : live ? 'LIVE' : ((existing?.isLive ?? false) ? 'STOCK' : ''),
@@ -702,6 +708,8 @@ class _DefinitionFormSheet extends StatefulWidget {
   /// A top-up or bundle of Asiacell's.
   final bool topUp;
   final ValueChanged<bool> onLiveChanged;
+  final CopyAs initialCopyAs;
+  final ValueChanged<CopyAs> onCopyAsChanged;
   final Future<void> Function() onSave;
 
   const _DefinitionFormSheet({
@@ -721,6 +729,8 @@ class _DefinitionFormSheet extends StatefulWidget {
     this.initialLive = false,
     this.topUp = false,
     required this.onLiveChanged,
+    required this.initialCopyAs,
+    required this.onCopyAsChanged,
     required this.onSave,
   });
 
@@ -733,6 +743,7 @@ class _DefinitionFormSheetState extends State<_DefinitionFormSheet> {
   late String? _companyId = widget.initialCompanyId;
   late String _imageUrl = widget.initialImageUrl;
   late bool _live = widget.initialLive;
+  late CopyAs _copyAs = widget.initialCopyAs;
   String? _nameError;
   String? _skuError;
   /// True once the operator has typed in the code field themselves — from then
@@ -918,6 +929,9 @@ class _DefinitionFormSheetState extends State<_DefinitionFormSheet> {
                     : 'Sent to the customer\'s number through Masal, with no card. Put it on sale and price it on the «Asiacell top-up» page.',
                 style: IntesharType.sans(13, color: Theme.of(context).colorScheme.onSurfaceVariant),
               ),
+            ] else ...[
+              const SizedBox(height: IntesharSpacing.md),
+              _copyField(ar),
             ],
             if (widget.showLive) ...[
               const SizedBox(height: IntesharSpacing.sm),
@@ -936,6 +950,35 @@ class _DefinitionFormSheetState extends State<_DefinitionFormSheet> {
             ],
           ],
         ),
+    );
+  }
+
+  /// PROD-177: what a shop's «بيع ونسخ» copies of this card: as its company (named, so HQ needn't open the company to
+  /// know), or the card's own choice.
+  Widget _copyField(bool ar) {
+    String name(CopyAs c) => c == CopyAs.code
+        ? (ar ? 'الكود فقط' : 'The code only')
+        : (ar ? 'اسم البطاقة والكود' : 'The card\'s name and the code');
+    final company = widget.companies.where((c) => c.id == _companyId).firstOrNull;
+    final companys = name((company?.copyCodeOnly ?? false) ? CopyAs.code : CopyAs.nameAndCode);
+    return DropdownButtonFormField<CopyAs>(
+      key: const Key('defs-copy-as'),
+      initialValue: _copyAs,
+      isExpanded: true,
+      decoration: InputDecoration(labelText: ar ? '«بيع ونسخ» ينسخ' : '“Sell & copy” copies'),
+      items: [
+        for (final c in CopyAs.values)
+          DropdownMenuItem(
+            value: c,
+            child: Text(c == CopyAs.company ? (ar ? 'مثل شركتها: $companys' : 'As its company: $companys') : name(c),
+                overflow: TextOverflow.ellipsis),
+          ),
+      ],
+      onChanged: (v) {
+        if (v == null) return;
+        setState(() => _copyAs = v);
+        widget.onCopyAsChanged(v);
+      },
     );
   }
 

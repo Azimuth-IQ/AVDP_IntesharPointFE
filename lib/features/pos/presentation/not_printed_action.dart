@@ -2,57 +2,84 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
-import 'package:inteshar/app/router.dart' show rootNavigatorKey;
+import 'package:inteshar/app/theme.dart';
+import 'package:inteshar/core/api/error_mapper.dart';
 import 'package:inteshar/core/logging/client_log_reporter.dart';
 import 'package:inteshar/core/printing/printer_service.dart';
+import 'package:inteshar/core/utils/formatters.dart';
 import 'package:inteshar/features/inventory/data/product_repository.dart';
+import 'package:inteshar/features/inventory/domain/print_operation.dart';
 import 'package:inteshar/features/pos/application/print_check.dart';
+import 'package:inteshar/shared/widgets/design_system.dart';
+import 'package:inteshar/shared/widgets/own_direction_text.dart';
+import 'package:inteshar/shared/widgets/sheet_frame.dart';
+
+/// After a print: a short note, nothing to tap. PROD-176 (Ahmed, 28 Dec 2026): it carried «ما طلع الوصل؟» for a minute
+/// after every single print (PROD-094/095); that is on the printer page now ([openReceiptNotOut]).
+void showPrintedSnack(ScaffoldMessengerState messenger, String message) {
+  messenger.hideCurrentSnackBar();
+  messenger.showSnackBar(SnackBar(content: Text(message), duration: const Duration(seconds: 2)));
+}
 
 /// PROD-094 (owner, 10 Dec): «the ability to correctly identify non-printed vouchers». On a Bluetooth route the app
 /// only knows the printer TOOK the receipt, not that paper came out (a ROVOO showed «تمت الطباعة» with nothing on
-/// paper). So every «تمت الطباعة» carries «ما طلع الوصل؟»: the cashier confirms, the sale is recorded as NOT printed
-/// (it appears under «غير المطبوعة» and in HQ's reports, ready to reprint), and the printer gets a Printer Doctor
-/// check whose result reaches the server log (PROD-095).
-///
-/// PROD-095 (11 Dec): Flutter keeps a note WITH a button on screen until it is tapped — the 7 s timer was ignored, so
-/// shops tapped «ما طلع الوصل؟» on a note an hour old just to clear it before the next sale, marking printed sales
-/// «غير مطبوع». The note now closes by itself after a minute (the real taps came 30–55 s after the print), has a ✕,
-/// is replaced by the next print's note, covers only the receipt just printed, and asks before recording.
-void showPrintedSnack({
-  required ScaffoldMessengerState messenger,
-  required bool ar,
-  required String message,
-  required ProductRepository repo,
-  required PrinterService printer,
-  required List<String> operationIds,
-}) {
-  final ids = [for (final id in operationIds) if (id.isNotEmpty) id];
-  messenger.hideCurrentSnackBar();
-  messenger.showSnackBar(SnackBar(
-    content: Text(message),
-    persist: false,
-    showCloseIcon: ids.isNotEmpty,
-    duration: Duration(seconds: ids.isEmpty ? 2 : 60),
-    action: ids.isEmpty
-        ? null
-        : SnackBarAction(
-            label: ar ? 'ما طلع الوصل؟' : 'No paper?',
-            onPressed: () => unawaited(_receiptNotOut(messenger: messenger, ar: ar, repo: repo, printer: printer, ids: ids)),
-          ),
-  ));
+/// paper). The cashier picks the sale among the last receipts, confirms, and it is recorded as NOT printed (it appears
+/// under «غير المطبوعة» and in HQ's reports, ready to reprint); the printer gets a Printer Doctor check whose result
+/// reaches the server log (PROD-095).
+Future<void> openReceiptNotOut(BuildContext context, {required ProductRepository repo, required PrinterService printer}) =>
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (_) => _ReceiptNotOutSheet(repo: repo, printer: printer),
+    );
+
+class _ReceiptNotOutSheet extends StatefulWidget {
+  final ProductRepository repo;
+  final PrinterService printer;
+  const _ReceiptNotOutSheet({required this.repo, required this.printer});
+
+  @override
+  State<_ReceiptNotOutSheet> createState() => _ReceiptNotOutSheetState();
 }
 
-Future<void> _receiptNotOut({
-  required ScaffoldMessengerState messenger,
-  required bool ar,
-  required ProductRepository repo,
-  required PrinterService printer,
-  required List<String> ids,
-}) async {
-  final nav = rootNavigatorKey.currentContext;
-  if (nav != null) {
+class _ReceiptNotOutSheetState extends State<_ReceiptNotOutSheet> {
+  /// Null while loading.
+  List<PrintOperation>? _receipts;
+  Object? _error;
+
+  /// The sale being recorded.
+  String? _busyId;
+
+  bool get _ar => Localizations.localeOf(context).languageCode == 'ar';
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    setState(() {
+      _receipts = null;
+      _error = null;
+    });
+    try {
+      final sales = await widget.repo.printOperations(size: 30);
+      if (!mounted) return;
+      // Only what the app believes went to paper: a failed print is under «غير المطبوعة» already, a copied one never
+      // had a receipt, and a sale still waiting for its supplier has nothing to print yet.
+      setState(() => _receipts = [for (final op in sales) if (op.printed && !op.copied && !op.waiting) op].take(10).toList());
+    } catch (e) {
+      if (mounted) setState(() => _error = e);
+    }
+  }
+
+  Future<void> _notOut(PrintOperation op) async {
+    final ar = _ar;
+    final messenger = ScaffoldMessenger.of(context);
+    final navigator = Navigator.of(context);
     final sure = await showDialog<bool>(
-      context: nav,
+      context: context,
       builder: (ctx) => AlertDialog(
         title: Text(ar ? 'الوصل ما طلع؟' : 'The receipt did not come out?'),
         content: Text(ar
@@ -65,21 +92,97 @@ Future<void> _receiptNotOut({
         ],
       ),
     );
-    if (sure != true) return;
+    if (sure != true || !mounted) return;
+    setState(() => _busyId = op.id);
+    final ok = await markNotPrinted(widget.repo, [op.id]);
+    // PROD-101: a receipt that did not come out makes the print check due now (it runs on the sale screen).
+    unawaited(PrintCheckStore.markNotOut());
+    unawaited(reportReceiptNotOut(widget.printer, [op.id]));
+    if (mounted) navigator.pop();
+    if (messenger.mounted) {
+      messenger.showSnackBar(SnackBar(
+        content: Text(ok
+            ? (ar
+                ? 'تسجّل «غير مطبوع» — تلكاه بالتقارير تحت «غير المطبوعة» وتكدر تعيد طباعته'
+                : 'Recorded as not printed — find it in Reports under «Not printed» to reprint')
+            : (ar ? 'ما انحفظ، حاول مرة ثانية' : 'Could not record it, try again')),
+      ));
+    }
   }
-  final ok = await markNotPrinted(repo, ids);
-  // PROD-101: a receipt that did not come out makes the print check due now (it runs on the sale screen).
-  unawaited(PrintCheckStore.markNotOut());
-  if (messenger.mounted) {
-    messenger.showSnackBar(SnackBar(
-      content: Text(ok
-          ? (ar
-              ? 'تسجّل «غير مطبوع» — تلكاه بـ«غير المطبوعة» وتكدر تعيد طباعته'
-              : 'Recorded as not printed — find it under «Not printed» to reprint')
-          : (ar ? 'ما انحفظ، حاول مرة ثانية' : 'Could not record it, try again')),
-    ));
+
+  @override
+  Widget build(BuildContext context) {
+    final ar = _ar;
+    final cs = Theme.of(context).colorScheme;
+    final receipts = _receipts;
+    return SheetFrame(
+      title: ar ? 'ما طلع الوصل؟' : 'The receipt did not come out?',
+      subtitle: ar ? 'اختر البيع من آخر الوصولات' : 'Pick the sale among the last receipts',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (_error != null) ...[
+            Text(friendlyError(_error, context), style: IntesharType.sans(13, color: cs.onSurfaceVariant)),
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: TextButton(onPressed: _load, child: Text(ar ? 'إعادة المحاولة' : 'Try again')),
+            ),
+          ] else if (receipts == null)
+            const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator()))
+          else if (receipts.isEmpty)
+            Text(
+              ar
+                  ? 'ماكو وصل مطبوع بآخر المبيعات. البيع اللي ما انطبع تلكاه بالتقارير تحت «غير المطبوعة».'
+                  : 'None of the last sales has a printed receipt. One that failed to print is in Reports under «Not printed».',
+              style: IntesharType.sans(13, color: cs.onSurfaceVariant),
+            )
+          else
+            for (final op in receipts) _receipt(op, cs),
+        ],
+      ),
+    );
   }
-  unawaited(reportReceiptNotOut(printer, ids));
+
+  Widget _receipt(PrintOperation op, ColorScheme cs) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: InkCard(
+          key: ValueKey('receipt-${op.id}'),
+          density: CardDensity.dense,
+          onTap: _busyId == null ? () => _notOut(op) : null,
+          child: Row(children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    op.productName.isEmpty ? op.sku : op.productName,
+                    textDirection: readingDirection(op.productName),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: IntesharType.sans(14, color: cs.onSurface, w: FontWeight.w700),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    [
+                      if (op.receiptNo > 0) '#${op.receiptNo}',
+                      Formatters.baghdadIso(op.createdAt),
+                      if (op.soldPrice != null) Formatters.iqdOf(context, op.soldPrice),
+                    ].join(' · '),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: IntesharType.sans(12, color: cs.onSurfaceVariant),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 12),
+            if (_busyId == op.id)
+              const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+            else
+              Icon(Icons.chevron_right, size: 18, color: cs.onSurfaceVariant),
+          ]),
+        ),
+      );
 }
 
 /// Records [ids] as not printed on the server. True when every one was recorded.

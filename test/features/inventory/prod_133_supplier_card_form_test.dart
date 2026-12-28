@@ -82,6 +82,7 @@ void main() {
       expect(find.text(lang == 'ar' ? 'من صفحة «تعبئة آسياسيل»' : 'Set on «Asiacell top-up»'), findsOneWidget);
       expect(find.byKey(const Key('defs-price')), findsNothing);
       expect(find.byType(Switch), findsNothing, reason: 'it cannot be made an uploaded card, or Al-Rabiaa\'s');
+      expect(find.byKey(const Key('defs-copy-as')), findsNothing, reason: 'it has no code to copy (PROD-177)');
       expect(find.textContaining(lang == 'ar' ? 'تُرسل إلى رقم الزبون' : 'Sent to the customer\'s number'), findsOneWidget);
       await tester.enterText(find.widgetWithText(TextField, 'تعبئة 5,000'), 'تعبئة 5 آلاف');
       final save = find.widgetWithText(FilledButton, lang == 'ar' ? 'حفظ' : 'Save');
@@ -91,6 +92,7 @@ void main() {
       expect(api.saved?['name'], 'تعبئة 5 آلاف');
       expect(api.saved, isNot(contains('supplierId')), reason: 'the server keeps what it has');
       expect(api.saved, isNot(contains('fulfilment')));
+      expect(api.saved, isNot(contains('copyAs')));
     });
   }
 

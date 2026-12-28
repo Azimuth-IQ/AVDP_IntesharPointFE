@@ -1,3 +1,4 @@
+import 'package:inteshar/features/inventory/domain/copy_as.dart';
 import 'package:inteshar/features/inventory/domain/voucher_template.dart';
 
 /// A telecom provider (Asiacell, Zain, …) — the top of the catalog. Categories
@@ -29,6 +30,9 @@ class Company {
   /// and Zain's do. The upload screen lists its categories under NEW only; the rest under OTHER.
   final bool newUploadFormat;
 
+  /// PROD-177: a shop's «بيع ونسخ» copies the code alone for this company's cards, without the card's name in front.
+  final bool copyCodeOnly;
+
   const Company({
     this.id = '',
     required this.name,
@@ -42,6 +46,7 @@ class Company {
     this.voucherTemplate,
     this.parentPriceFloor = false,
     this.newUploadFormat = false,
+    this.copyCodeOnly = false,
   });
 
   factory Company.fromJson(Map<String, dynamic> j) => Company(
@@ -59,6 +64,7 @@ class Company {
             : null,
         parentPriceFloor: j['parentPriceFloor'] as bool? ?? false,
         newUploadFormat: j['newUploadFormat'] as bool? ?? false,
+        copyCodeOnly: CopyAs.parse(j['copyAs']) == CopyAs.code,
       );
 
   Map<String, dynamic> toJson() => {
@@ -73,9 +79,10 @@ class Company {
         'withdrawalWindowHours': withdrawalWindowHours,
         'parentPriceFloor': parentPriceFloor,
         'newUploadFormat': newUploadFormat,
+        'copyAs': (copyCodeOnly ? CopyAs.code : CopyAs.nameAndCode).wire,
       };
 
-  Company copyWith({String? id, String? name, String? logoUrl, String? receiptLogoUrl, String? description, int? displayOrder, bool? active, int? withdrawalCap, int? withdrawalWindowHours, bool? parentPriceFloor, bool? newUploadFormat}) =>
+  Company copyWith({String? id, String? name, String? logoUrl, String? receiptLogoUrl, String? description, int? displayOrder, bool? active, int? withdrawalCap, int? withdrawalWindowHours, bool? parentPriceFloor, bool? newUploadFormat, bool? copyCodeOnly}) =>
       Company(
         id: id ?? this.id,
         name: name ?? this.name,
@@ -89,5 +96,6 @@ class Company {
         voucherTemplate: voucherTemplate,
         parentPriceFloor: parentPriceFloor ?? this.parentPriceFloor,
         newUploadFormat: newUploadFormat ?? this.newUploadFormat,
+        copyCodeOnly: copyCodeOnly ?? this.copyCodeOnly,
       );
 }

@@ -6,12 +6,16 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:inteshar/core/api/api_exception.dart';
 import 'package:inteshar/core/api/endpoints.dart';
+import 'package:inteshar/core/printing/print_job.dart';
+import 'package:inteshar/core/printing/printer_service.dart';
 import 'package:inteshar/features/pos/application/pos_pin_controller.dart';
 import 'package:inteshar/features/pos/domain/top_up.dart';
 import 'package:inteshar/features/pos/presentation/pos_by_number.dart';
 import 'package:inteshar/features/pos/presentation/pos_home_page.dart';
 import 'package:inteshar/features/pos/presentation/pos_sales_panel.dart';
 import 'package:inteshar/features/pos/presentation/pos_tiles.dart';
+
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../suppliers/rabiaa_kit.dart';
 
@@ -56,10 +60,23 @@ FakeServer _server({int affordable = 3, num balance = 100000, Object? Function()
       Endpoints.productDrawRecover: (_) => lookUp == null ? _sold() : lookUp(),
     });
 
-Future<void> _openCompany(WidgetTester tester, FakeServer server, {String lang = 'ar', double width = 390, double height = 1000}) async {
+class _Printer extends PrinterService {
+  int sent = 0;
+
+  @override
+  PrinterState build() => const PrinterState(status: PrinterStatus.connected, deviceName: 'Built-in printer');
+  @override
+  Future<void> send(PrintJob job) async => sent++;
+}
+
+Future<void> _openCompany(WidgetTester tester, FakeServer server,
+    {String lang = 'ar', double width = 390, double height = 1000, _Printer? printer}) async {
   await open(tester, server, const PosHomePage(),
       lang: lang, width: width, height: height, session: () => FakeSession(type: 'STORE', topUps: true),
-      overrides: [posUnlockedProvider.overrideWith((_) => true)]);
+      overrides: [
+        posUnlockedProvider.overrideWith((_) => true),
+        if (printer != null) printerServiceProvider.overrideWith(() => printer),
+      ]);
   await tap(tester, find.text(_asiacell));
 }
 
@@ -151,6 +168,31 @@ void main() {
   });
 
   group('the sale', () {
+    // PROD-176: its receipt asks nothing either; one that did not come out is reported from the printer page.
+    testWidgets('its receipt printed: back on the page with a short note, nothing to tap', (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final printer = _Printer();
+      await _openCompany(tester, _server(), printer: printer);
+      await tap(tester, byKey('pos-part-topUps'));
+      await _toSecondLook(tester);
+      await tap(tester, byKey('top-up-sell'));
+      await tester.runAsync(() async {
+        await tester.tap(byKey('top-up-print'));
+        for (var i = 0; i < 40 && printer.sent == 0; i++) {
+          await Future<void>.delayed(const Duration(milliseconds: 50)); // the receipt is drawn for real
+          await tester.pump(const Duration(milliseconds: 50));
+        }
+      });
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(printer.sent, 1);
+      expect(byKey('top-up-done'), findsNothing);
+      expect(find.text('تمت الطباعة'), findsOneWidget);
+      expect(find.textContaining('ما طلع'), findsNothing);
+      expect(find.byType(SnackBarAction), findsNothing);
+      await tester.pumpAndSettle(const Duration(seconds: 1));
+    });
+
     testWidgets('number, item, second look, sale: the number travels in the body, and the receipt has no code', (tester) async {
       final server = _server();
       await _openPart(tester, server, PosPart.topUps);

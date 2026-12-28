@@ -252,6 +252,8 @@ class _NojoomOverviewViewState extends ConsumerState<NojoomOverviewView> {
 
   /// The amount HQ types and our wallet at the supplier side by side, the one that counts marked. Only HQ changes which
   /// (the owner, 26 Dec: «manual not automatic»), and the supplier's only while it says how much can be sold.
+  /// While it gives our account no amount there is nothing to choose: the number above is what HQ typed, and only its
+  /// buttons are here (Ahmed, 28 Dec, asked why the second one can't be picked). The choice comes with its amount.
   Widget _wallets(NojoomStrings s, SupplierStatus st, bool mayGive) {
     final cs = Theme.of(context).colorScheme;
     final a = st.amount;
@@ -273,28 +275,26 @@ class _NojoomOverviewViewState extends ConsumerState<NojoomOverviewView> {
             for (final u in under) Text(u, style: small),
           ]),
         );
+    final change = Wrap(spacing: 8, runSpacing: 8, children: [
+      FilledButton.tonal(
+        key: const ValueKey('nojoom-wallet-add'),
+        onPressed: _busy ? null : () => _askAdd(s),
+        child: Text(s.add),
+      ),
+      OutlinedButton(
+        key: const ValueKey('nojoom-wallet-off'),
+        onPressed: _busy || _mayTakeOff(a) <= 0 ? null : () => _askTakeOff(s, _mayTakeOff(a)),
+        child: Text(s.takeOff),
+      ),
+    ]);
+    if (a.typed && theirs == null) return mayGive ? change : const SizedBox.shrink();
     return RadioGroup<bool>(
       groupValue: a.typed,
       onChanged: (typed) => typed == null || typed == a.typed ? null : _askUse(s, a, typed),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text(s.whichWallet, style: small.copyWith(fontWeight: FontWeight.w700)),
         line(true, Formatters.iqdOf(context, a.typedLeft), const []),
-        if (mayGive)
-          Padding(
-            padding: const EdgeInsetsDirectional.only(start: 40, bottom: 4),
-            child: Wrap(spacing: 8, runSpacing: 8, children: [
-              FilledButton.tonal(
-                key: const ValueKey('nojoom-wallet-add'),
-                onPressed: _busy ? null : () => _askAdd(s),
-                child: Text(s.add),
-              ),
-              OutlinedButton(
-                key: const ValueKey('nojoom-wallet-off'),
-                onPressed: _busy || _mayTakeOff(a) <= 0 ? null : () => _askTakeOff(s, _mayTakeOff(a)),
-                child: Text(s.takeOff),
-              ),
-            ]),
-          ),
+        if (mayGive) Padding(padding: const EdgeInsetsDirectional.only(start: 40, bottom: 4), child: change),
         line(false, theirs, [
           ?why,
           if (theirs != null && a.walletReadAt != null) s.readAt(Formatters.dateTime(a.walletReadAt!)),

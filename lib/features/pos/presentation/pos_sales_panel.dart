@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:inteshar/core/printing/printer_service.dart';
 import 'package:inteshar/features/pos/presentation/not_printed_action.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -904,13 +903,7 @@ class _TopUpSheet extends ConsumerWidget {
         onPrinted: () {
           onPrinted();
           if (!context.mounted) return;
-          showPrintedSnack(
-              messenger: ScaffoldMessenger.of(context),
-              ar: ar,
-              message: ar ? 'تمت الطباعة' : 'Printed',
-              repo: ProductRepository(ref.read(apiClientProvider)),
-              printer: ref.read(printerServiceProvider.notifier),
-              operationIds: [sale.operationId ?? op.id]);
+          showPrintedSnack(ScaffoldMessenger.of(context), ar ? 'تمت الطباعة' : 'Printed');
           Navigator.pop(context);
         },
         second: BrandCTAButton(
@@ -1023,16 +1016,7 @@ class _ReprintSheetState extends ConsumerState<_ReprintSheet> {
         } catch (_) {}
       }
       widget.onPrinted();
-      if (mounted) {
-        // PROD-094: «ما طلع الوصل؟» records it as not printed again.
-        showPrintedSnack(
-            messenger: messenger,
-            ar: ar,
-            message: ar ? 'تمت الطباعة' : 'Printed',
-            repo: ProductRepository(ref.read(apiClientProvider)),
-            printer: ref.read(printerServiceProvider.notifier),
-            operationIds: [opId]);
-      }
+      if (mounted) showPrintedSnack(messenger, ar ? 'تمت الطباعة' : 'Printed');
     } catch (e) {
       // PROD-079: this said «مشكلة في الاتصال — تحقق من الشبكة» for a printer that refused the receipt.
       if (mounted) {

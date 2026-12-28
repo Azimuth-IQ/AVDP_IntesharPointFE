@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:inteshar/app/theme.dart';
-import 'package:inteshar/core/api/api_client.dart';
 import 'package:inteshar/core/api/api_exception.dart';
 import 'package:inteshar/core/api/error_mapper.dart';
 import 'package:inteshar/core/printing/printer_errors.dart';
@@ -236,8 +235,6 @@ class _ActivationPageState extends ConsumerState<ActivationPage> {
   Future<void> _print(RevealResult card) async {
     _printAsked = true;
     final messenger = ScaffoldMessenger.maybeOf(context);
-    final repo = ProductRepository(ref.read(apiClientProvider));
-    final printer = ref.read(printerServiceProvider.notifier);
     final ar = _ar;
     setState(() {
       _printing = true;
@@ -249,15 +246,7 @@ class _ActivationPageState extends ConsumerState<ActivationPage> {
     } catch (e) {
       error = printerErrorMessage(e, ar: ar);
     }
-    if (error == null && messenger != null) {
-      showPrintedSnack(
-          messenger: messenger,
-          ar: ar,
-          message: ar ? 'تمت الطباعة' : 'Printed',
-          repo: repo,
-          printer: printer,
-          operationIds: [?card.operationId]);
-    }
+    if (error == null && messenger != null) showPrintedSnack(messenger, ar ? 'تمت الطباعة' : 'Printed');
     if (!mounted) return;
     setState(() {
       _printing = false;

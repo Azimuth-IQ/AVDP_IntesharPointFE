@@ -359,21 +359,12 @@ class _TopUpSheetState extends ConsumerState<TopUpSheet> {
         ),
       ];
 
-  /// PROD-074/094: the sheet closes once the receipt went to the printer, and its note asks whether paper came out.
+  /// PROD-074: the sheet closes once the receipt went to the printer, with a short note.
   void _printed(RevealResult sale) {
     if (!mounted) return;
     final messenger = ScaffoldMessenger.maybeOf(context);
-    final ar = _ar;
-    final repo = _repo;
-    final printer = ref.read(printerServiceProvider.notifier);
+    final said = _t('Printed', 'تمت الطباعة');
     Navigator.pop(context);
-    if (messenger == null) return;
-    showPrintedSnack(
-        messenger: messenger,
-        ar: ar,
-        message: ar ? 'تمت الطباعة' : 'Printed',
-        repo: repo,
-        printer: printer,
-        operationIds: [?sale.operationId]);
+    if (messenger != null) showPrintedSnack(messenger, said);
   }
 }

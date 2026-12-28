@@ -166,6 +166,9 @@ void main() {
       expect(find.text('نظام ماسال التجريبي'), findsOneWidget);
       expect(tester.widget<Text>(byKey('nojoom-worth')).data, '1,000,000 د.ع');
       expect(find.text('ماسال تجيب'), findsOneWidget);
+      final counting = tester.widget<RadioGroup<bool>>(find.byType(RadioGroup<bool>)).groupValue;
+      expect(tester.widget<RadioListTile<bool>>(byKey('nojoom-use-theirs')).value, counting, reason: 'Masal says how much we have');
+      expect(tester.widget<RadioListTile<bool>>(byKey('nojoom-use-typed')).enabled, isTrue, reason: 'HQ may go by its own amount instead');
       expect(server.read.map((r) => r.path), everyElement(anyOf(startsWith('/api/masal/'), startsWith('/api/supplier/masal/'))),
           reason: 'nothing of Al-Rabiaa\'s is asked for');
     });

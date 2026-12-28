@@ -200,6 +200,8 @@ class SellableSku {
 
   /// PROD-171: the shop can buy it for a customer's receiver and have it activated there.
   final bool activatable;
+  /// PROD-177: HQ wants «بيع ونسخ» to copy this card's code alone, without the card's name in front.
+  final bool copyCodeOnly;
   const SellableSku({
     required this.sku,
     required this.name,
@@ -220,6 +222,7 @@ class SellableSku {
     this.groupName,
     this.groupOrder = 0,
     this.activatable = false,
+    this.copyCodeOnly = false,
   });
 
   factory SellableSku.fromJson(Map<String, dynamic> m) => SellableSku(
@@ -242,6 +245,7 @@ class SellableSku {
         groupName: m['groupName'] as String?,
         groupOrder: (m['groupOrder'] as num?)?.toInt() ?? 0,
         activatable: m['activatable'] == true,
+        copyCodeOnly: m['copyCodeOnly'] == true,
       );
 }
 

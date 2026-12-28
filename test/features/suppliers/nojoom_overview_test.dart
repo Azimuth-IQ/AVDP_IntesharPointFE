@@ -83,9 +83,10 @@ void main() {
       expect(worth(tester), '483,500 IQD');
       expect(texts(tester, inventory), containsAllInOrder(['With main agents', '100,000 IQD', 'Left to give', '383,500 IQD']));
       expect(find.textContaining('Each card sold takes Al-Rabiaa\'s price off it'), findsOneWidget);
-      expect((counts(tester, typedLine), counts(tester, theirLine)), (true, false));
-      expect(find.text('Al-Rabiaa gives no amount for our account'), findsOneWidget);
-      expect(mayChoose(tester, theirLine), isFalse, reason: 'there is nothing to go by');
+      expect(find.byType(RadioListTile<bool>), findsNothing,
+          reason: 'Al-Rabiaa gives our account no amount: nothing to choose (Ahmed asked why he can\'t, 28 Dec)');
+      expect(byKey('nojoom-wallet-add'), findsOneWidget);
+      expect(byKey('nojoom-wallet-off'), findsOneWidget);
       expect(find.text('HQ is told when less than a tenth of the last amount is left'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
@@ -168,9 +169,14 @@ void main() {
       expect(mayChoose(tester, theirLine), isFalse);
     });
 
-    testWidgets('never asked yet is not «gives no amount»', (tester) async {
-      await open(tester, _server(status: _status({'amount': {..._typed(1000000), 'walletReadAt': null}})), const NojoomPage(supplier: Supplier.rabiaa));
-      expect(texts(tester, theirLine), contains('Not asked yet'));
+    testWidgets('HQ goes by a wallet that gives no amount any more: both are there, so that it can go back', (tester) async {
+      for (final (readAt, said) in [('2026-12-26T12:00:00Z', 'Al-Rabiaa gives no amount for our account'), (null, 'Not asked yet')]) {
+        await open(tester, _server(status: _status({
+          'amount': {..._theirs(0, typedLeft: 1000000), 'walletType': null, 'walletBalance': null, 'walletReadAt': readAt},
+        })), const NojoomPage(supplier: Supplier.rabiaa));
+        expect(texts(tester, theirLine), contains(said));
+        expect((counts(tester, theirLine), mayChoose(tester, typedLine)), (true, true));
+      }
     });
 
     testWidgets('Al-Rabiaa refusing the change says why', (tester) async {
@@ -300,7 +306,8 @@ void main() {
     });
 
     testWidgets('an HQ user without the sections reads it all and changes nothing', (tester) async {
-      await open(tester, _server(waiting: [_sale('b', 'NEEDS_REVIEW')]), const NojoomPage(supplier: Supplier.rabiaa),
+      final amount = {..._typed(483500), 'walletType': 'limited', 'walletBalance': 200000.0};
+      await open(tester, _server(status: _status({'amount': amount}), waiting: [_sale('b', 'NEEDS_REVIEW')]), const NojoomPage(supplier: Supplier.rabiaa),
           session: () => FakeSession(only: {Capability.MANAGE_PRICING}));
       expect(byKey('nojoom-worth'), findsOneWidget);
       expect(byKey('nojoom-connect'), findsNothing);

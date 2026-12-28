@@ -280,10 +280,13 @@ class _PosByNumberPageState extends ConsumerState<PosByNumberPage> {
       });
 
   Widget _page(BuildContext context, {required bool whole}) {
+    // The keys keep the number field and the list the same while what stands above and below them comes and goes: without
+    // them the keyboard's own arrival built a new field, which had no keyboard, and it closed at once.
     return Column(children: [
       whole ? widget.header : const SizedBox.shrink(),
-      Padding(padding: const EdgeInsets.fromLTRB(_side, 6, _side, 4), child: _numberField()),
+      Padding(key: const ValueKey('number'), padding: const EdgeInsets.fromLTRB(_side, 6, _side, 4), child: _numberField()),
       Expanded(
+        key: const ValueKey('list'),
         child: RefreshIndicator(
           onRefresh: widget.onRefresh,
           child: CustomScrollView(

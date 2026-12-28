@@ -445,12 +445,17 @@ void main() {
 
   testWidgets('with the keyboard open on a small terminal the number and the list stay, and what was typed too', (tester) async {
     await _openPart(tester, _server(), PosPart.topUps, width: 320, height: 533);
-    await tester.showKeyboard(byKey('top-up-number'));
+    await tester.tap(byKey('top-up-number'));
+    await tester.pump();
     tester.view.viewInsets = const FakeViewPadding(bottom: 250);
     addTearDown(tester.view.resetViewInsets);
     await tester.pumpAndSettle();
-    await tester.enterText(byKey('top-up-number'), '0770');
+    // The owner, 28 Dec: it closed by itself before anything was typed. Typed without touching the field again, as
+    // enterText would.
+    expect(tester.testTextInput.isVisible, isTrue, reason: 'the keyboard is still there once the page made room for it');
+    tester.testTextInput.updateEditingValue(const TextEditingValue(text: '0770', selection: TextSelection.collapsed(offset: 4)));
     await tester.pump();
+    expect(tester.testTextInput.isVisible, isTrue);
     expect(tester.takeException(), isNull);
     expect(byKey('top-up-continue'), findsNothing);
     expect(byKey('top-up-item-MA-TOPUP-5000').hitTestable(), findsOneWidget);

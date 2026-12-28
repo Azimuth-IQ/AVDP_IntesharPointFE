@@ -1584,13 +1584,7 @@ class _VoucherSheetState extends ConsumerState<_VoucherSheet> {
     try {
       await _printCard(card);
       if (mounted) setState(() => _printError = null);
-      showPrintedSnack(
-          messenger: messenger,
-          ar: ar,
-          message: ar ? 'تمت الطباعة' : 'Printed',
-          repo: ProductRepository(ref.read(apiClientProvider)),
-          printer: ref.read(printerServiceProvider.notifier),
-          operationIds: [?card.operationId]); // PROD-094
+      showPrintedSnack(messenger, ar ? 'تمت الطباعة' : 'Printed');
     } catch (e) {
       // UX-49: the real printer reason, and it stays on screen — these cards are
       // already sold.
@@ -1631,8 +1625,7 @@ class _VoucherSheetState extends ConsumerState<_VoucherSheet> {
     });
     // PROD-074: every card is on paper → back to the card list. A failure keeps the list.
     if (failed == 0 && bulk.cards.isNotEmpty) {
-      _closeAfterPrint(ar ? 'تمت طباعة ${bulk.cards.length} بطاقة' : '${bulk.cards.length} cards printed',
-          [for (final c in bulk.cards) ?c.operationId]);
+      _closeAfterPrint(ar ? 'تمت طباعة ${bulk.cards.length} بطاقة' : '${bulk.cards.length} cards printed');
     }
   }
 
@@ -1640,16 +1633,11 @@ class _VoucherSheetState extends ConsumerState<_VoucherSheet> {
   /// receipt is out, the sheet closes by itself and the shop is back on the card list with a
   /// short «تمت الطباعة». A FAILED print never gets here — its banner and reprint stay,
   /// because the code is already sold.
-  void _closeAfterPrint(String message, List<String> printedIds) {
+  void _closeAfterPrint(String message) {
     if (!mounted) return;
     final messenger = ScaffoldMessenger.maybeOf(context);
-    // PROD-094: captured before the sheet closes — «ما طلع الوصل؟» works after it is gone.
-    final repo = ProductRepository(ref.read(apiClientProvider));
-    final printer = ref.read(printerServiceProvider.notifier);
     widget.onPrinted();
-    if (messenger == null) return;
-    // PROD-095: only the receipts just printed — never a sale that was copied, or an earlier one.
-    showPrintedSnack(messenger: messenger, ar: _ar, message: message, repo: repo, printer: printer, operationIds: printedIds);
+    if (messenger != null) showPrintedSnack(messenger, message);
   }
 
   /// PROD-074: start the sale — «بيع وطباعة» ([copy] false) or «بيع ونسخ» ([copy] true).
@@ -1701,7 +1689,7 @@ class _VoucherSheetState extends ConsumerState<_VoucherSheet> {
     } else {
       return; // nothing sold yet
     }
-    final text = soldCodesText(name: name, pins: pins);
+    final text = soldCodesText(name: name, pins: pins, codeOnly: widget.sku.copyCodeOnly);
     var shared = false;
     if (share) {
       try {
@@ -1838,7 +1826,7 @@ class _VoucherSheetState extends ConsumerState<_VoucherSheet> {
       await _confirmPrinted();
       if (mounted) setState(() => _printedOnce = true);
       // PROD-074: printed → close and go back to the card list (the client's ask of 5 Dec).
-      _closeAfterPrint(_ar ? 'تمت الطباعة' : 'Printed', [?_operationId]);
+      _closeAfterPrint(_ar ? 'تمت الطباعة' : 'Printed');
     } catch (e) {
       // The code is already sold; a failed print must NOT be a fleeting snackbar the
       // operator can miss and then tap "Done" believing it printed. Keep the sheet open

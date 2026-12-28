@@ -394,6 +394,8 @@ class _CompanyDialogState extends State<_CompanyDialog> {
   late bool _floor = widget.existing?.parentPriceFloor ?? false;
   // PROD-015 part 3: the company's files come in the NEW upload format (Asiacell, Zain).
   late bool _newFormat = widget.existing?.newUploadFormat ?? false;
+  // PROD-177: «بيع ونسخ» copies the code alone.
+  late bool _codeOnly = widget.existing?.copyCodeOnly ?? false;
   bool _saving = false;
   String? _error;
 
@@ -429,6 +431,7 @@ class _CompanyDialogState extends State<_CompanyDialog> {
       active: _active,
       parentPriceFloor: _floor,
       newUploadFormat: _newFormat,
+      copyCodeOnly: _codeOnly,
       withdrawalCap: int.tryParse(_cap.text.trim()) ?? 0,
       withdrawalWindowHours: int.tryParse(_window.text.trim()) ?? 24,
     );
@@ -590,9 +593,24 @@ class _CompanyDialogState extends State<_CompanyDialog> {
                   : 'Card files in the NEW format'),
               subtitle: Text(Localizations.localeOf(context).languageCode == 'ar'
                   ? 'مثل آسيا سيل وزين (الرقم التسلسلي، الرمز، تاريخ الانتهاء). في صفحة الرفع تظهر فئاتها تحت NEW فقط.'
-                  : 'Like Asiacell and Zain (serial, PIN, expiry). The upload page lists its categories under NEW only.'),
+                  : 'Like Asiacell and Zain (serial, PIN, expiry). The upload page lists its categories under NEW only.',
+                  style: const TextStyle(height: 1.4)),
               value: _newFormat,
               onChanged: (v) => setState(() => _newFormat = v),
+            ),
+            // PROD-177 (the owner, 29 Dec): a card pasted into a site's one-line box is refused with its name in front.
+            SwitchListTile(
+              key: const ValueKey('company-copy-code-only'),
+              contentPadding: EdgeInsets.zero,
+              title: Text(Localizations.localeOf(context).languageCode == 'ar'
+                  ? '«بيع ونسخ» ينسخ الكود فقط'
+                  : '“Sell & copy” copies the code only'),
+              subtitle: Text(Localizations.localeOf(context).languageCode == 'ar'
+                  ? 'للبطاقات التي يلصق الزبون كودها في موقع أو تطبيق، مثل PUBG. بدونه يُنسخ اسم البطاقة ثم الكود.'
+                  : 'For cards whose code the customer pastes into a site or an app, like PUBG. Without it the card\'s name is copied too.',
+                  style: const TextStyle(height: 1.4)),
+              value: _codeOnly,
+              onChanged: (v) => setState(() => _codeOnly = v),
             ),
             if (widget.existing != null) ...[
               const Divider(height: 20),

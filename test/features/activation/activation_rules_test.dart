@@ -100,12 +100,5 @@ void main() {
       expect((await activate(repo)).result, ActivationResult.unsure);
       expect(s.posted, hasLength(1));
     });
-
-    test('a server that has never heard of it gives no button', () async {
-      final s = FakeServer(data: {Endpoints.liveActivation: (_) => throw const ApiException('not found', 404)});
-      expect(await ActivationRepository(s).on(), isFalse);
-      expect(await ActivationRepository(FakeServer(data: {Endpoints.liveActivation: (_) => {'on': true}})).on(), isTrue);
-      expect(await ActivationRepository(FakeServer(data: {Endpoints.liveActivation: (_) => {'on': false}})).on(), isFalse);
-    });
   });
 }

@@ -22,7 +22,7 @@ import 'package:inteshar/shared/widgets/design_system.dart';
 import 'package:inteshar/shared/widgets/own_direction_text.dart';
 import 'package:inteshar/shared/widgets/responsive.dart';
 
-/// The way in, on the shop's home.
+/// The way in, on the page of a company whose cards can go on a receiver.
 class ActivationButton extends StatelessWidget {
   final VoidCallback onTap;
   const ActivationButton({super.key, required this.onTap});
@@ -59,7 +59,7 @@ class ActivationButton extends StatelessWidget {
 /// asked about before any card is touched; then the card: scanned, typed, or bought now. A bought card's receipt prints
 /// once the answer is here, whatever it is: the card is sold, and its code is on the paper.
 class ActivationPage extends ConsumerStatefulWidget {
-  /// What the shop can buy for a receiver now.
+  /// What the shop can buy for a receiver now: the cards of the company it came from, at least one.
   final List<SellableSku> cards;
 
   /// A sale was started here: the balance and the list are to be read again.
@@ -486,10 +486,7 @@ class _ActivationPageState extends ConsumerState<ActivationPage> {
       _or(),
       _heading(_t('Buy a new card', 'اشترِ بطاقة جديدة')),
       const SizedBox(height: 12),
-      if (widget.cards.isEmpty)
-        _small(_t('No Al-Rabiaa cards on sale right now.', 'لا توجد بطاقات رابعة للبيع الآن.'))
-      else
-        for (final card in widget.cards) _cardRow(card),
+      for (final card in widget.cards) _cardRow(card),
     ];
   }
 
@@ -505,7 +502,6 @@ class _ActivationPageState extends ConsumerState<ActivationPage> {
 
   Widget _cardRow(SellableSku card) {
     final cs = Theme.of(context).colorScheme;
-    final company = (card.companyName ?? '').trim();
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
       child: PressableScale(
@@ -520,11 +516,8 @@ class _ActivationPageState extends ConsumerState<ActivationPage> {
           ),
           child: Row(children: [
             Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                OwnDirectionText(card.name,
-                    style: IntesharType.codec(size: 15, height: 1.3, w: FontWeight.w800, color: cs.onSurface)),
-                if (company.isNotEmpty) _small(company),
-              ]),
+              child: OwnDirectionText(card.name,
+                  style: IntesharType.codec(size: 15, height: 1.3, w: FontWeight.w800, color: cs.onSurface)),
             ),
             const SizedBox(width: 12),
             Text(Formatters.iqdOf(context, card.price),

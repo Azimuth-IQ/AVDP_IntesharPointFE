@@ -147,6 +147,10 @@ class SalesRow {
     this.count = 0,
   });
 
+  /// PROD-178 (Ammar, 29 Dec): which shop this line belongs to. Shops are counted by their account, because many carry the
+  /// same name; the name stands in only when a server sends no account.
+  String get shopKey => storeId.isNotEmpty ? storeId : storeName;
+
   factory SalesRow.fromJson(Map<String, dynamic> j) => SalesRow(
         storeId: j['storeId'] as String? ?? '',
         storeName: j['storeName'] as String? ?? '',

@@ -114,6 +114,8 @@ class _RS {
   String get cards => p('Cards', 'الكروت');
   // Align on the canonical store term (متجر), not المكتب (= office) — B-079.
   String get store => p('Store', 'المتجر');
+  // PROD-178: the figure beside the total says what it counts.
+  String get shopsThatSold => p('Stores that sold', 'متاجر باعت');
   String get export => p('Export', 'تصدير');
   String get exported => p('Report exported', 'تم تصدير التقرير');
   String get nothingToExport => p('Nothing to export', 'لا توجد بيانات للتصدير');
@@ -2157,8 +2159,8 @@ class _SalesReport extends StatelessWidget {
       leading: _TotalStrip(
         label: s.totalSoldCards,
         value: Formatters.money(sold),
-        subLabel: s.store,
-        subValue: Formatters.money(rows.map((r) => r.storeName).toSet().length),
+        subLabel: s.shopsThatSold,
+        subValue: Formatters.money(rows.map((r) => r.shopKey).toSet().length),
         delta: delta,
       ),
       columns: [

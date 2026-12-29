@@ -1250,12 +1250,22 @@ class _ReportsPageState extends ConsumerState<ReportsPage> {
   Widget _dateBar(_RS s) {
     final cs = Theme.of(context).colorScheme;
     final label = (_from != null && _to != null) ? '${_ymd(_from)} → ${_ymd(_to)}' : s.allDates;
+    final big = MediaQuery.textScalerOf(context).scale(14) / 14;
     // Sits inside _filterBar's Row now, so it carries no padding of its own.
-    return Row(children: [
-        OutlinedButton.icon(
-          onPressed: _pickRange,
-          icon: const Icon(Icons.date_range, size: 16),
-          label: Text(label),
+    return LayoutBuilder(builder: (context, box) => Row(children: [
+        // PROD-178: on a phone the two dates, × and «تصدير» are wider than the screen. The dates then stand one over the
+        // other inside their own button: whole, and without one more row above the report (B-103).
+        Flexible(
+          child: OutlinedButton.icon(
+            onPressed: _pickRange,
+            icon: const Icon(Icons.date_range, size: 16),
+            label: box.maxWidth < 320 * big
+                ? FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(label.replaceFirst('→ ', '→\n'), textAlign: TextAlign.center),
+                  )
+                : Text(label),
+          ),
         ),
         if (_from != null) ...[
           const SizedBox(width: IntesharSpacing.sm),
@@ -1277,7 +1287,7 @@ class _ReportsPageState extends ConsumerState<ReportsPage> {
           ),
         ],
       ],
-    );
+    ));
   }
 
   /// PROD-036: company + governorate filters for the uploaded-cards report. The options
@@ -2636,6 +2646,7 @@ class _TotalStrip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
+    final phone = MediaQuery.sizeOf(context).width < 600;
     return Container(
       margin: const EdgeInsets.only(bottom: IntesharSpacing.sm2),
       padding: const EdgeInsets.all(IntesharSpacing.lg),
@@ -2666,6 +2677,7 @@ class _TotalStrip extends StatelessWidget {
           // Grouped at the start rather than flung to opposite edges — on a wide
           // screen an Expanded main column left the sub-figure stranded ~900px away.
           Flexible(
+            flex: phone ? 5 : 1,
             child: FigureBlock(
               label: label,
               value: value,
@@ -2673,12 +2685,13 @@ class _TotalStrip extends StatelessWidget {
             ),
           ),
           if (subValue != null) ...[
-            const SizedBox(width: IntesharSpacing.xl),
+            SizedBox(width: phone ? IntesharSpacing.md : IntesharSpacing.xl),
             Container(width: 1, height: 30, color: cs.outlineVariant),
-            const SizedBox(width: IntesharSpacing.xl),
+            SizedBox(width: phone ? IntesharSpacing.md : IntesharSpacing.xl),
             // PROD-045: Flexible, like the main figure. Bare, it got an unbounded width and FigureBlock's own
             // Row (a Flexible label) failed layout — every tab with a second figure (e.g. «عمليات الرفع»).
             Flexible(
+              flex: phone ? 4 : 1,
               child: FigureBlock(
                 label: subLabel ?? '',
                 value: subValue!,
@@ -2688,7 +2701,8 @@ class _TotalStrip extends StatelessWidget {
               ),
             ),
           ],
-          const Spacer(),
+          // PROD-178: on a phone this empty third cut the words over the second figure («متاجر باعت», “Stores that sold”).
+          if (!phone) const Spacer(),
         ],
       ),
       if (note != null) ...[

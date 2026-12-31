@@ -25,6 +25,9 @@ class _Wallet {
   final bool unreadable;
   final given = <String, double>{'m1': 100000, 'm2': 0};
   final whole = <String>{};
+
+  /// No moves in the period that is asked for.
+  bool quiet = false;
   double get left => unreadable ? 0 : worth - given.values.fold<double>(0, (a, b) => a + b) + 23000;
 
   Map<String, dynamic> _row(String id) =>
@@ -37,8 +40,8 @@ class _Wallet {
           'hq': {'typed': !unreadable, 'typedLeft': worth, 'walletType': 'limited', 'walletUnreadable': unreadable, 'worth': worth, 'canGive': left},
         },
     Endpoints.nojoomAgents: (_) => [_row('m1'), _row('m2')],
-    Endpoints.nojoomMoves: (p) => p['from'] == p['to']
-        ? const [] // «today»
+    Endpoints.nojoomMoves: (_) => quiet
+        ? const []
         : [
             {'id': '7', 'type': 'SOMETHING_NEW', 'byPhone': '0770', 'at': '2026-12-26T18:15:00Z'},
             {'id': '6', 'type': 'USE_SUPPLIER', 'leftAfter': 483500, 'byPhone': '0770', 'at': '2026-12-26T18:10:00Z'},
@@ -165,8 +168,10 @@ void main() {
     expect(find.text('The wallet that counts: Al-Rabiaa\'s wallet'), findsOneWidget);
     expect(find.text('SOMETHING_NEW'), findsOneWidget, reason: 'a newer server\'s word is still a line, not a crash');
     expect(wallet.server.read.last.params.containsKey('entityId'), isFalse, reason: 'of every agent');
+    wallet.quiet = true; // not told by the dates: on the 1st of a month «this month» is today too
     await tap(tester, byKey('nojoom-period-today'));
     expect(find.text('No moves in this period.'), findsOneWidget);
+    expect(wallet.server.read.last.params['from'], wallet.server.read.last.params['to'], reason: 'one day');
   });
 
   testWidgets('without the transactions section HQ\'s user reads the amounts and moves nothing', (tester) async {

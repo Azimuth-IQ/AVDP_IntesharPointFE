@@ -17,15 +17,7 @@ void main() {
   group('the tile', () {
     testWidgets('shows the name and nothing else; a tap goes through', (tester) async {
       var taps = 0;
-      await _pumpGrid(tester, [
-        PosPictureTile(
-          name: 'Asiacell 5000 IQD',
-          imageUrl: null,
-          decodeWidth: 120,
-          fallback: const ColoredBox(color: Colors.red),
-          onTap: () => taps++,
-        ),
-      ]);
+      await _pumpGrid(tester, [_tile('Asiacell 5000 IQD', onTap: () => taps++)]);
       expect(find.text('Asiacell 5000 IQD'), findsOneWidget);
       // Exactly one text on the tile: the name.
       expect(find.byType(Text), findsOneWidget);
@@ -33,56 +25,65 @@ void main() {
       expect(taps, 1);
     });
 
-    // 1.3 is the largest text the app allows (app.dart).
-    for (final scale in [1.0, 1.3]) {
-      testWidgets('a long name keeps its end, which tells two cards apart, with text at $scale', (tester) async {
+    // PROD-197: names as HQ writes them. 1.3 is the largest text the app allows (app.dart); 320 is the narrowest terminal.
+    const real = [
+      'ASIACELL', 'Asiacell_5,000', 'Asiacell_40,000', 'KOREK_60000IQD', 'Google150000IQD', 'GiGaNet_250000IQD',
+      'Hrnis_FTTH-100000', 'AlkafelOmnnea 10000IQD', 'SOULCHILL 12600+1497', 'playstation 100_UAE',
+      'Nojoom Alrabiaa 12 Month', 'Ultra monthly unlimited 60', 'نجوم الرابعة اشتراك 6 أشهر كاملة', 'ينابيع سومر',
+    ];
+    for (final (width, scale) in [(360.0, 1.0), (360.0, 1.3), (320.0, 1.0), (320.0, 1.3)]) {
+      testWidgets('all names of a page: one size, whole, the same band; $width wide, text at $scale', (tester) async {
         await tester.runAsync(_loadFonts);
         tester.platformDispatcher.textScaleFactorTestValue = scale;
         addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
-        PosPictureTile tile(String name) => PosPictureTile(
-            name: name, imageUrl: null, decodeWidth: 120, fallback: const ColoredBox(color: Colors.red), onTap: () {});
-        const long = 'Nojoom Alrabiaa 1 Month', short = 'Asiacell 5000', arabic = 'نجوم الرابعة اشتراك 6 أشهر كاملة';
-        await _pumpGrid(tester, [tile(long), tile(short), tile(arabic)]);
-        for (final (name, size) in [(long, 12.0), (short, 14.0), (arabic, 12.0)]) {
-          expect(tester.widget<Text>(find.text(name)).style!.fontSize, size, reason: name);
-          final drawn =
-              tester.renderObject<RenderParagraph>(find.descendant(of: find.text(name), matching: find.byType(RichText)));
+        await _pumpGrid(tester, [for (final n in real) _tile(n)], size: Size(width, 2400));
+        final sizes = <double>{}, heights = <double>{};
+        for (final name in real) {
+          final tile = find.byWidgetPredicate((w) => w is PosPictureTile && w.name == name);
+          final text = tester.widget<Text>(find.descendant(of: tile, matching: find.byType(Text)));
+          sizes.add(text.style!.fontSize!);
+          heights.add(tester.getSize(tile).height);
+          expect(text.data!.replaceAll('\n', ''), name);
+          final drawn = tester.renderObject<RenderParagraph>(find.descendant(of: tile, matching: find.byType(RichText)));
           expect(drawn.didExceedMaxLines, isFalse, reason: '«$name» is cut');
-          expect(drawn.textSize.height, lessThanOrEqualTo(kPosTileBandHeight - 8), reason: '«$name» leaves its band');
+          expect(drawn.getMinIntrinsicWidth(double.infinity), lessThanOrEqualTo(drawn.size.width + 0.01),
+              reason: '«$name» breaks in the middle of a word');
+          final picture = tester.getSize(find.descendant(of: tile, matching: find.byType(Stack)).first).height;
+          expect(drawn.textSize.height, lessThanOrEqualTo(tester.getSize(tile).height - picture - 8),
+              reason: '«$name» leaves its band');
         }
+        expect(sizes, hasLength(1), reason: '$sizes');
+        expect(heights, hasLength(1), reason: '$heights');
+        if (width == 360 && scale == 1.0) expect(sizes.single, 13);
+        expect(sizes.single, greaterThanOrEqualTo(10));
       });
     }
 
+    test('a word wider than its tile breaks where the eye breaks it, never inside the number', () {
+      String broken(String name, int room) => breakLongWords(name, (piece) => piece.length <= room);
+      expect(broken('KOREK_10000IQD', 9), 'KOREK_\n10000IQD');
+      expect(broken('Google150000IQD', 9), 'Google\n150000IQD');
+      expect(broken('Hrnis_FTTH-100000', 11), 'Hrnis_FTTH-\n100000');
+      expect(broken('Hrnis_FTTH-100000', 8), 'Hrnis_\nFTTH-\n100000');
+      expect(broken('AlkafelOmnnea 10000IQD', 9), 'Alkafel\nOmnnea 10000IQD');
+      expect(broken('Zain 5000', 9), 'Zain 5000', reason: 'every word fits: left alone');
+      expect(broken('ALMANASA', 5), 'ALMANASA', reason: 'no place to break it');
+      expect(broken('نجوم الرابعة', 4), 'نجوم الرابعة');
+    });
+
     testWidgets('no picture → the fallback fills the picture area, edge to edge', (tester) async {
-      await _pumpGrid(tester, [
-        PosPictureTile(
-          name: 'KOREK',
-          imageUrl: '  ',
-          decodeWidth: 120,
-          fallback: const PosLetterArt(name: 'KOREK'),
-          onTap: () {},
-        ),
-      ]);
+      await _pumpGrid(tester, [_tile('KOREK', imageUrl: '  ', fallback: const PosLetterArt(name: 'KOREK'))]);
       final tile = tester.getRect(find.byType(PosPictureTile));
       final art = tester.getRect(find.byType(PosLetterArt));
       expect(art.width, tile.width, reason: 'the picture spans the full tile width');
       expect(art.top, tile.top);
-      expect(tile.height - art.height, kPosTileBandHeight, reason: 'only the name band sits under it');
+      expect(tile.height - art.height, closeTo(_band, 0.01), reason: 'only the name band sits under it');
       expect(find.text('K'), findsOneWidget);
     });
 
     testWidgets('balance too low → says so and refuses the tap (UX-53)', (tester) async {
       var taps = 0;
-      await _pumpGrid(tester, [
-        PosPictureTile(
-          name: 'Zain 10000 IQD',
-          imageUrl: null,
-          decodeWidth: 120,
-          fallback: const ColoredBox(color: Colors.blue),
-          notice: 'الرصيد لا يكفي',
-          onTap: null,
-        ),
-      ]);
+      await _pumpGrid(tester, [_tile('Zain 10000 IQD', notice: 'الرصيد لا يكفي')]);
       expect(find.text('الرصيد لا يكفي'), findsOneWidget);
       await tester.tap(find.byType(PosPictureTile), warnIfMissed: false);
       expect(taps, 0);
@@ -91,15 +92,7 @@ void main() {
     // 23 Nov (the owner): pictures were cut by the 4:3 frame. Now a picture is never cut — drawn whole.
     Future<Rect> pictureRect(WidgetTester tester, String url, Uint8List bytes) async {
       debugNetworkImageHttpClientProvider = () => _FakeHttpClient({url: bytes});
-      await _pumpGrid(tester, [
-        PosPictureTile(
-          name: 'X',
-          imageUrl: url,
-          decodeWidth: 120,
-          fallback: const ColoredBox(color: Colors.red),
-          onTap: () {},
-        ),
-      ]);
+      await _pumpGrid(tester, [_tile('X', imageUrl: url)]);
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
       await tester.pumpAndSettle();
       debugNetworkImageHttpClientProvider = null;
@@ -117,14 +110,14 @@ void main() {
       final drawn = await pictureRect(tester, 'https://x/43.jpg', _art(0xE53935, '5000', 0xFFFFFF, w: 800, h: 600));
       final tile = tester.getRect(find.byType(PosPictureTile));
       expect(drawn.width, closeTo(tile.width, 0.5));
-      expect(drawn.height, closeTo(tile.height - kPosTileBandHeight, 0.5));
+      expect(drawn.height, closeTo(tile.height - _band, 0.5));
       expect(drawn.top, closeTo(tile.top, 0.5));
     });
 
     testWidgets('a wide picture (2:1) shows whole: full width, centred, nothing cut', (tester) async {
       final drawn = await pictureRect(tester, 'https://x/wide.jpg', _art(0x1565C0, 'KOREK', 0xFFFFFF, w: 800, h: 400));
       final tile = tester.getRect(find.byType(PosPictureTile));
-      final frame = tile.height - kPosTileBandHeight;
+      final frame = tile.height - _band;
       expect(drawn.width, closeTo(tile.width, 0.5));
       expect(drawn.height, closeTo(tile.width / 2, 0.5));
       expect(drawn.center.dy, closeTo(tile.top + frame / 2, 0.5));
@@ -133,14 +126,16 @@ void main() {
     testWidgets('a square logo shows whole: full height, centred', (tester) async {
       final drawn = await pictureRect(tester, 'https://x/sq.png', _art(0xFFFFFF, 'A', 0, w: 400, h: 400));
       final tile = tester.getRect(find.byType(PosPictureTile));
-      expect(drawn.height, closeTo(tile.height - kPosTileBandHeight, 0.5));
+      expect(drawn.height, closeTo(tile.height - _band, 0.5));
       expect(drawn.center.dx, closeTo(tile.center.dx, 0.5));
     });
-  });
 
-  test('row height: a 4:3 picture plus the name band', () {
-    // 3 columns over 320 dp with 12 dp gaps → 98.67 dp tiles → 74 dp picture + 50 dp band.
-    expect(posTileExtent(320, 3, spacing: 12), closeTo(124, 0.01));
+    testWidgets('three tiles a row: a 4:3 picture plus the band for the name', (tester) async {
+      await _pumpGrid(tester, [_tile('Zain'), _tile('KOREK'), _tile('ASIACELL')]);
+      // 360 less 20 on both sides, 12 between the tiles.
+      expect(tester.getSize(find.byType(PosPictureTile).first).width, closeTo(98.67, 0.01));
+      expect(tester.getSize(find.byType(PosPictureTile).first).height, closeTo(74 + _band, 0.01));
+    });
   });
 
   test('the card-type tile no longer carries the price, the stock line or a Sell button', () {
@@ -173,32 +168,49 @@ void main() {
         'https://x/ac10000.png': _art(0xB71C1C, '10000', 0xFFFFFF, w: 800, h: 600),
       };
       debugNetworkImageHttpClientProvider = () => _FakeHttpClient(art);
-      Widget tile(String name, String? url, {String? notice}) => PosPictureTile(
-            name: name,
-            imageUrl: url,
-            decodeWidth: 120,
-            fallback: PosLetterArt(name: name),
-            notice: notice,
-            onTap: notice == null ? () {} : null,
-          );
+      _TileOf tile(String name, String? url) => _tile(name, imageUrl: url, fallback: PosLetterArt(name: name));
       await _pumpGrid(tester, [
         tile('KOREK', 'https://x/korek.png'),
         tile('Zain', 'https://x/zain.png'),
-        tile('Asiacell', 'https://x/asiacell.png'),
-        tile('Asiacell 5000 IQD', 'https://x/ac5000.png'),
-        tile('Asiacell 10000 IQD', 'https://x/ac10000.png', notice: 'الرصيد لا يكفي'),
-        tile('iTunes', null),
-      ], size: const Size(360, 420));
+        tile('Asiacell_5,000', 'https://x/ac5000.png'),
+        tile('Asiacell_40,000', 'https://x/ac10000.png'),
+        tile('KOREK_10000IQD', 'https://x/korek.png'),
+        tile('Google150000IQD', null),
+        tile('Nojoom Alrabiaa 12 Month', null),
+        tile('Ultra monthly unlimited 60', 'https://x/asiacell.png'),
+        tile('ينابيع سومر', null),
+      ], size: const Size(360, 480));
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 600)));
       await tester.pumpAndSettle();
       // The debug hook must be unset before the test ends (the binding checks it).
       debugNetworkImageHttpClientProvider = null;
-      await expectLater(find.byType(GridView), matchesGoldenFile('goldens/pos_tiles.png'));
+      await expectLater(find.byType(CustomScrollView), matchesGoldenFile('goldens/pos_tiles.png'));
     }, skip: !Platform.environment.containsKey('RENDER_GOLDENS'));
   });
 }
 
-Future<void> _pumpGrid(WidgetTester tester, List<Widget> tiles, {Size size = const Size(360, 640)}) async {
+/// Under every picture at the ordinary text size: three lines of the name at 13, and its padding.
+const double _band = 53;
+
+/// A tile of [_pumpGrid]: its name, and how it is drawn once the page's letter size is known.
+typedef _TileOf = (String, Widget Function(PosNameFit fit));
+
+_TileOf _tile(String name,
+        {String? imageUrl, Widget fallback = const ColoredBox(color: Colors.red), String? notice, VoidCallback? onTap}) =>
+    (
+      name,
+      (fit) => PosPictureTile(
+            name: name,
+            fit: fit,
+            imageUrl: imageUrl,
+            decodeWidth: 120,
+            fallback: fallback,
+            notice: notice,
+            onTap: notice == null ? onTap ?? () {} : null,
+          )
+    );
+
+Future<void> _pumpGrid(WidgetTester tester, List<_TileOf> tiles, {Size size = const Size(360, 640)}) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1.0;
   addTearDown(tester.view.resetPhysicalSize);
@@ -209,18 +221,18 @@ Future<void> _pumpGrid(WidgetTester tester, List<Widget> tiles, {Size size = con
     home: Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
-        body: LayoutBuilder(builder: (context, c) {
-          const cols = 3, spacing = 12.0;
-          final width = c.maxWidth - 40;
-          return GridView.count(
-            padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
-            crossAxisCount: cols,
-            mainAxisSpacing: spacing,
-            crossAxisSpacing: spacing,
-            childAspectRatio: (width - spacing * (cols - 1)) / cols / posTileExtent(width, cols, spacing: spacing),
-            children: tiles,
-          );
-        }),
+        body: LayoutBuilder(
+          builder: (context, box) => CustomScrollView(slivers: [
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
+              sliver: PosTileGrid(
+                width: box.maxWidth - 40,
+                names: [for (final (name, _) in tiles) name],
+                tile: (i, fit, _) => tiles[i].$2(fit),
+              ),
+            ),
+          ]),
+        ),
       ),
     ),
   ));

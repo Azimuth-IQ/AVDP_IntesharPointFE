@@ -575,11 +575,6 @@ class _PosHomePageState extends ConsumerState<PosHomePage> with WidgetsBindingOb
 
   bool get _ar => Localizations.localeOf(context).languageCode == 'ar';
 
-  /// Columns for both grids (companies, card types) — see [posGridColumns] (PROD-025).
-  int _gridCols() => posGridColumns(context.screenSize);
-
-  static const double _gridSpacing = 12;
-
   /// A list of rows is read across: on a wide screen it stays this narrow.
   static const double _listWidth = 640;
 
@@ -601,15 +596,16 @@ class _PosHomePageState extends ConsumerState<PosHomePage> with WidgetsBindingOb
     final keys = orderCompanies(groups, _companyLabel);
 
     return MaxWidthBox(
-      child: RefreshIndicator(
-        onRefresh: _pullToRefresh,
-        child: CustomScrollView(
-          slivers: [
-            // PROD-021: no «اطبع عند المنفذ من المخزون المتاح.» line — the client asked what it was for.
-            // PROD-075: no «اختر الفئة» title above «اختر الشركة» — the client found it confusing.
-            // The row stays for the balance tally.
-            SliverToBoxAdapter(child: _header(l)),
-            // PROD-012: no search bar (the client: «الغي شريط البحث ما احتاجة»).
+      child: LayoutBuilder(
+        builder: (context, box) => RefreshIndicator(
+          onRefresh: _pullToRefresh,
+          child: CustomScrollView(
+            slivers: [
+              // PROD-021: no «اطبع عند المنفذ من المخزون المتاح.» line — the client asked what it was for.
+              // PROD-075: no «اختر الفئة» title above «اختر الشركة» — the client found it confusing.
+              // The row stays for the balance tally.
+              SliverToBoxAdapter(child: _header(l)),
+              // PROD-012: no search bar (the client: «الغي شريط البحث ما احتاجة»).
               if (_sliderUrls.isNotEmpty)
                 SliverToBoxAdapter(child: _HomeSlider(urls: _sliderUrls)),
               SliverToBoxAdapter(
@@ -634,37 +630,25 @@ class _PosHomePageState extends ConsumerState<PosHomePage> with WidgetsBindingOb
               else
                 SliverPadding(
                   padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
-                  // PROD-025: the row height follows the tile width — the picture is 4:3.
-                  sliver: SliverLayoutBuilder(
-                    builder: (context, c) {
-                      final cols = _gridCols();
-                      return SliverGrid(
-                        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                          crossAxisCount: cols,
-                          mainAxisSpacing: _gridSpacing,
-                          crossAxisSpacing: _gridSpacing,
-                          mainAxisExtent: posTileExtent(c.crossAxisExtent, cols, spacing: _gridSpacing),
-                        ),
-                        delegate: SliverChildBuilderDelegate(
-                          (context, i) {
-                            final key = keys[i];
-                            final rows = groups[key]!;
-                            final name = _companyLabel(key);
-                            return PosPictureTile(
-                              decodeWidth: c.crossAxisExtent / cols,
-                              name: name,
-                              imageUrl: _companyLogo(rows),
-                              fallback: PosLetterArt(name: name),
-                              onTap: () => _openCompany(key),
-                            );
-                          },
-                          childCount: keys.length,
-                        ),
+                  sliver: PosTileGrid(
+                    width: box.maxWidth - 40, // the grid's own side padding
+                    names: [for (final key in keys) _companyLabel(key)],
+                    tile: (i, fit, width) {
+                      final key = keys[i];
+                      final name = _companyLabel(key);
+                      return PosPictureTile(
+                        name: name,
+                        fit: fit,
+                        decodeWidth: width,
+                        imageUrl: _companyLogo(groups[key]!),
+                        fallback: PosLetterArt(name: name),
+                        onTap: () => _openCompany(key),
                       );
                     },
                   ),
                 ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -714,7 +698,6 @@ class _PosHomePageState extends ConsumerState<PosHomePage> with WidgetsBindingOb
       );
     }
     final forReceiver = [for (final s in cards) if (s.activatable) s];
-    final cols = _gridCols();
 
     return MaxWidthBox(
       child: Column(
@@ -735,35 +718,23 @@ class _PosHomePageState extends ConsumerState<PosHomePage> with WidgetsBindingOb
               child: RefreshIndicator(
                 onRefresh: _pullToRefresh,
                 child: LayoutBuilder(
-                  builder: (context, c) {
-                    final width = c.maxWidth - 40; // the grid's own side padding
-                    return CustomScrollView(slivers: [
-                      // PROD-171: the owner, 28 Dec 2026: inside the company's page, not on the home.
-                      if (forReceiver.isNotEmpty)
-                        SliverPadding(
-                          padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
-                          sliver: SliverToBoxAdapter(child: ActivationButton(onTap: () => _openActivation(forReceiver))),
-                        ),
+                  builder: (context, box) => CustomScrollView(slivers: [
+                    // PROD-171: the owner, 28 Dec 2026: inside the company's page, not on the home.
+                    if (forReceiver.isNotEmpty)
                       SliverPadding(
-                        padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
-                        sliver: SliverGrid(
-                          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                            crossAxisCount: cols,
-                            mainAxisSpacing: _gridSpacing,
-                            crossAxisSpacing: _gridSpacing,
-                            mainAxisExtent: posTileExtent(width, cols, spacing: _gridSpacing),
-                          ),
-                          delegate: SliverChildBuilderDelegate(
-                            (context, i) {
-                              final s = cards[i];
-                              return _SkuCard(sellable: s, decodeWidth: width / cols, onTap: () => _showVoucher(s));
-                            },
-                            childCount: cards.length,
-                          ),
-                        ),
+                        padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+                        sliver: SliverToBoxAdapter(child: ActivationButton(onTap: () => _openActivation(forReceiver))),
                       ),
-                    ]);
-                  },
+                    SliverPadding(
+                      padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+                      sliver: PosTileGrid(
+                        width: box.maxWidth - 40, // the grid's own side padding
+                        names: [for (final s in cards) s.name],
+                        tile: (i, fit, width) => _SkuCard(
+                            sellable: cards[i], fit: fit, decodeWidth: width, onTap: () => _showVoucher(cards[i])),
+                      ),
+                    ),
+                  ]),
                 ),
               ),
             ),
@@ -1186,10 +1157,11 @@ class _HomeSliderState extends State<_HomeSlider> {
 /// (see [PosPictureTile]). The price and the Sell button live on the sale sheet the tap opens.
 class _SkuCard extends StatelessWidget {
   final SellableSku sellable;
+  final PosNameFit fit;
   final VoidCallback onTap;
   /// The tile's width — the most the artwork is ever drawn at (its decode size).
   final double decodeWidth;
-  const _SkuCard({required this.sellable, required this.onTap, required this.decodeWidth});
+  const _SkuCard({required this.sellable, required this.fit, required this.onTap, required this.decodeWidth});
 
   @override
   Widget build(BuildContext context) {
@@ -1203,6 +1175,7 @@ class _SkuCard extends StatelessWidget {
     // refuses the sale (402) anyway.
     return PosPictureTile(
       name: s.name,
+      fit: fit,
       imageUrl: s.imageUrl,
       decodeWidth: decodeWidth,
       // The code of a card bought from a supplier is made up from its title and is far too long for a tile.

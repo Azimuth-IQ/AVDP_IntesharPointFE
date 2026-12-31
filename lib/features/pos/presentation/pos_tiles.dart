@@ -18,11 +18,6 @@ import 'package:inteshar/core/images/net_picture.dart';
 /// The picture's height is this share of the tile's width (4:3, as in the example).
 const double kPosTilePictureRatio = 0.75;
 
-/// The band under the picture: room for two lines of the name, or three smaller ones, so
-/// «آسياسيل ٥٠٠٠ دينار» never loses its denomination (UX-52).
-const double kPosTileBandHeight = 50;
-
-
 /// Columns of both POS grids (companies, then a company's card types). Three on a phone-sized
 /// terminal, as the client asked on 2026-09-28 and as in the example.
 int posGridColumns(ScreenSize size) => switch (size) {
@@ -31,14 +26,133 @@ int posGridColumns(ScreenSize size) => switch (size) {
       ScreenSize.mobile => 3,
     };
 
-/// Row height for a POS grid [width] wide with [columns] columns and [spacing] between them.
-double posTileExtent(double width, int columns, {double spacing = 12}) {
-  final tileWidth = (width - spacing * (columns - 1)) / columns;
-  return tileWidth * kPosTilePictureRatio + kPosTileBandHeight;
+/// The pictures of one page (the companies, or a company's cards) inside a scroll view: [width] wide, one tile per name.
+class PosTileGrid extends StatelessWidget {
+  final double width;
+  final List<String> names;
+
+  /// The tile of the name at this place; it hands [PosNameFit] on to its [PosPictureTile].
+  final Widget Function(int index, PosNameFit fit, double tileWidth) tile;
+
+  static const double spacing = 12;
+
+  const PosTileGrid({super.key, required this.width, required this.names, required this.tile});
+
+  @override
+  Widget build(BuildContext context) {
+    final columns = posGridColumns(context.screenSize);
+    final tileWidth = (width - spacing * (columns - 1)) / columns;
+    final fit = PosNameFit.of(context, names, tileWidth);
+    return SliverGrid(
+      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: columns,
+        mainAxisSpacing: spacing,
+        crossAxisSpacing: spacing,
+        mainAxisExtent: tileWidth * kPosTilePictureRatio + fit.band,
+      ),
+      delegate: SliverChildBuilderDelegate((_, i) => tile(i, fit, tileWidth), childCount: names.length),
+    );
+  }
+}
+
+/// PROD-197 (the client, 31 Dec: «ضهوره غير متناسق»): all the names of a page have one letter size and up to three lines,
+/// and the band under every picture is the same. When a name of the page needs more (a narrow screen, the device's larger
+/// text), the letters of all of them get smaller: the end of a name is what tells two cards apart («Nojoom Alrabiaa
+/// 1 Month», «… 6 Month», PROD-133).
+class PosNameFit {
+  /// As drawn: the device's larger text is in it already.
+  final double size;
+  final Map<String, String> _broken;
+  const PosNameFit._(this.size, this._broken);
+
+  static const double _size = 13, _smallest = 9;
+  static const int _lines = 3;
+  static const double _lineHeight = 1.15;
+  static const EdgeInsets _padding = EdgeInsets.symmetric(horizontal: 6, vertical: 4);
+
+  /// The height under the picture: three lines of the name (each is drawn on whole pixels).
+  double get band => _lines * (_lineHeight * size).ceilToDouble() + _padding.vertical;
+
+  static TextStyle _style(double size, [Color? color]) => IntesharType.codec(
+      color: color, size: size, height: _lineHeight, w: FontWeight.w700, letterSpacing: -0.2);
+
+  factory PosNameFit.of(BuildContext context, Iterable<String> names, double tileWidth) {
+    final base = DefaultTextStyle.of(context).style;
+    final width = tileWidth - _padding.horizontal;
+    var size = MediaQuery.textScalerOf(context).scale(_size);
+    while (true) {
+      final broken = _breaks(names, base.merge(_style(size)), width);
+      if (broken != null || size <= _smallest) return PosNameFit._(size, broken ?? const {});
+      size -= 0.5;
+    }
+  }
+
+  /// The names that need a line break of ours at this size; null when one doesn't fit at all.
+  static Map<String, String>? _breaks(Iterable<String> names, TextStyle style, double width) {
+    ({bool words, bool lines}) fits(String text) {
+      final p = TextPainter(text: TextSpan(text: text, style: style), maxLines: _lines, textDirection: TextDirection.ltr)
+        ..layout(); // free of any width: laid out in the tile, a word that is cut in two counts as two
+      final words = p.minIntrinsicWidth <= width;
+      p.layout(maxWidth: width);
+      final lines = !p.didExceedMaxLines;
+      p.dispose();
+      return (words: words, lines: lines);
+    }
+
+    final broken = <String, String>{};
+    for (final name in names) {
+      var fit = fits(name);
+      if (!fit.words) {
+        broken[name] = breakLongWords(name, (piece) => fits(piece).words);
+        fit = fits(broken[name]!);
+      }
+      if (!fit.words || !fit.lines) return null;
+    }
+    return broken;
+  }
+}
+
+/// [name] with a line break in each word that is wider than its tile, at a place where the eye breaks it too: after «_» or
+/// «-», before a number, before a capital («KOREK_ | 10000IQD», «Google | 150000IQD», «Alkafeel | Omnnea»). Left alone,
+/// the line ends in the middle of the number.
+String breakLongWords(String name, bool Function(String piece) fits) {
+  bool isIn(String c, String from, String to) => c.compareTo(from) >= 0 && c.compareTo(to) <= 0;
+  bool small(String c) => isIn(c, 'a', 'z');
+  bool capital(String c) => isIn(c, 'A', 'Z');
+  bool digit(String c) => isIn(c, '0', '9');
+
+  return name.split(' ').map((word) {
+    if (word.isEmpty || fits(word)) return word;
+    final lines = <String>[];
+    var line = '', piece = word[0];
+    void close() {
+      if (line.isNotEmpty && !fits(line + piece)) {
+        lines.add(line);
+        line = '';
+      }
+      line += piece;
+    }
+
+    for (var i = 1; i < word.length; i++) {
+      final before = word[i - 1], c = word[i];
+      final joint = before == '_' ||
+          before == '-' ||
+          (small(before) && capital(c)) ||
+          ((small(before) || capital(before)) && digit(c));
+      if (joint) {
+        close();
+        piece = '';
+      }
+      piece += c;
+    }
+    close();
+    return [...lines, line].join('\n');
+  }).join(' ');
 }
 
 class PosPictureTile extends StatelessWidget {
   final String name;
+  final PosNameFit fit;
   final String? imageUrl;
 
   /// Null = the tile cannot be tapped (the shop's balance does not cover one card).
@@ -56,6 +170,7 @@ class PosPictureTile extends StatelessWidget {
   const PosPictureTile({
     super.key,
     required this.name,
+    required this.fit,
     required this.imageUrl,
     required this.onTap,
     required this.decodeWidth,
@@ -119,11 +234,8 @@ class PosPictureTile extends StatelessWidget {
                 ),
               ),
               SizedBox(
-                height: kPosTileBandHeight,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                  child: Center(child: _Name(name)),
-                ),
+                height: fit.band,
+                child: Padding(padding: PosNameFit._padding, child: Center(child: _Name(name, fit))),
               ),
             ],
           ),
@@ -133,45 +245,23 @@ class PosPictureTile extends StatelessWidget {
   }
 }
 
-/// The name under the picture. When two lines cannot hold it, it goes to three smaller ones: the end of a name is
-/// what tells two cards apart («Nojoom Alrabiaa 1 Month», «… 6 Month», PROD-133).
+/// The name under the picture.
 class _Name extends StatelessWidget {
   final String name;
-  const _Name(this.name);
+  final PosNameFit fit;
+  const _Name(this.name, this.fit);
 
   @override
-  Widget build(BuildContext context) {
-    TextStyle style(double size) => IntesharType.codec(
-          color: Theme.of(context).colorScheme.onSurface,
-          size: size,
-          height: 1.15,
-          w: FontWeight.w700,
-          letterSpacing: -0.2,
-        );
-    // An English name keeps its order on the Arabic page: «1 Month …», not «Month … 1».
-    final reads = readingDirection(name) ?? Directionality.of(context);
-    return LayoutBuilder(builder: (context, box) {
-      final two = TextPainter(
-        text: TextSpan(text: name, style: DefaultTextStyle.of(context).style.merge(style(14))),
-        maxLines: 2,
-        textAlign: TextAlign.center,
-        textDirection: reads,
-        textScaler: MediaQuery.textScalerOf(context),
-      )..layout(maxWidth: box.maxWidth);
-      final long = two.didExceedMaxLines;
-      two.dispose();
-      return Text(
-        name,
-        maxLines: long ? 3 : 2,
+  Widget build(BuildContext context) => Text(
+        fit._broken[name] ?? name,
+        maxLines: PosNameFit._lines,
         overflow: TextOverflow.ellipsis,
         textAlign: TextAlign.center,
-        textDirection: reads,
-        // Three lines fill the band as they are: with the device's larger text the last one would be cut.
-        textScaler: long ? TextScaler.noScaling : null,
-        style: style(long ? 12 : 14),
+        // An English name keeps its order on the Arabic page: «1 Month …», not «Month … 1».
+        textDirection: readingDirection(name) ?? Directionality.of(context),
+        textScaler: TextScaler.noScaling, // it is in the size already
+        style: PosNameFit._style(fit.size, Theme.of(context).colorScheme.onSurface),
       );
-    });
-  }
 }
 
 class _Notice extends StatelessWidget {

@@ -34,8 +34,14 @@ void main() {
     await _pump(
         tester,
         TextDirection.rtl,
-        PosPictureTile(
-            name: name, imageUrl: null, decodeWidth: 120, fallback: const ColoredBox(color: Colors.red), onTap: () {}));
+        Builder(
+            builder: (context) => PosPictureTile(
+                name: name,
+                fit: PosNameFit.of(context, const [name], 200),
+                imageUrl: null,
+                decodeWidth: 120,
+                fallback: const ColoredBox(color: Colors.red),
+                onTap: () {})));
     expect(_place(tester, name, 0, 1).right, lessThanOrEqualTo(_place(tester, name, 2, 3).left));
   });
 

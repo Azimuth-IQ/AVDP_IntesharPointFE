@@ -50,6 +50,8 @@ class _PS {
   String get cancel => p('Cancel', 'إلغاء');
   String get inactive => p('Disabled', 'معطّل');
   String get archived => p('Archived', 'مؤرشفة');
+  String get gone => p('Deleted account', 'حساب محذوف');
+  String get remove => p('Remove', 'إزالة');
 }
 
 /// Inline, server-searched multi-select entity list (B-023 P1) — the shared
@@ -63,12 +65,18 @@ class EntityMultiSearchList extends StatefulWidget {
     required this.repository,
     required this.selectedIds,
     required this.onToggle,
+    this.types,
     this.height = 240,
   });
 
   final EntityRepository repository;
   final Set<String> selectedIds;
-  final void Function(String id, bool selected) onToggle;
+
+  /// The ticked (or unticked) account itself, so the caller can show its name (PROD-189).
+  final void Function(EntitySummaryRow row, bool selected) onToggle;
+
+  /// Only these tiers; null = every account, HQ included.
+  final List<EntityType>? types;
   final double height;
 
   @override
@@ -113,7 +121,7 @@ class _EntityMultiSearchListState extends State<EntityMultiSearchList> {
       _error = null;
     });
     try {
-      final page = await widget.repository.search(q: _query);
+      final page = await widget.repository.search(q: _query, types: widget.types);
       if (!mounted) return;
       setState(() {
         _rows
@@ -138,7 +146,7 @@ class _EntityMultiSearchListState extends State<EntityMultiSearchList> {
     setState(() => _loadingMore = true);
     try {
       final next = _page + 1;
-      final page = await widget.repository.search(q: _query, page: next);
+      final page = await widget.repository.search(q: _query, types: widget.types, page: next);
       if (!mounted) return;
       setState(() {
         _rows.addAll(page.items);
@@ -218,7 +226,7 @@ class _EntityMultiSearchListState extends State<EntityMultiSearchList> {
           dense: true,
           controlAffinity: ListTileControlAffinity.leading,
           value: widget.selectedIds.contains(e.id),
-          onChanged: (v) => widget.onToggle(e.id, v ?? false),
+          onChanged: (v) => widget.onToggle(e, v ?? false),
           title: Text(e.label,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
@@ -235,6 +243,36 @@ class _EntityMultiSearchListState extends State<EntityMultiSearchList> {
                   color: cs.onSurfaceVariant, w: IntesharWeight.regular)),
         );
       },
+    );
+  }
+}
+
+/// PROD-189: the accounts chosen so far, by name, each with an ×. The list under it shows one page of a search, so a
+/// count alone left HQ guessing who was ticked.
+class ChosenAccounts extends StatelessWidget {
+  const ChosenAccounts({super.key, required this.names, required this.onRemove});
+
+  /// id → name, in the order they were chosen. An account that no longer exists has an empty name.
+  final Map<String, String> names;
+  final void Function(String id) onRemove;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = _PS.of(context);
+    final cs = Theme.of(context).colorScheme;
+    return Wrap(
+      spacing: IntesharSpacing.xs,
+      runSpacing: IntesharSpacing.xs,
+      children: [
+        for (final MapEntry(key: id, value: name) in names.entries)
+          InputChip(
+            key: ValueKey('chosen-$id'),
+            label: Text(name.isEmpty ? s.gone : name,
+                style: IntesharText.caption(color: cs.onSurface, w: IntesharWeight.semibold)),
+            deleteButtonTooltipMessage: s.remove,
+            onDeleted: () => onRemove(id),
+          ),
+      ],
     );
   }
 }

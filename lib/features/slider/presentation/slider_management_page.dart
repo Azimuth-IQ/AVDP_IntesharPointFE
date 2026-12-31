@@ -8,6 +8,7 @@ import 'package:inteshar/core/geo/governorate_picker.dart';
 import 'package:inteshar/core/geo/governorates.dart';
 import 'package:inteshar/core/upload/upload_repository.dart';
 import 'package:inteshar/features/entities/data/entity_repository.dart';
+import 'package:inteshar/features/entities/domain/entity_type.dart';
 import 'package:inteshar/features/slider/data/slider_repository.dart';
 import 'package:inteshar/features/slider/domain/pos_slider.dart';
 import 'package:inteshar/shared/widgets/design_system.dart';
@@ -187,7 +188,12 @@ class _SliderManagementPageState extends ConsumerState<SliderManagementPage> {
         }).join('، ');
         return _t(c, 'الفئات: $labels', 'Tiers: $labels');
       case 'ENTITY':
-        return _t(c, '${s.entityIds.length} جهة', '${s.entityIds.length} entities');
+        // PROD-189: who gets it, by name; a count said nothing when a picture reached the wrong shops.
+        final names = s.entityNames.where((n) => n.isNotEmpty).toList();
+        if (names.isEmpty) return _t(c, '${s.entityIds.length} جهة', '${s.entityIds.length} entities');
+        final rest = s.entityIds.length - (names.length < 3 ? names.length : 3);
+        final shown = '${names.take(3).join('، ')}${rest > 0 ? ' +$rest' : ''}';
+        return _t(c, 'متاجر: $shown', 'Shops of: $shown');
       case 'GOVERNORATE':
         final labels = s.governorates.map((g) => governorateLabel(g, loc)).join('، ');
         return _t(c, 'المحافظات: $labels', 'Governorates: $labels');
@@ -338,7 +344,7 @@ class _SliderEditorSheetState extends ConsumerState<_SliderEditorSheet> {
   bool _active = true;
   _Aud _aud = _Aud.all;
   final Set<String> _tiers = {};
-  final Set<String> _entityIds = {};
+  final Map<String, String> _accounts = {}; // id → name, in the order they were chosen
   Set<String> _govs = {};
 
   bool _uploading = false;
@@ -361,7 +367,7 @@ class _SliderEditorSheetState extends ConsumerState<_SliderEditorSheet> {
         _ => _Aud.all,
       };
       _tiers.addAll(e.tierTypes);
-      _entityIds.addAll(e.entityIds);
+      _accounts.addAll(e.accounts);
       _govs = e.governorates.toSet();
     }
   }
@@ -402,7 +408,7 @@ class _SliderEditorSheetState extends ConsumerState<_SliderEditorSheet> {
       case _Aud.tier:
         if (_tiers.isEmpty) return _t(context, 'اختر فئة واحدة على الأقل', 'Pick at least one tier');
       case _Aud.entity:
-        if (_entityIds.isEmpty) return _t(context, 'اختر جهة واحدة على الأقل', 'Pick at least one entity');
+        if (_accounts.isEmpty) return _t(context, 'اختر جهة واحدة على الأقل', 'Pick at least one entity');
       case _Aud.governorate:
         if (_govs.isEmpty) return _t(context, 'اختر محافظة واحدة على الأقل', 'Pick at least one governorate');
       case _Aud.all:
@@ -434,7 +440,7 @@ class _SliderEditorSheetState extends ConsumerState<_SliderEditorSheet> {
       order: widget.existing?.order ?? widget.nextOrder,
       audience: audience,
       tierTypes: _aud == _Aud.tier ? _tiers.toList() : const [],
-      entityIds: _aud == _Aud.entity ? _entityIds.toList() : const [],
+      entityIds: _aud == _Aud.entity ? _accounts.keys.toList() : const [],
       governorates: _aud == _Aud.governorate ? _govs.toList() : const [],
     );
     try {
@@ -560,11 +566,12 @@ class _SliderEditorSheetState extends ConsumerState<_SliderEditorSheet> {
         runSpacing: IntesharSpacing.sm,
         children: [
           for (final o in _tierOptions)
-            FilterChip(
-              label: Text(loc == 'ar' ? o.$2 : o.$3),
-              selected: _tiers.contains(o.$1),
-              onSelected: (v) => setState(() => v ? _tiers.add(o.$1) : _tiers.remove(o.$1)),
-            ),
+            if (o.$1 != 'INTESHAR') // PROD-189: HQ has no shop screen for a picture
+              FilterChip(
+                label: Text(loc == 'ar' ? o.$2 : o.$3),
+                selected: _tiers.contains(o.$1),
+                onSelected: (v) => setState(() => v ? _tiers.add(o.$1) : _tiers.remove(o.$1)),
+              ),
         ],
       ),
     );
@@ -573,22 +580,28 @@ class _SliderEditorSheetState extends ConsumerState<_SliderEditorSheet> {
   // Server-searched multi-select (B-023): the shared box replaces the old
   // download-every-entity checkbox list. Selection is an id set, so rows picked
   // under an earlier search stay selected while the visible page changes.
+  // PROD-189: agents and shops only. HQ is above every shop, so choosing it meant everybody.
   Widget _entityPicker(ColorScheme cs) {
     return Padding(
       padding: const EdgeInsets.only(top: IntesharSpacing.md),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (_entityIds.isNotEmpty) ...[
-            Text(_t(context, 'المحدد: ${_entityIds.length}', 'Selected: ${_entityIds.length}'),
-                style: IntesharType.sans(12, color: context.tones.brandInk, w: FontWeight.w700)),
+          Text(
+              _t(context, 'تظهر الصورة في كل المتاجر التابعة للحسابات المختارة.',
+                  'The picture shows in every shop under the chosen accounts.'),
+              style: IntesharType.sans(12, color: cs.onSurfaceVariant)),
+          const SizedBox(height: 6),
+          if (_accounts.isNotEmpty) ...[
+            ChosenAccounts(names: _accounts, onRemove: (id) => setState(() => _accounts.remove(id))),
             const SizedBox(height: 6),
           ],
           EntityMultiSearchList(
             repository: EntityRepository(ref.read(apiClientProvider)),
-            selectedIds: _entityIds,
-            onToggle: (id, sel) =>
-                setState(() => sel ? _entityIds.add(id) : _entityIds.remove(id)),
+            types: const [EntityType.AGENT1, EntityType.AGENT2, EntityType.STORE],
+            selectedIds: _accounts.keys.toSet(),
+            onToggle: (row, sel) =>
+                setState(() => sel ? _accounts[row.id] = row.label : _accounts.remove(row.id)),
           ),
         ],
       ),

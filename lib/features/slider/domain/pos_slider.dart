@@ -9,7 +9,15 @@ class PosSlider {
   final String audience;
   final List<String> tierTypes;
   final List<String> entityIds;
+
+  /// PROD-189: the names of [entityIds], in the same order; empty for an account that no longer exists. Read only.
+  final List<String> entityNames;
   final List<String> governorates;
+
+  /// The chosen accounts, id → name.
+  Map<String, String> get accounts => {
+        for (var i = 0; i < entityIds.length; i++) entityIds[i]: i < entityNames.length ? entityNames[i] : '',
+      };
 
   const PosSlider({
     required this.id,
@@ -19,6 +27,7 @@ class PosSlider {
     required this.audience,
     this.tierTypes = const [],
     this.entityIds = const [],
+    this.entityNames = const [],
     this.governorates = const [],
   });
 
@@ -30,6 +39,7 @@ class PosSlider {
         audience: (j['audience'] ?? 'ALL') as String,
         tierTypes: _strList(j['tierTypes']),
         entityIds: _strList(j['entityIds']),
+        entityNames: _strList(j['entityNames']),
         governorates: _strList(j['governorates']),
       );
 
@@ -61,6 +71,7 @@ class PosSlider {
         audience: audience ?? this.audience,
         tierTypes: tierTypes ?? this.tierTypes,
         entityIds: entityIds ?? this.entityIds,
+        entityNames: entityIds == null ? entityNames : const [],
         governorates: governorates ?? this.governorates,
       );
 

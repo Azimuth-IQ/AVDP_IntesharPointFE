@@ -289,7 +289,7 @@ class _ComposeCardState extends ConsumerState<_ComposeCard> {
   _Mode _mode = _Mode.all;
   bool _isAlert = false; // B-060: send as an ALERT (banner) vs a NOTIFICATION (inbox)
   final Set<String> _types = {}; // EntityType names
-  final Set<String> _entityIds = {};
+  final Map<String, String> _accounts = {}; // id → name, in the order they were chosen
   bool _posOnly = false;
 
   bool _sending = false;
@@ -311,7 +311,7 @@ class _ComposeCardState extends ConsumerState<_ComposeCard> {
     final base = switch (_mode) {
       _Mode.all => s.audEveryone,
       _Mode.type => (_types.toList()..sort()).map(s.tierLabel).join('، '),
-      _Mode.entity => s.audAccounts(_entityIds.length),
+      _Mode.entity => s.audAccounts(_accounts.length),
     };
     if (!_posOnly) return base;
     return _mode == _Mode.all ? s.audAllPos : s.posWithin(base);
@@ -344,7 +344,7 @@ class _ComposeCardState extends ConsumerState<_ComposeCard> {
     if (_titleCtrl.text.trim().isEmpty) return setState(() => _error = s.errTitle);
     if (_bodyCtrl.text.trim().isEmpty) return setState(() => _error = s.errBody);
     if (_mode == _Mode.type && _types.isEmpty) return setState(() => _error = s.errTypes);
-    if (_mode == _Mode.entity && _entityIds.isEmpty) return setState(() => _error = s.errEntities);
+    if (_mode == _Mode.entity && _accounts.isEmpty) return setState(() => _error = s.errEntities);
 
     if (!await _confirmSend()) return;
 
@@ -355,7 +355,7 @@ class _ComposeCardState extends ConsumerState<_ComposeCard> {
     final wasPosOnly = _posOnly;
     // Only meaningful when the audience was picked BY account; a tier or
     // everyone broadcast has no picked count to compare the reach against.
-    final pickedAccounts = _mode == _Mode.entity ? _entityIds.length : null;
+    final pickedAccounts = _mode == _Mode.entity ? _accounts.length : null;
 
     setState(() { _sending = true; _error = null; });
     try {
@@ -364,7 +364,7 @@ class _ComposeCardState extends ConsumerState<_ComposeCard> {
         body: _bodyCtrl.text.trim(),
         audienceType: switch (_mode) { _Mode.all => 'ALL', _Mode.type => 'TIER', _Mode.entity => 'ENTITY' },
         tierTypes: _types.toList(),
-        entityIds: _entityIds.toList(),
+        entityIds: _accounts.keys.toList(),
         posOnly: _posOnly,
         type: _isAlert ? 'ALERT' : 'NOTIFICATION',
       );
@@ -376,7 +376,7 @@ class _ComposeCardState extends ConsumerState<_ComposeCard> {
         _mode = _Mode.all;
         _isAlert = false;
         _types.clear();
-        _entityIds.clear();
+        _accounts.clear();
         _posOnly = false;
       });
       // UX-88: names the kind, the audience AND how far it reached. A backend
@@ -497,15 +497,17 @@ class _ComposeCardState extends ConsumerState<_ComposeCard> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (_entityIds.isNotEmpty) ...[
-            Text(s.selected(_entityIds.length), style: IntesharType.sans(12, color: context.tones.brandInk, w: FontWeight.w700)),
+          if (_accounts.isNotEmpty) ...[
+            Text(s.selected(_accounts.length), style: IntesharType.sans(12, color: context.tones.brandInk, w: FontWeight.w700)),
+            const SizedBox(height: 6),
+            ChosenAccounts(names: _accounts, onRemove: (id) => setState(() => _accounts.remove(id))),
             const SizedBox(height: 6),
           ],
           EntityMultiSearchList(
             repository: EntityRepository(ref.read(apiClientProvider)),
-            selectedIds: _entityIds,
-            onToggle: (id, sel) =>
-                setState(() => sel ? _entityIds.add(id) : _entityIds.remove(id)),
+            selectedIds: _accounts.keys.toSet(),
+            onToggle: (row, sel) =>
+                setState(() => sel ? _accounts[row.id] = row.label : _accounts.remove(row.id)),
           ),
         ],
       ),

@@ -36,6 +36,11 @@ class AuthAuthenticated extends AuthState {
 
   AuthAuthenticated({required this.entity, required this.role, this.isPosUser = false, this.capabilities = const {}, this.effectiveCapabilities, this.brand = const BrandInfo()});
 
+  /// The same session with another look (PROD-189).
+  AuthAuthenticated withBrand(BrandInfo b) => AuthAuthenticated(
+      entity: entity, role: role, isPosUser: isPosUser, capabilities: capabilities,
+      effectiveCapabilities: effectiveCapabilities, brand: b);
+
   String get homeRoute {
     if (isPosUser) return '/pos/home';
     return entity.type.homeRoute;
@@ -268,6 +273,7 @@ class AuthController extends AsyncNotifier<AuthState> {
   /// back to the default Inteshar lockup.
   Future<BrandInfo> _loadBrand(ApiClient api,
       {BrandInfo fallback = const BrandInfo()}) async {
+    _brandReadAt = DateTime.now();
     try {
       final brand = await EntityRepository(api).branding();
       // PROD-006: the sign-in screen shows this device's agent from now on. Only a successful
@@ -345,6 +351,31 @@ class AuthController extends AsyncNotifier<AuthState> {
       // Keep the current session on a transient failure.
     }
   }
+
+  /// When the look and the banners were last asked for; null after a start without the network.
+  DateTime? _brandReadAt;
+
+  /// PROD-189: how old they may get while the app stays open.
+  static const brandMaxAge = Duration(minutes: 15);
+
+  /// PROD-189: reads HQ's banners (with the agent's logo and colours) again when they are older than [brandMaxAge].
+  /// They were read only at sign-in, at a fresh start and on pull-to-refresh, so a terminal that stays open kept the
+  /// banners of the morning: one meant for other shops since then, or taken down, still showed. One light call a
+  /// quarter of an hour, and the session changes only when something is really different.
+  Future<void> refreshBrandIfOld() async {
+    final auth = state.valueOrNull;
+    final at = _brandReadAt;
+    if (auth is! AuthAuthenticated) return;
+    if (at != null && DateTime.now().difference(at) < brandMaxAge) return;
+    final brand = await _loadBrand(ref.read(apiClientProvider), fallback: auth.brand);
+    final now = state.valueOrNull;
+    if (now is! AuthAuthenticated || now.entity.id != auth.entity.id || brand.sameAs(now.brand)) return;
+    state = AsyncValue.data(now.withBrand(brand));
+  }
+
+  /// For tests: as if the banners had been read [age] ago.
+  @visibleForTesting
+  void brandReadBefore(Duration age) => _brandReadAt = DateTime.now().subtract(age);
 
   AuthAuthenticated? get current {
     final v = state.valueOrNull;

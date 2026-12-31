@@ -4,6 +4,7 @@ import 'package:inteshar/features/pos/presentation/not_printed_action.dart';
 import 'package:inteshar/features/pos/application/print_check.dart';
 import 'package:inteshar/features/pos/presentation/print_check_page.dart';
 import 'package:inteshar/core/printing/print_variant.dart';
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:inteshar/core/api/error_mapper.dart';
@@ -253,6 +254,16 @@ class _PosHomePageState extends ConsumerState<PosHomePage> with WidgetsBindingOb
     await _load();
   }
 
+  /// PROD-189: a terminal that stays open reads HQ's banners again by itself, a quarter of an hour after the last time
+  /// at the earliest ([AuthController.refreshBrandIfOld]). Nobody waits for it: the cards are already on screen.
+  Future<void> _refreshBanners() async {
+    await ref.read(authStateProvider.notifier).refreshBrandIfOld();
+    if (!mounted) return;
+    final auth = ref.read(authStateProvider).valueOrNull;
+    if (auth is! AuthAuthenticated || listEquals(auth.brand.sliderUrls, _sliderUrls)) return;
+    setState(() => _sliderUrls = auth.brand.sliderUrls);
+  }
+
   /// Fetch the sellable pool + balance.
   ///
   /// UX-48: this is called after EVERY sale, hundreds of times a shift, with the
@@ -299,6 +310,7 @@ class _PosHomePageState extends ConsumerState<PosHomePage> with WidgetsBindingOb
           // reading when the numbers on screen were last known to be true.
           _updatedAt = DateTime.now();
         });
+        unawaited(_refreshBanners()); // PROD-189
       }
     } catch (e) {
       if (!mounted) return;
@@ -985,6 +997,16 @@ class _HomeSliderState extends State<_HomeSlider> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _syncTimer();
+  }
+
+  /// PROD-189: the pictures can change while the page is open: start again at the first one.
+  @override
+  void didUpdateWidget(_HomeSlider old) {
+    super.didUpdateWidget(old);
+    if (listEquals(old.urls, widget.urls)) return;
+    _page = 0;
+    if (_controller.hasClients) _controller.jumpToPage(0);
     _syncTimer();
   }
 

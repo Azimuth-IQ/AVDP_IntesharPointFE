@@ -1503,7 +1503,7 @@ class _ReportsPageState extends ConsumerState<ReportsPage> {
     return FutureBuilder<dynamic>(
       // Its own key: it takes the place of the sold cards' lists, and would start with their rows.
       key: const ValueKey('uploads-filter'),
-      future: _cache[_sourceKey('uploaded')],
+      future: _futureFor('uploaded'), // not the cache: this bar is drawn before the rows below have asked for it
       builder: (context, snap) {
         final list = rowsOf<UploadsRow>(snap.data);
         final companies = <String>{
@@ -1556,7 +1556,7 @@ class _ReportsPageState extends ConsumerState<ReportsPage> {
   /// order; the cards are the chosen company's.
   Widget _soldFilterBar(_RS s) => FutureBuilder<dynamic>(
         key: const ValueKey('sold-filter'),
-        future: _cache['sales'],
+        future: _futureFor('sold'),
         builder: (context, snap) {
           final rows = _order.sort(rowsOf<SalesRow>(snap.data), sku: (r) => r.sku, name: (r) => r.category);
           final companies = <String>{
@@ -1591,7 +1591,7 @@ class _ReportsPageState extends ConsumerState<ReportsPage> {
   Widget _stockGovBar(_RS s) {
     final cs = Theme.of(context).colorScheme;
     final loc = Localizations.localeOf(context).languageCode;
-    final data = _cache['stock'];
+    final data = _futureFor('stock');
     return FutureBuilder<dynamic>(
       future: data,
       builder: (context, snap) {

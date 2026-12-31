@@ -80,6 +80,19 @@ void main() {
     expect(s.asked(Endpoints.reportsUploadBatches).first, containsPair('from', day()));
   });
 
+  testWidgets('the two lists are there with the first press, and stay when the period changes', (tester) async {
+    await openReports(tester, server());
+    await tester.tap(find.text('Activity').first); // «Sold cards» is what it opens on: no second press
+    await tester.pumpAndSettle();
+    expect(find.byType(DropdownButtonFormField<String?>), findsNWidgets(2));
+    await choose(tester, 0, 'ZAIN');
+    expect(find.text('500'), findsWidgets);
+    await tester.tap(find.widgetWithText(ChoiceChip, '30 days'));
+    await tester.pumpAndSettle();
+    expect(find.byType(DropdownButtonFormField<String?>), findsNWidgets(2));
+    expect(find.text('77'), findsWidgets, reason: 'the chosen company stays');
+  });
+
   testWidgets('sold cards of one company, then of one card: shops and total follow, on both reports', (tester) async {
     final s = server();
     await openReports(tester, s);

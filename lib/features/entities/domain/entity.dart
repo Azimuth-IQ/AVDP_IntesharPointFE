@@ -175,6 +175,9 @@ class EntityProfile {
   final String contactPhone;
   final String contactEmail;
 
+  /// «المندوب», the representative who brought the account in; may be empty (PROD-200).
+  final String representative;
+
   const EntityProfile({
     this.ownerName = '',
     this.documentUrls = const [],
@@ -187,6 +190,7 @@ class EntityProfile {
     this.locationConfirmedAt,
     this.contactPhone = '',
     this.contactEmail = '',
+    this.representative = '',
   });
 
   factory EntityProfile.fromJson(Map<String, dynamic> j) => EntityProfile(
@@ -201,6 +205,7 @@ class EntityProfile {
         locationConfirmedAt: j['locationConfirmedAt']?.toString(),
         contactPhone: j['contactPhone'] as String? ?? '',
         contactEmail: j['contactEmail'] as String? ?? '',
+        representative: j['representative'] as String? ?? '',
       );
 
   Map<String, dynamic> toJson() => {
@@ -212,9 +217,10 @@ class EntityProfile {
         'address': address,
         'contactPhone': contactPhone,
         'contactEmail': contactEmail,
+        'representative': representative,
       };
 
-  EntityProfile copyWith({String? ownerName, List<String>? documentUrls, double? latitude, double? longitude, String? nearestLandmark, String? address, String? contactPhone, String? contactEmail}) => EntityProfile(
+  EntityProfile copyWith({String? ownerName, List<String>? documentUrls, double? latitude, double? longitude, String? nearestLandmark, String? address, String? contactPhone, String? contactEmail, String? representative}) => EntityProfile(
         ownerName: ownerName ?? this.ownerName,
         documentUrls: documentUrls ?? this.documentUrls,
         latitude: latitude ?? this.latitude,
@@ -223,6 +229,7 @@ class EntityProfile {
         address: address ?? this.address,
         contactPhone: contactPhone ?? this.contactPhone,
         contactEmail: contactEmail ?? this.contactEmail,
+        representative: representative ?? this.representative,
       );
 }
 

@@ -206,6 +206,7 @@ class Endpoints {
 
   // POS-user quota + management
   static const posQuota = '/api/pos-quota';
+  static const posQuotaChildren = '/api/pos-quota/children'; // PROD-200
   static const posQuotaGrant = '/api/pos-quota/grant';
   static const posQuotaGrants = '/api/pos-quota/grants';
   static const posQuotaReclaim = '/api/pos-quota/reclaim';

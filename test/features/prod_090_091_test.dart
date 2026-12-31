@@ -53,13 +53,15 @@ void main() {
       final cells = posExportCells(row, ar: true);
       expect(cells.length, posExportHeaders(ar: true).length);
       expect(cells[0], 'ركن الجوال');
-      expect(cells[6], 'فرعي');
-      expect(cells[8], 'موقوفة');
-      expect(cells[9], 'نعم');
-      expect(cells[12], '2026-12-10 01:45');
-      expect(cells[13], 25000);
-      expect(cells[14], 12);
-      expect(cells[15], '2026-12-10 10:05');
+      // PROD-200 put «المندوب» after the owner.
+      expect(cells[2], '');
+      expect(cells[7], 'فرعي');
+      expect(cells[9], 'موقوفة');
+      expect(cells[10], 'نعم');
+      expect(cells[13], '2026-12-10 01:45');
+      expect(cells[14], 25000);
+      expect(cells[15], 12);
+      expect(cells[16], '2026-12-10 10:05');
     });
 
     test('HQ\'s page has the all-shops and the per-agent export', () {

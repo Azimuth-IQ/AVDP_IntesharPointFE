@@ -139,6 +139,7 @@ class AgentStrings {
       : pick('Select every governorate this agent operates in.', 'اختر كل محافظة يعمل بها هذا الوكيل.');
   String get sectionOwner => pick('Owner & contact', 'المالك والتواصل');
   String get fieldOwnerName => pick('Owner full name', 'اسم المالك الثلاثي');
+  String get fieldRepresentative => pick('Representative (optional)', 'المندوب (اختياري)'); // PROD-200
   String get fieldDocuments => pick('Identity documents', 'صور المستمسكات');
 
   /// Onboarding stalls here more than anywhere else, so it says what to attach

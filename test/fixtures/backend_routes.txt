@@ -170,6 +170,7 @@
 /api/notifications
 /api/notifications/{id}/read
 /api/pos-quota
+/api/pos-quota/children
 /api/pos-quota/grant
 /api/pos-quota/grants
 /api/pos-quota/network

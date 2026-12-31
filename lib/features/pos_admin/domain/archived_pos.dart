@@ -64,6 +64,7 @@ class PosDataExport {
 
   String get name => raw['name'] as String? ?? '';
   String? get ownerName => raw['ownerName'] as String?;
+  String? get representative => raw['representative'] as String?; // PROD-200
   String? get hostName => raw['hostName'] as String?;
   String? get operatorPhone => raw['operatorPhone'] as String?;
   String? get address => raw['address'] as String?;

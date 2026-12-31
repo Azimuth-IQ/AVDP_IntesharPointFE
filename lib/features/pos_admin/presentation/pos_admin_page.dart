@@ -110,6 +110,22 @@ class _S {
   // PROD-031
   String get belongsTo => p('Belongs to', 'تابعة الى');
   String direct(String name) => p('$name (directly)', '$name (مباشرة)');
+  // PROD-200: how many POS points an account has left, beside its name.
+  String free(int n) => ar
+      ? switch (n) {
+          <= 0 => 'لا توجد نقاط متاحة',
+          1 => 'نقطة واحدة متاحة',
+          2 => 'نقطتان متاحتان',
+          <= 10 => '$n نقاط متاحة',
+          _ => '$n نقطة متاحة',
+        }
+      : (n <= 0 ? 'no free points' : n == 1 ? '1 free point' : '$n free points');
+  String get chooseHost => p('Choose who it belongs to', 'اختر الحساب الذي تتبعه');
+  String get onlySubHasSlots => p(
+      'None of your own points are free. You can still add a POS for a sub-agent that has free points.',
+      'لا توجد نقاط متاحة لحسابك. ما زال بإمكانك الإضافة لوكيل فرعي لديه نقاط متاحة.');
+  String get representative => p('Representative (optional)', 'المندوب (اختياري)');
+  String get copyDetails => p('Copy details', 'نسخ المعلومات');
   String addedUnder(String name) => p('Added under $name', 'انضافت على $name');
   String get subAgentNoSlots => p(
       'This sub-agent has no POS points left. Ask headquarters for points for it.',
@@ -261,6 +277,39 @@ class _PosAdminPageState extends ConsumerState<PosAdminPage> {
     }
   }
 
+  /// PROD-200: free POS points by account id — this main agent's own and each of its sub-agents'. Null until read, and
+  /// when the server doesn't say: then the lists show names only.
+  Map<String, int>? _free;
+
+  Future<void> _loadFree() async {
+    if (_isDrill || _signedInType != EntityType.AGENT1 || _subPosLocked) return;
+    try {
+      final free = await _repo.freePoints();
+      if (mounted) setState(() => _free = free);
+    } catch (_) {
+      // Only a help for choosing: the server still counts the points when the shop is added.
+    }
+  }
+
+  /// Whether a shop can be added here: a free point on the account shown, or (PROD-200) on any account the dialog offers.
+  bool _canAdd(PosSlotBalance? q) =>
+      q == null ||
+      q.available > 0 ||
+      (_free?[_myId] ?? 0) > 0 ||
+      _subAgents.any((a) => a.active && (_free?[a.id] ?? 0) > 0);
+
+  /// An account in a «تابعة الى» list: its name, and at the end of the line its free points.
+  Widget _hostRow(_S s, String name, int? free) {
+    final cs = Theme.of(context).colorScheme;
+    return Row(children: [
+      Expanded(child: Text(name, overflow: TextOverflow.ellipsis)),
+      if (free != null) ...[
+        const SizedBox(width: IntesharSpacing.sm),
+        Text(s.free(free), style: IntesharType.sans(12, color: free > 0 ? cs.onSurfaceVariant : cs.error)),
+      ],
+    ]);
+  }
+
   void _pickHost(String? subAgentId) {
     if (subAgentId == _subAgentId) return;
     setState(() {
@@ -322,7 +371,7 @@ class _PosAdminPageState extends ConsumerState<PosAdminPage> {
       setState(() => _query = v);
       // Silent: a blanking reload would tear down the very TextField being
       // typed into, closing the keyboard on every debounce tick (UX-84).
-      _load(silent: true);
+      _load(silent: true, points: false);
     });
   }
 
@@ -340,11 +389,12 @@ class _PosAdminPageState extends ConsumerState<PosAdminPage> {
   /// scroll position lost, and after archiving a shop the one signal that
   /// mattered ("the row is gone") happened behind that flash. Only the first
   /// load (and a search, which genuinely replaces the list) blanks now.
-  Future<void> _load({bool silent = false}) async {
+  Future<void> _load({bool silent = false, bool points = true}) async {
     setState(() {
       if (!silent) _loading = true;
       _error = null;
     });
+    if (points) unawaited(_loadFree());
     try {
       final id = _effectiveId ?? '';
       final quota = await _repo.quota(entityId: id);
@@ -526,7 +576,7 @@ class _PosAdminPageState extends ConsumerState<PosAdminPage> {
           Row(children: [
             Expanded(
               child: FilledButton.icon(
-                onPressed: (_pageBusy || (q != null && q.available <= 0) || _addLocked)
+                onPressed: (_pageBusy || !_canAdd(q) || _addLocked)
                     ? null
                     : () => _onboardDialog(s),
                 icon: _isBusy('page:onboard')
@@ -565,8 +615,8 @@ class _PosAdminPageState extends ConsumerState<PosAdminPage> {
             // message, prefilled, in the HQ thread.
             Row(children: [
               Expanded(
-                child: Text(s.noSlots,
-                    style: IntesharType.sans(12, color: cs.error)),
+                child: Text(_canAdd(q) ? s.onlySubHasSlots : s.noSlots,
+                    style: IntesharType.sans(12, color: _canAdd(q) ? cs.onSurfaceVariant : cs.error)),
               ),
               if (_canAskForSlots(q)) ...[
                 const SizedBox(width: IntesharSpacing.sm),
@@ -592,9 +642,9 @@ class _PosAdminPageState extends ConsumerState<PosAdminPage> {
               isExpanded: true,
               decoration: InputDecoration(isDense: true, labelText: s.belongsTo),
               items: [
-                DropdownMenuItem<String?>(value: null, child: Text(s.ar ? 'مالتي' : 'Mine')),
+                DropdownMenuItem<String?>(value: null, child: _hostRow(s, s.ar ? 'مالتي' : 'Mine', _free?[_myId])),
                 for (final a in _subAgents)
-                  DropdownMenuItem<String?>(value: a.id, child: Text(a.label, overflow: TextOverflow.ellipsis)),
+                  DropdownMenuItem<String?>(value: a.id, child: _hostRow(s, a.label, _free?[a.id])),
               ],
               onChanged: _bulkBusy ? null : _pickHost,
             ),
@@ -621,7 +671,7 @@ class _PosAdminPageState extends ConsumerState<PosAdminPage> {
                             _searchDebounce?.cancel();
                             _searchCtrl.clear();
                             setState(() => _query = '');
-                            _load(silent: true);
+                            _load(silent: true, points: false);
                           },
                         ),
                 ),
@@ -782,7 +832,7 @@ class _PosAdminPageState extends ConsumerState<PosAdminPage> {
       // with one tap per row rather than a menu per row.
       onTap: selecting
           ? () => setState(() => _selection = _selection.toggle(store.id))
-          : () => showPosShopSheet(context, ref, store: store),
+          : () => showPosShopSheet(context, ref, store: store, agent: agent),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
           if (selecting) ...[
@@ -818,6 +868,9 @@ class _PosAdminPageState extends ConsumerState<PosAdminPage> {
         const SizedBox(height: IntesharSpacing.xs),
         Text(phone, style: IntesharType.mono(12, color: cs.onSurfaceVariant)),
         if (owner.isNotEmpty) Text(owner, style: IntesharType.sans(12, color: cs.onSurface)),
+        if (store.profile?.representative.isNotEmpty ?? false)
+          Text(s.p('Representative: ${store.profile!.representative}', 'المندوب: ${store.profile!.representative}'),
+              style: IntesharType.sans(12, color: cs.onSurfaceVariant)),
         // PROD-122 (Ammar, 17 Dec): every card names the agent the shop sits under, not only a search result
         // from across the agents (PROD-107).
         if (agent.isNotEmpty)
@@ -862,6 +915,8 @@ class _PosAdminPageState extends ConsumerState<PosAdminPage> {
         Wrap(spacing: IntesharSpacing.sm, runSpacing: IntesharSpacing.sm, children: [
           // PROD-090: HQ can hide each of these for an agent (and its subtree); the server refuses them too.
           if (_shown('pos.edit')) _rowButton(store.id, 'edit', s.edit, () => _editDialog(s, store)),
+          // PROD-200: name, owner, login phone, agent, governorate, address — never the password or the PIN.
+          _rowButton(store.id, 'copy', s.copyDetails, () => copyShopDetails(context, store, agent: agent)),
           // PROD-059: the shop's «سجل الحركة» (sign-ins, balance, cards drawn, running balance).
           if (_shown('pos.activity'))
             _rowButton(store.id, 'activity', s.activity,
@@ -974,13 +1029,13 @@ class _PosAdminPageState extends ConsumerState<PosAdminPage> {
   }
 
   Future<void> _resetPin(_S s, String storeId, String name, String phone) async {
-    if (!await confirmResetPin(context, posName: name)) return;
-    if (!mounted) return;
+    final typed = await askNewPin(context, posName: name);
+    if (typed == null || !mounted) return;
     final key = '$storeId:pin';
     setState(() => _busy.add(key));
     final messenger = ScaffoldMessenger.of(context);
     try {
-      final pin = await _repo.resetPin(phone);
+      final pin = await _repo.resetPin(phone, pin: typed);
       await _load(silent: true);
       if (!mounted) return;
       await showDialog<void>(
@@ -1049,7 +1104,7 @@ class _PosAdminPageState extends ConsumerState<PosAdminPage> {
 
   /// PROD-031: a Main Agent may add a POS for itself or for one of its sub-agents.
   Future<List<EntitySummaryRow>> _subAgentsForOnboard() async {
-    if (_isDrill || _signedInType != EntityType.AGENT1) return const [];
+    if (_isDrill || _signedInType != EntityType.AGENT1 || _subPosLocked) return const [];
     // PROD-050: the main agent's own sub-agents, even while the list shows one of them.
     final id = _myId;
     if (id == null || id.isEmpty) return const [];
@@ -1058,19 +1113,26 @@ class _PosAdminPageState extends ConsumerState<PosAdminPage> {
       return page.items.where((e) => e.type == EntityType.AGENT2 && e.active).toList()
         ..sort((a, b) => a.name.compareTo(b.name));
     } catch (_) {
-      return const []; // the dialog still works for the Main Agent itself
+      return [for (final a in _subAgents) if (a.active) a]; // the ones the page's own list already has
     }
   }
 
   Future<void> _onboardDialog(_S s) async {
-    final subAgents = await _subAgentsForOnboard();
+    final (subAgents, _) = await (_subAgentsForOnboard(), _loadFree()).wait;
     if (!mounted) return;
     final selfName = ref.read(authStateProvider).signedIn?.entity.meta.name ?? '';
-    String? hostId; // null = the Main Agent itself
+    final selfId = widget.targetEntityId ?? _myId ?? '';
+    // PROD-200: an account without a free point can't be chosen; one we know nothing about can (the server decides).
+    bool hasPoint(String id) => (_free?[id] ?? 1) > 0;
+    // The shop goes under the account the dialog shows: it starts on the one the page is filtered to (it used to say
+    // «مباشرة» and still add the shop under the filtered sub-agent), and on none when that one has no point left.
+    String? hostId = subAgents.any((a) => a.id == _subAgentId) ? _subAgentId : selfId;
+    if (subAgents.isNotEmpty && !hasPoint(hostId!)) hostId = null;
     final phone = TextEditingController();
     final pw = TextEditingController();
     final name = TextEditingController();
     final owner = TextEditingController();
+    final rep = TextEditingController();
     final addr = TextEditingController();
     String? gov;
     // B-080: optional location HINT. The shop still confirms its own location on
@@ -1099,13 +1161,13 @@ class _PosAdminPageState extends ConsumerState<PosAdminPage> {
                     isExpanded: true,
                     decoration: InputDecoration(labelText: s.belongsTo, isDense: true),
                     items: [
-                      DropdownMenuItem<String?>(value: null, child: Text(s.direct(selfName))),
-                      for (final a in subAgents)
-                        DropdownMenuItem<String?>(value: a.id, child: Text(a.name, overflow: TextOverflow.ellipsis)),
+                      for (final (id, name) in [(selfId, s.direct(selfName)), for (final a in subAgents) (a.id, a.name)])
+                        DropdownMenuItem<String?>(value: id, enabled: hasPoint(id), child: _hostRow(s, name, _free?[id])),
                     ],
+                    validator: (v) => v == null ? s.chooseHost : null,
                     onChanged: (v) => setD(() => hostId = v),
                   ),
-                // B-044: every field is mandatory — nothing optional.
+                // B-044: every field is mandatory, except «المندوب» (PROD-200).
                 _field(phone, s.phone,
                     keyboard: TextInputType.phone,
                     digitsOnly: true,
@@ -1123,6 +1185,7 @@ class _PosAdminPageState extends ConsumerState<PosAdminPage> {
                 ),
                 _field(name, s.posName, validator: _req(s)),
                 _field(owner, s.ownerName, validator: _req(s)),
+                _field(rep, s.representative),
                 DropdownButtonFormField<String>(
                   initialValue: gov,
                   isExpanded: true,
@@ -1200,24 +1263,25 @@ class _PosAdminPageState extends ConsumerState<PosAdminPage> {
       final messenger = ScaffoldMessenger.of(context);
       try {
         await _repo.onboard(
-          entityId: hostId ?? _effectiveId ?? '',
+          entityId: hostId ?? selfId,
           phone: phone.text.trim(),
           password: pw.text,
           posName: name.text.trim(),
           posOwnerName: owner.text.trim(),
           posGovernorate: gov,
           posAddress: addr.text.trim(),
+          posRepresentative: rep.text.trim(),
           posLatitude: hint?.latitude,
           posLongitude: hint?.longitude,
         );
-        final under = hostId == null ? null : subAgents.where((a) => a.id == hostId).map((a) => a.name).firstOrNull;
+        final under = subAgents.where((a) => a.id == hostId).map((a) => a.name).firstOrNull;
         if (mounted) messenger.showSnackBar(SnackBar(content: Text(under == null ? s.done : s.addedUnder(under))));
         await _load(silent: true);
       } catch (e) {
         if (!mounted) return;
         if (isDuplicatePhone(e)) {
           await _showAlreadyExistsDialog(s, phone.text.trim(), serverReason(e));
-        } else if (hostId != null && (serverReason(e) ?? '').contains('slots')) {
+        } else if (hostId != selfId && (serverReason(e) ?? '').contains('slots')) {
           // PROD-031: the POS uses one of the SUB-AGENT's points; it has none left.
           messenger.showSnackBar(SnackBar(content: Text(s.subAgentNoSlots)));
         } else {
@@ -1267,6 +1331,7 @@ class _PosAdminPageState extends ConsumerState<PosAdminPage> {
     final phone = op?.phone ?? '';
     final name = TextEditingController(text: store.meta.name);
     final owner = TextEditingController(text: store.profile?.ownerName ?? '');
+    final rep = TextEditingController(text: store.profile?.representative ?? '');
     final addr = TextEditingController(text: store.profile?.address ?? '');
     String? gov = store.meta.governorates.isNotEmpty ? store.meta.governorates.first : null;
     final formKey = GlobalKey<FormState>();
@@ -1283,6 +1348,7 @@ class _PosAdminPageState extends ConsumerState<PosAdminPage> {
               child: Column(mainAxisSize: MainAxisSize.min, children: [
                 _field(name, s.posName, validator: _req(s)),
                 _field(owner, s.ownerName, validator: _req(s)),
+                _field(rep, s.representative),
                 DropdownButtonFormField<String>(
                   initialValue: gov,
                   isExpanded: true,
@@ -1315,6 +1381,7 @@ class _PosAdminPageState extends ConsumerState<PosAdminPage> {
           posOwnerName: owner.text.trim(),
           posGovernorate: gov ?? '',
           posAddress: addr.text.trim(),
+          posRepresentative: rep.text.trim(),
         ),
         s.done,
         key: '${store.id}:edit',

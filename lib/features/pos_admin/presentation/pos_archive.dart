@@ -90,6 +90,7 @@ Future<String?> savePosDataFile(BuildContext context, PosDataExport data) async 
     provenance: [
       (ar ? 'نقطة البيع' : 'Point of sale', data.name),
       if ((data.ownerName ?? '').isNotEmpty) (ar ? 'المالك' : 'Owner', data.ownerName!),
+      if ((data.representative ?? '').isNotEmpty) (ar ? 'المندوب' : 'Representative', data.representative!),
       if ((data.hostName ?? '').isNotEmpty) (ar ? 'الوكيل' : 'Agent', data.hostName!),
       if ((data.operatorPhone ?? '').isNotEmpty)
         (ar ? 'هاتف المشغّل' : 'Operator phone', data.operatorPhone!),

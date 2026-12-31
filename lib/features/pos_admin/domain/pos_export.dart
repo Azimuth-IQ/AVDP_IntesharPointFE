@@ -8,6 +8,7 @@ class PosExportRow {
   final String shopId;
   final String shopName;
   final String ownerName;
+  final String representative; // PROD-200
   final String phone;
   final String address;
   final String governorate;
@@ -27,6 +28,7 @@ class PosExportRow {
     required this.shopId,
     this.shopName = '',
     this.ownerName = '',
+    this.representative = '',
     this.phone = '',
     this.address = '',
     this.governorate = '',
@@ -47,6 +49,7 @@ class PosExportRow {
         shopId: j['shopId'] as String? ?? '',
         shopName: j['shopName'] as String? ?? '',
         ownerName: j['ownerName'] as String? ?? '',
+        representative: j['representative'] as String? ?? '',
         phone: j['phone'] as String? ?? '',
         address: j['address'] as String? ?? '',
         governorate: j['governorate'] as String? ?? '',
@@ -65,9 +68,9 @@ class PosExportRow {
 }
 
 List<String> posExportHeaders({required bool ar}) => ar
-    ? const ['اسم النقطة', 'صاحب النقطة', 'رقم الدخول', 'العنوان', 'المحافظة', 'الوكيل', 'نوع الوكيل', 'الوكيل الرئيسي',
+    ? const ['اسم النقطة', 'صاحب النقطة', 'المندوب', 'رقم الدخول', 'العنوان', 'المحافظة', 'الوكيل', 'نوع الوكيل', 'الوكيل الرئيسي',
         'الحالة', 'الموقع مثبت', 'خط العرض', 'خط الطول', 'تاريخ الإضافة', 'الرصيد', 'الكروت المباعة', 'آخر بيع', 'المعرّف']
-    : const ['Shop', 'Owner', 'Login phone', 'Address', 'Governorate', 'Agent', 'Agent type', 'Main agent', 'Status',
+    : const ['Shop', 'Owner', 'Representative', 'Login phone', 'Address', 'Governorate', 'Agent', 'Agent type', 'Main agent', 'Status',
         'Location pinned', 'Latitude', 'Longitude', 'Added', 'Balance', 'Cards sold', 'Last sale', 'Id'];
 
 /// One Excel row — numbers stay numbers; times in Baghdad.
@@ -81,6 +84,7 @@ List<XlsxCell> posExportCells(PosExportRow r, {required bool ar}) {
   return [
     r.shopName,
     r.ownerName,
+    r.representative,
     r.phone,
     r.address,
     govs.map((g) => governorateLabel(g, ar ? 'ar' : 'en')).join('، '),

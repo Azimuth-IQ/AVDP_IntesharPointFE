@@ -9,11 +9,11 @@ import 'package:inteshar/shared/widgets/new_password_field.dart';
 /// PROD-046: «توليد كلمة مرور» on the forms where a manager sets someone else's password (a POS, a user).
 void main() {
   group('the generator', () {
-    test('always meets every point of the rule, 12 characters, no look-alikes', () {
+    test('always meets every point of the rule, 8 characters (PROD-200), no look-alikes', () {
       final r = Random(46);
       for (var i = 0; i < 500; i++) {
         final pw = PasswordRule.generate(random: r);
-        expect(pw.length, 12);
+        expect(pw.length, 8);
         expect(PasswordRule.isStrong(pw), isTrue, reason: pw);
         expect(RegExp(r'[Il1O0o]').hasMatch(pw), isFalse, reason: pw);
       }

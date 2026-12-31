@@ -72,7 +72,7 @@ void main() {
   test('PROD-031: Add POS offers "belongs to" for a Main Agent and refuses a locked sub-agent', () {
     final page = src('lib/features/pos_admin/presentation/pos_admin_page.dart');
     expect(page, contains("ValueKey('onboard-belongs-to')"));
-    expect(page, contains('entityId: hostId ?? _effectiveId'));
+    expect(page, contains('entityId: hostId ?? selfId'), reason: 'PROD-200: the account the dialog shows');
     expect(page, contains('|| _addLocked)'));
     final form = src('lib/features/agents/presentation/agent_form.dart');
     expect(form, contains("ValueKey('pos-creation-switch')"));

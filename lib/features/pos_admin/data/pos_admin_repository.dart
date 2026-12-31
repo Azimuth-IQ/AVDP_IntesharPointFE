@@ -22,6 +22,15 @@ class PosAdminRepository {
     return _api.unwrap(r, (d) => PosSlotBalance.fromJson(d as Map<String, dynamic>));
   }
 
+  /// PROD-200: the free POS points of an agent (default: the caller) and of each sub-agent right under it, by id.
+  Future<Map<String, int>> freePoints({String? entityId}) async {
+    final r = await _api.get(Endpoints.posQuotaChildren, params: {'entityId': ?entityId});
+    return _api.unwrap(r, (d) => {
+          for (final e in d as List<dynamic>)
+            (e as Map)['entityId'] as String: (e['available'] as num?)?.toInt() ?? 0,
+        });
+  }
+
   /// Grant [count] POS-user slots to a DIRECT child. Source = the caller (server-side).
   Future<void> grantSlots({required String destId, required int count}) async {
     await _api.post(Endpoints.posQuotaGrant, data: {'destId': destId, 'count': count});
@@ -123,6 +132,7 @@ class PosAdminRepository {
     String? posOwnerName,
     String? posGovernorate,
     String? posAddress,
+    String? posRepresentative,
     double? posLatitude,
     double? posLongitude,
   }) async {
@@ -133,6 +143,7 @@ class PosAdminRepository {
       if (posOwnerName != null && posOwnerName.isNotEmpty) 'posOwnerName': posOwnerName,
       if (posGovernorate != null && posGovernorate.isNotEmpty) 'posGovernorate': posGovernorate,
       if (posAddress != null && posAddress.isNotEmpty) 'posAddress': posAddress,
+      if (posRepresentative != null && posRepresentative.isNotEmpty) 'posRepresentative': posRepresentative,
       // B-080: an optional location HINT — it pre-centres the shop's own confirm
       // map, it does NOT confirm the location (selling stays blocked until the
       // operator pins it on site).
@@ -148,12 +159,14 @@ class PosAdminRepository {
     required String posOwnerName,
     required String posGovernorate,
     required String posAddress,
+    required String posRepresentative, // «المندوب»; empty removes it (PROD-200)
   }) async {
     await _api.post(Endpoints.posUsersUpdate, params: {'phone': phone}, data: {
       'posName': posName,
       'posOwnerName': posOwnerName,
       'posGovernorate': posGovernorate,
       'posAddress': posAddress,
+      'posRepresentative': posRepresentative,
     });
   }
 
@@ -229,9 +242,10 @@ class PosAdminRepository {
     });
   }
 
-  /// Reset a POS user's PIN and return the fresh manager-visible PIN (B-047).
-  Future<String> resetPin(String phone) async {
-    final r = await _api.post(Endpoints.posUsersResetPin, params: {'phone': phone});
+  /// Give a POS user the PIN [pin] (PROD-200: the manager types it) and return the one the server set, to be read out
+  /// to the shop (B-047). It goes in the body: addresses are logged.
+  Future<String> resetPin(String phone, {required String pin}) async {
+    final r = await _api.post(Endpoints.posUsersResetPin, params: {'phone': phone}, data: {'pin': pin});
     return _api.unwrap(r, (d) => d as String);
   }
 

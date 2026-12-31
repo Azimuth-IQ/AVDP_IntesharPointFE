@@ -101,6 +101,7 @@ class _AgentFormState extends ConsumerState<AgentForm> {
   bool _subPosLocked = false;        // PROD-050
   bool get _ar => Localizations.localeOf(context).languageCode == 'ar';
   final _ownerName = TextEditingController();
+  final _representative = TextEditingController(); // PROD-200
   List<String> _documentUrls = [];
   final _landmark = TextEditingController();
   final _lat = TextEditingController();
@@ -238,6 +239,7 @@ class _AgentFormState extends ConsumerState<AgentForm> {
       final p = e.profile;
       if (p != null) {
         _ownerName.text = p.ownerName;
+        _representative.text = p.representative;
         _documentUrls = List.of(p.documentUrls);
         _landmark.text = p.nearestLandmark;
         _lat.text = p.latitude?.toString() ?? '';
@@ -304,6 +306,7 @@ class _AgentFormState extends ConsumerState<AgentForm> {
       _lowStock,
       _bulkLimit,
       _ownerName,
+      _representative,
       _landmark,
       _lat,
       _lng,
@@ -621,6 +624,7 @@ class _AgentFormState extends ConsumerState<AgentForm> {
       nearestLandmark: _landmark.text.trim(),
       contactPhone: _contactPhone.text.trim(),
       contactEmail: _contactEmail.text.trim(),
+      representative: _representative.text.trim(),
     );
 
     // All sections on → {AGENT_ADMIN} = unrestricted (never null, so an edit
@@ -1044,6 +1048,12 @@ class _AgentFormState extends ConsumerState<AgentForm> {
         TextField(
           controller: _ownerName,
           decoration: InputDecoration(labelText: s.fieldOwnerName),
+        ),
+        const SizedBox(height: IntesharSpacing.md),
+        TextField(
+          key: const ValueKey('agent-representative'),
+          controller: _representative,
+          decoration: InputDecoration(labelText: s.fieldRepresentative),
         ),
         const SizedBox(height: IntesharSpacing.md),
         MultiImageUploadField(

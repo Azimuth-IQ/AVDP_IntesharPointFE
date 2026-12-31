@@ -1,4 +1,9 @@
+import 'dart:math';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:inteshar/app/theme.dart';
+import 'package:inteshar/features/pos/domain/subscriber_phone.dart' show westernDigits;
 
 /// Confirmations for the operator-credential resets, in ONE place because the
 /// same two actions are offered from two screens (the shop admin page and the
@@ -9,24 +14,91 @@ import 'package:flutter/material.dart';
 /// who is usually mid-shift, so each prompt says what stops working and how the
 /// operator gets back in — the recovery is the part the admin has to act on.
 ///
-/// Returns true when the operator confirmed.
-Future<bool> confirmResetPin(BuildContext context, {String? posName}) async {
-  final ar = Localizations.localeOf(context).languageCode == 'ar';
-  return _ask(
-    context,
-    icon: Icons.password_outlined,
-    title: ar ? 'إصدار رمز دخول جديد؟' : 'Issue a new PIN?',
-    body: ar
-        ? 'سيتوقف رمز الدخول الحالي فوراً${posName == null ? '' : ' لـ $posName'}، '
-            'ولن يتمكن الكاشير من البيع حتى تُبلغه بالرمز الجديد. '
-            'سيظهر الرمز الجديد بعد التأكيد.'
-        : 'The current PIN stops working immediately${posName == null ? '' : ' for $posName'}, '
-            'and the cashier cannot sell until you read them the new one. '
-            'The new PIN is shown after you confirm.',
-    confirm: ar ? 'إصدار رمز جديد' : 'Issue new PIN',
-  );
+/// PROD-200 (the client, 31 Dec: «إعادة تعيين الرمز لنقطة البيع تكون يدويا وليس تلقائي»): the manager types the shop's
+/// new code; a random one is a button. Returns its four digits, or null when the manager backed out.
+Future<String?> askNewPin(BuildContext context, {String? posName}) =>
+    showDialog<String>(context: context, builder: (_) => _NewPinDialog(posName: posName));
+
+class _NewPinDialog extends StatefulWidget {
+  final String? posName;
+  const _NewPinDialog({this.posName});
+
+  @override
+  State<_NewPinDialog> createState() => _NewPinDialogState();
 }
 
+class _NewPinDialogState extends State<_NewPinDialog> {
+  final _pin = TextEditingController();
+
+  @override
+  void dispose() {
+    _pin.dispose();
+    super.dispose();
+  }
+
+  bool get _complete => _pin.text.length == 4;
+
+  void _save() {
+    if (_complete) Navigator.pop(context, _pin.text);
+  }
+
+  void _random() => setState(() => _pin.text = '${Random.secure().nextInt(10000)}'.padLeft(4, '0'));
+
+  @override
+  Widget build(BuildContext context) {
+    final ar = Localizations.localeOf(context).languageCode == 'ar';
+    final cs = Theme.of(context).colorScheme;
+    final name = widget.posName;
+    return AlertDialog(
+      icon: Icon(Icons.password_outlined, color: cs.primary),
+      title: Text(ar ? 'رمز جديد لنقطة البيع' : 'New PIN for the shop'),
+      content: SingleChildScrollView(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Text(ar
+              ? 'سيتوقف رمز الدخول الحالي فوراً${name == null ? '' : ' لـ $name'}، '
+                  'ولن يتمكن الكاشير من البيع حتى تُبلغه بالرمز الجديد.'
+              : 'The current PIN stops working immediately${name == null ? '' : ' for $name'}, '
+                  'and the cashier cannot sell until you read them the new one.'),
+          const SizedBox(height: IntesharSpacing.lg),
+          TextField(
+            key: const ValueKey('new-pin'),
+            controller: _pin,
+            autofocus: true,
+            keyboardType: TextInputType.number,
+            textAlign: TextAlign.center,
+            textDirection: TextDirection.ltr,
+            style: IntesharType.codec(size: 32, w: FontWeight.w900, letterSpacing: 8),
+            decoration: InputDecoration(labelText: ar ? 'الرمز (4 أرقام)' : 'PIN (4 digits)'),
+            inputFormatters: [
+              TextInputFormatter.withFunction((_, v) => v.copyWith(text: westernDigits(v.text))),
+              FilteringTextInputFormatter.digitsOnly,
+              LengthLimitingTextInputFormatter(4),
+            ],
+            onChanged: (_) => setState(() {}),
+            onSubmitted: (_) => _save(),
+          ),
+          const SizedBox(height: IntesharSpacing.xs),
+          TextButton.icon(
+            key: const ValueKey('new-pin-random'),
+            onPressed: _random,
+            icon: const Icon(Icons.auto_fix_high, size: 18),
+            label: Text(ar ? 'رمز عشوائي' : 'Random PIN'),
+          ),
+        ]),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: Text(ar ? 'إلغاء' : 'Cancel')),
+        FilledButton(
+          key: const Key('confirm-operator-reset'),
+          onPressed: _complete ? _save : null,
+          child: Text(ar ? 'حفظ الرمز' : 'Save PIN'),
+        ),
+      ],
+    );
+  }
+}
+
+/// Returns true when the manager confirmed.
 Future<bool> confirmResetTotp(BuildContext context, {String? posName}) async {
   final ar = Localizations.localeOf(context).languageCode == 'ar';
   return _ask(

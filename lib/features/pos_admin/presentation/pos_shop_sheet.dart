@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:inteshar/app/theme.dart';
 import 'package:inteshar/core/api/api_client.dart';
@@ -10,6 +11,7 @@ import 'package:inteshar/features/pos_admin/domain/pos_roles.dart';
 import 'package:inteshar/features/inventory/data/product_repository.dart';
 import 'package:inteshar/features/pos_admin/data/pos_admin_repository.dart';
 import 'package:inteshar/features/pos_admin/domain/pos_stats.dart';
+import 'package:inteshar/features/pos_admin/domain/shop_details.dart';
 import 'package:inteshar/shared/widgets/design_system.dart';
 import 'package:inteshar/shared/widgets/sheet_frame.dart';
 
@@ -34,13 +36,28 @@ Future<void> showPosShopSheet(
   BuildContext context,
   WidgetRef ref, {
   required Entity store,
+  required String agent,
 }) {
   return showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
     showDragHandle: true,
-    builder: (_) => _PosShopSheet(store: store, ref: ref),
+    builder: (_) => _PosShopSheet(store: store, agent: agent, ref: ref),
   );
+}
+
+/// PROD-200: puts the shop's details on the clipboard, ready to paste into a chat. [agent] is the name it sits under.
+Future<void> copyShopDetails(BuildContext context, Entity store, {required String agent}) async {
+  final ar = Localizations.localeOf(context).languageCode == 'ar';
+  final messenger = ScaffoldMessenger.of(context);
+  String said;
+  try {
+    await Clipboard.setData(ClipboardData(text: shopDetailsText(store, agent: agent, ar: ar)));
+    said = ar ? 'نُسخت المعلومات' : 'Details copied';
+  } catch (_) {
+    said = ar ? 'لم يسمح المتصفح بالنسخ' : 'The browser did not allow copying';
+  }
+  messenger.showSnackBar(SnackBar(content: Text(said)));
 }
 
 /// One diagnostic line: a check that either passes or blocks the sale.
@@ -55,8 +72,9 @@ class _Gate {
 
 class _PosShopSheet extends StatefulWidget {
   final Entity store;
+  final String agent;
   final WidgetRef ref;
-  const _PosShopSheet({required this.store, required this.ref});
+  const _PosShopSheet({required this.store, required this.agent, required this.ref});
 
   @override
   State<_PosShopSheet> createState() => _PosShopSheetState();
@@ -248,7 +266,15 @@ class _PosShopSheetState extends State<_PosShopSheet> {
         if (store.profile?.ownerName.isNotEmpty ?? false) store.profile!.ownerName,
         if (gov.isNotEmpty) governorateLabel(gov, loc),
         if (store.profile?.address.isNotEmpty ?? false) store.profile!.address,
+        if (store.profile?.representative.isNotEmpty ?? false)
+          _p('Representative: ${store.profile!.representative}', 'المندوب: ${store.profile!.representative}'),
       ].join(' · '),
+      trailing: IconButton(
+        key: const ValueKey('sheet-copy-details'),
+        tooltip: _p('Copy details', 'نسخ المعلومات'),
+        icon: const Icon(Icons.copy, size: 20),
+        onPressed: () => copyShopDetails(context, store, agent: widget.agent),
+      ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             if (_loading)
               const Padding(

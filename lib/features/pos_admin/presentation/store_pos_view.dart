@@ -242,12 +242,12 @@ class _StorePosViewState extends ConsumerState<StorePosView> {
 
   /// Reset the counter PIN and reveal the fresh value ONCE (B-047 rule).
   Future<void> _resetPin(_S s, String phone) async {
-    if (!await confirmResetPin(context)) return;
-    if (!mounted) return;
+    final typed = await askNewPin(context);
+    if (typed == null || !mounted) return;
     setState(() => _busy = 'pin');
     final messenger = ScaffoldMessenger.of(context);
     try {
-      final pin = await _repo.resetPin(phone);
+      final pin = await _repo.resetPin(phone, pin: typed);
       if (!mounted) return;
       await showDialog<void>(
         context: context,

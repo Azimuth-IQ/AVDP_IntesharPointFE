@@ -50,10 +50,10 @@ class PasswordRule {
 
   static bool isStrong(String? value) => missing(value).isEmpty;
 
-  /// PROD-046: a password that meets every point — [length] characters (12 by default), at least one capital, small
+  /// PROD-046: a password that meets every point — [length] characters, at least one capital, small
   /// letter, number and symbol, from a secure random source, without look-alikes (I/l/1, O/0) so it can be read out
-  /// or typed from a note.
-  static String generate({int length = 12, Random? random}) {
+  /// or typed from a note. PROD-200: 8 characters; the client found 12 «جدا طويل».
+  static String generate({int length = 8, Random? random}) {
     final r = random ?? Random.secure();
     const upper = 'ABCDEFGHJKLMNPQRSTUVWXYZ', lower = 'abcdefghijkmnpqrstuvwxyz', digits = '23456789';
     const symbols = '@#\$%!';

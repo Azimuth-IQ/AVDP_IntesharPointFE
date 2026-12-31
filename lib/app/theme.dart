@@ -129,7 +129,7 @@ class IntesharSpacing {
 /// | [title]     | 16 | `bodyLarge` / `titleMedium`       | card titles, list-row primaries |
 /// | [titleLg]   | 20 | `titleLarge`                      | section/sheet titles, app-bar titles |
 /// | [display]   | 24 | `headlineSmall`                   | stat-tile numerals, sheet hero |
-/// | [displayLg] | 32 | `headlineLarge`                   | page titles, balance heroes |
+/// | [displayLg] | 32 | `headlineLarge`                   | balance heroes |
 ///
 /// Sizes above 32 (a splash wordmark, the POS total) are genuinely one-offs and
 /// stay explicit — they are not a *tier*, and pretending otherwise would just
@@ -964,7 +964,7 @@ class IntesharText {
       IntesharType.sans(IntesharScale.title,
           color: color, w: w, height: height ?? 1.25, letterSpacing: letterSpacing);
 
-  /// 20 · section and sheet titles.
+  /// 20 · page, section and sheet titles.
   static TextStyle titleLg({
     Color? color,
     FontWeight w = IntesharWeight.heavy,
@@ -978,7 +978,7 @@ class IntesharText {
   static TextStyle display({Color? color, FontWeight w = IntesharWeight.heavy}) =>
       IntesharType.display(IntesharScale.display, color: color, w: w);
 
-  /// 32 · page titles, balance heroes.
+  /// 32 · balance heroes.
   static TextStyle displayLg({Color? color, FontWeight w = IntesharWeight.black}) =>
       IntesharType.display(IntesharScale.displayLg, color: color, w: w);
 }

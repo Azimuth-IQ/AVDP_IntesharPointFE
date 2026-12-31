@@ -47,7 +47,7 @@ class _TS {
   factory _TS.of(BuildContext c) =>
       _TS(Localizations.localeOf(c).languageCode == 'ar');
   String p(String en, String a) => ar ? a : en;
-  String get eyebrow => p('BALANCE', 'الرصيد');
+  String get eyebrow => p('Balance', 'الرصيد');
   String get title => p('Transfers', 'التحويل');
   String get subtitle =>
       p('Send balance to your accounts and track every transfer',

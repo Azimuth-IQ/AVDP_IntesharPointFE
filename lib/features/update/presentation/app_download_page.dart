@@ -51,7 +51,7 @@ class _AppDownloadPageState extends State<AppDownloadPage> {
       child: Column(
         children: [
           PageHeader(
-            eyebrow: ar ? 'الإدارة' : 'ADMINISTRATION',
+            eyebrow: ar ? 'الإدارة' : 'Administration',
             title: ar ? 'تحميل التطبيق' : 'Get the app',
             subtitle: ar ? 'شارك رمز QR مع نقاط البيع لتثبيت أحدث إصدار' : 'Share this QR with your POS points to install the latest build',
           ),

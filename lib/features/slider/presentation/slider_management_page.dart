@@ -129,9 +129,10 @@ class _SliderManagementPageState extends ConsumerState<SliderManagementPage> {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 24, 20, 48),
+      padding: const EdgeInsets.fromLTRB(IntesharSpacing.lg, IntesharSpacing.md, IntesharSpacing.lg, 48),
       children: [
         PageHeader(
+          padding: EdgeInsets.zero,
           eyebrow: _t(context, 'نقاط البيع', 'POS'),
           title: _t(context, 'شريط الصور', 'Home slider'),
           subtitle: _t(context,

@@ -82,7 +82,7 @@ class _ChatThreadsPageState extends ConsumerState<ChatThreadsPage> {
       maxWidth: 760,
       child: Column(children: [
         PageHeader(
-          eyebrow: ar ? 'التواصل' : 'MESSAGES',
+          eyebrow: ar ? 'التواصل' : 'Messages',
           title: ar ? 'المحادثات' : 'Conversations',
           subtitle: ar
               ? 'راسل حساباتك مباشرة لمعالجة المشاكل والطلبات'

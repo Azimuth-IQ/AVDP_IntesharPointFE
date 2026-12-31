@@ -755,7 +755,8 @@ class PageActions extends StatelessWidget {
         // An unbounded slot (a bare Row) counts as wide — nothing is squeezing.
         final width = c.maxWidth.isFinite ? c.maxWidth : double.maxFinite;
         final inline = width >= _wide;
-        final labelled = width >= _icons;
+        // The ⋮ menu beside it takes its own room: counting the slot alone ran over the edge of a 360 phone.
+        final labelled = width - (inline || secondary.isEmpty ? 0 : 48 + IntesharSpacing.sm) >= _icons;
         final children = <Widget>[];
 
         if (inline) {
@@ -849,23 +850,18 @@ class PageActions extends StatelessWidget {
 
 // ─── Page header ───────────────────────────────────────────────────────────
 
-/// Friendly page header: muted section overline + bold sans title + muted
-/// subtitle + brand underline accent.
+/// The title of a page: one line, with a brand bar in front of it.
 ///
-/// UX-98: [showEyebrow] used to default to `false` with **no call site setting
-/// it**, while [eyebrow] stayed a *required* parameter — so all ~24 routed
-/// screens computed and translated a bilingual section label that was then
-/// thrown away. On a phone, once the "More" sheet closes there is no breadcrumb
-/// widget anywhere in the app, so nothing told the operator which section they
-/// were standing in. It is on by default now; a caller with a genuinely
-/// section-less page can still pass `showEyebrow: false`.
+/// PROD-201 (the client, 31 Dec: «تصغير كل العناوين الرئيسية … وجعل المساحة الأكبر للتفاصيل»): it used to be five lines —
+/// section, a 32 title, an underline, the short text — over 120 px before the first detail. Now the title is 20 and
+/// the short text stands beside it on a wide page, under it on a narrow one.
+///
+/// UX-98: on a phone nothing else says which section a page belongs to once the "More" sheet is closed, so the section
+/// ([eyebrow]) stays, in front of the short text. A page without a section passes `showEyebrow: false`.
 class PageHeader extends StatelessWidget {
-  /// Muted overline above the title, naming the SECTION this page belongs to
-  /// (ideally matching the desktop sidebar's group header — "Oversight",
-  /// "Inventory & Stock", "Network", "Catalog", "Administration", "Operations",
-  /// "Points of Sale"). Rendered upper-case; Arabic is unaffected by casing.
-  ///
-  /// Redundant values are dropped rather than stacked — see [_eyebrowIsRedundant].
+  /// The SECTION this page belongs to (ideally the sidebar's group — "Oversight", "Inventory & Stock", "Network",
+  /// "Catalog", "Administration", "Operations", "Points of Sale"). One that only repeats the title is dropped — see
+  /// [_eyebrowIsRedundant].
   final String eyebrow;
   final String title;
   final String? subtitle;
@@ -890,19 +886,21 @@ class PageHeader extends StatelessWidget {
     this.actions,
     this.padding = const EdgeInsets.fromLTRB(
       IntesharSpacing.lg,
-      IntesharSpacing.lg,
-      IntesharSpacing.lg,
       IntesharSpacing.md,
+      IntesharSpacing.lg,
+      IntesharSpacing.sm,
     ),
     this.showEyebrow = true,
   });
 
-  /// True when painting [eyebrow] above [title] would only repeat it.
+  /// From this width on the short text stands beside the title.
+  static const double _wide = 720;
+
+  /// True when showing [eyebrow] would only repeat [title].
   ///
   /// Several screens pass the same string for both (System Activity, Catalog,
   /// Hierarchy) or an eyebrow the title already opens with ("Templates" over
-  /// "Voucher Templates"). Stacking those reads as a rendering bug, not as
-  /// section context, so they are suppressed. Case- and whitespace-insensitive;
+  /// "Voucher Templates"). Case- and whitespace-insensitive;
   /// `toLowerCase` is a no-op for Arabic, where the equality check still holds.
   static bool _eyebrowIsRedundant(String eyebrow, String title) {
     final e = eyebrow.trim().toLowerCase();
@@ -914,77 +912,82 @@ class PageHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    final withEyebrow = showEyebrow && !_eyebrowIsRedundant(eyebrow, title);
+    final note = [
+      if (showEyebrow && !_eyebrowIsRedundant(eyebrow, title)) eyebrow.trim(),
+      if ((subtitle ?? '').trim().isNotEmpty) subtitle!.trim(),
+    ].join(' · ');
+    final titleStyle = IntesharText.titleLg(color: cs.onSurface, w: IntesharWeight.black);
     // UX-17: `actions` is the rule; `trailing` is the escape hatch. When both
     // are given the actions win, because a screen that passes both has almost
     // certainly grown a second toolbar — the thing the rule exists to stop.
     final end = actions ?? trailing;
+
+    Widget line(double width, Widget heading) => Row(
+          children: [
+            const BrandRule(width: 3, height: 20),
+            const SizedBox(width: IntesharSpacing.sm2),
+            Expanded(child: heading),
+            if (end != null) ...[
+              const SizedBox(width: IntesharSpacing.md),
+              // UX-115: an unbounded trailing slot never folds, so its share is capped.
+              ConstrainedBox(constraints: BoxConstraints(maxWidth: width * 0.55), child: end),
+            ],
+          ],
+        );
+
     return Padding(
       padding: padding,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (withEyebrow) ...[
-            Text(
-              // Call sites are split between 'OVERSIGHT' and 'Stock'. Normalise
-              // here so the section label is one thing across the app, and so it
-              // matches the sidebar's `_GroupHeader` treatment.
-              eyebrow.toUpperCase(),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              // UX-141: `overline` drops the tracking for a cursive locale, so
-              // the eyebrow keeps its Latin look without breaking Arabic joins.
-              style: IntesharType.overline(
-                color: cs.onSurfaceVariant,
-                letterSpacing: 1.2,
-              ).copyWith(fontWeight: IntesharWeight.heavy),
-            ),
-            IntesharSpacing.gapSm,
-          ],
-          // UX-115: `trailing` is a non-flex Row child, so it was handed
-          // UNBOUNDED width — a Wrap never wrapped, a button pair claimed its
-          // full ~260dp, and the 32px title was left wrapping inside ~88dp.
-          // Cap the trailing so it folds, and let the title scale down instead
-          // of stacking (same idiom as the POS masthead).
-          LayoutBuilder(
-            builder: (context, constraints) => Row(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                Expanded(
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    alignment: AlignmentDirectional.centerStart,
-                    child: Text(
-                      title,
-                      maxLines: 1,
-                      style: IntesharText.displayLg(color: cs.onSurface),
+      child: LayoutBuilder(
+        builder: (context, box) {
+          if (box.maxWidth >= _wide) {
+            return line(
+              box.maxWidth,
+              LayoutBuilder(
+                builder: (context, text) => Row(
+                  crossAxisAlignment: CrossAxisAlignment.baseline,
+                  textBaseline: TextBaseline.alphabetic,
+                  children: [
+                    ConstrainedBox(
+                      constraints: BoxConstraints(maxWidth: text.maxWidth * (note.isEmpty ? 1 : 0.6)),
+                      child: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: titleStyle),
                     ),
-                  ),
+                    if (note.isNotEmpty) ...[
+                      const SizedBox(width: IntesharSpacing.md),
+                      Expanded(
+                        child: Tooltip(
+                          message: note,
+                          child: Text(note,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: IntesharText.bodyLg(color: cs.onSurfaceVariant)),
+                        ),
+                      ),
+                    ],
+                  ],
                 ),
-                if (end != null) ...[
-                  const SizedBox(width: IntesharSpacing.md),
-                  ConstrainedBox(
-                    constraints: BoxConstraints(
-                      maxWidth: constraints.maxWidth * 0.55,
-                    ),
-                    child: end,
-                  ),
-                ],
-              ],
-            ),
-          ),
-          const SizedBox(height: 6),
-          const BrandRule(),
-          if (subtitle != null) ...[
-            IntesharSpacing.gapMd,
-            Text(
-              subtitle!,
-              style: Theme.of(
-                context,
-              ).textTheme.bodyMedium?.copyWith(color: cs.onSurfaceVariant),
-            ),
-          ],
-        ],
+              ),
+            );
+          }
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              line(
+                box.maxWidth,
+                // A long account name takes a second line: shrunk to one it could not be read.
+                Text(title, maxLines: 2, overflow: TextOverflow.ellipsis, style: titleStyle),
+              ),
+              if (note.isNotEmpty)
+                Padding(
+                  // Under the title's first letter, not under the bar.
+                  padding: const EdgeInsetsDirectional.only(start: 3 + IntesharSpacing.sm2, top: IntesharSpacing.xs),
+                  child: Text(note,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: IntesharText.body(color: cs.onSurfaceVariant)),
+                ),
+            ],
+          );
+        },
       ),
     );
   }

@@ -37,7 +37,7 @@ class _NS {
   const _NS(this.ar);
   factory _NS.of(BuildContext c) => _NS(Localizations.localeOf(c).languageCode == 'ar');
   String p(String en, String a) => ar ? a : en;
-  String get eyebrow => p('OVERSIGHT', 'الإشراف');
+  String get eyebrow => p('Oversight', 'الإشراف');
   String get title => p('POS points — all agents', 'نقاط البيع — كل الوكلاء');
   String get subtitle => p('Used and unused points across the network', 'النقاط المستخدمة والمتاحة عبر الشبكة');
   String get points => p('POS points', 'نقاط البيع');

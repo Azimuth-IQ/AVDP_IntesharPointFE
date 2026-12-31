@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:inteshar/app/theme.dart';
 import 'package:inteshar/core/api/api_client.dart';
 import 'package:inteshar/core/api/error_mapper.dart';
+import 'package:inteshar/core/utils/formatters.dart';
 import 'package:inteshar/features/auth/application/auth_controller.dart';
 import 'package:inteshar/features/chat/data/chat_repository.dart';
 import 'package:inteshar/shared/widgets/error_state.dart';
@@ -116,7 +117,8 @@ class _ChatThreadScreenState extends ConsumerState<ChatThreadScreen> {
       final page = await _repo.messages(widget.withId);
       if (!mounted) return;
       final next = page.items.reversed.toList();
-      if (next.length != _messages.length) {
+      // The newest one, not only how many there are: a page holds 50, so in a long conversation the number never changes.
+      if (next.length != _messages.length || next.lastOrNull?.id != _messages.lastOrNull?.id) {
         setState(() => _messages = next);
         if (!widget.readOnly) await _repo.markRead(widget.withId);
       }
@@ -230,9 +232,7 @@ class _ChatThreadScreenState extends ConsumerState<ChatThreadScreen> {
 
   Widget _bubble(ChatMessage m, ColorScheme cs) {
     final mine = m.fromEntityId == _myId;
-    final when = m.createdAt.length >= 16
-        ? m.createdAt.substring(11, 16)
-        : '';
+    final when = Formatters.baghdadHour(m.createdAt);
     // The bubble is a BRAND fill, so its foreground is the measured on-brand
     // ink — hardcoded `IntesharColors.ink` was black text on whatever colour a
     // white-label agent picked, including the dark ones.

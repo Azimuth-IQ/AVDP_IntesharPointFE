@@ -65,12 +65,21 @@ class Formatters {
   /// Instants carry "Z"; a bare "yyyy-MM-ddTHH:mm[:ss]" from the server is UTC too (the servers run on UTC). Several
   /// screens printed the raw string, i.e. UTC — three hours behind the clock on the shop's wall.
   static String baghdadIso(String iso, {bool seconds = false}) {
+    final moment = _moment(iso);
+    if (moment == null) return iso.trim().replaceFirst('T', ' ');
+    return DateFormat(seconds ? 'yyyy-MM-dd HH:mm:ss' : 'yyyy-MM-dd HH:mm').format(baghdad(moment));
+  }
+
+  /// The hour of a server timestamp as the clock on the wall shows it, "HH:mm"; empty when it isn't a time (PROD-188).
+  static String baghdadHour(String iso) {
+    final moment = _moment(iso);
+    return moment == null ? '' : DateFormat('HH:mm').format(baghdad(moment));
+  }
+
+  static DateTime? _moment(String iso) {
     final s = iso.trim();
-    if (s.isEmpty) return s;
     final zoned = RegExp(r'(Z|[+-]\d\d:?\d\d)$').hasMatch(s);
-    final parsed = DateTime.tryParse(zoned ? s : '${s}Z');
-    if (parsed == null) return s.replaceFirst('T', ' ');
-    return DateFormat(seconds ? 'yyyy-MM-dd HH:mm:ss' : 'yyyy-MM-dd HH:mm').format(baghdad(parsed));
+    return s.isEmpty ? null : DateTime.tryParse(zoned ? s : '${s}Z');
   }
 }
 

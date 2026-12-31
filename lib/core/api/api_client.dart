@@ -168,12 +168,15 @@ class _AuthInterceptor extends Interceptor {
     // Guard the log path so a failing report can't loop.
     final path = err.requestOptions.path;
     if (err.response == null && !path.contains('/api/logs/')) {
+      // PROD-183: a call this app stopped itself in [onRequest], because its session was over, never left the phone. As
+      // «Network error» these were more than half of all error reports. They still go out, under their own name.
+      final sessionOver = err.type == DioExceptionType.cancel;
       unawaited(ClientLogReporter.report(
-        level: 'ERROR',
-        errorType: err.type.toString(),
-        message: err.message ?? 'Network error',
+        level: sessionOver ? 'INFO' : 'ERROR',
+        errorType: sessionOver ? 'SessionEnded' : err.type.toString(),
+        message: sessionOver ? 'The session was over, so the call was not sent' : err.message ?? 'Network error',
         path: path,
-        action: 'networkFailure',
+        action: sessionOver ? 'sessionEnded' : 'networkFailure',
       ));
     }
     final msg = _extractMessage(err);

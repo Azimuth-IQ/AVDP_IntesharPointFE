@@ -247,6 +247,7 @@ class _PosSalesPanelState extends ConsumerState<PosSalesPanel> {
   /// sheet straight away instead of making them find and tap the single row.
   /// Never triggered by a rebuild or by typing.
   Future<void> _load({bool jumpToReceipt = false}) async {
+    if (!mounted) return; // PROD-183: a reprint ended after the page was left
     // A re-query with rows already on screen (a search keystroke, a preset tap)
     // keeps them and shows a thin progress line — blanking the report to a
     // full-screen spinner on every keystroke would be worse than the paging it

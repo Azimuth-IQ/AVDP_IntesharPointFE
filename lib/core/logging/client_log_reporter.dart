@@ -24,6 +24,9 @@ class ClientLogReporter {
   static const perMinute = 20;
 
   @visibleForTesting
+  static Dio get dio => _dio;
+
+  @visibleForTesting
   static DateTime Function() now = DateTime.now;
   static final Map<String, _Seen> _seen = {};
   static final List<DateTime> _sentAt = [];

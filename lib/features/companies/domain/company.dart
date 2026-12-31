@@ -33,6 +33,10 @@ class Company {
   /// PROD-177: a shop's «بيع ونسخ» copies the code alone for this company's cards, without the card's name in front.
   final bool copyCodeOnly;
 
+  /// PROD-196: the logo that really comes out of the printer — the receipt's own, else the company's picture. The same
+  /// rule as the server's (`InventoryController`, `companyLogoUrl` of a sold card). Empty = the company has none.
+  String get paperLogoUrl => receiptLogoUrl.trim().isNotEmpty ? receiptLogoUrl.trim() : logoUrl.trim();
+
   const Company({
     this.id = '',
     required this.name,

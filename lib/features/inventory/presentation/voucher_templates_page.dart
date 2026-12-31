@@ -4,8 +4,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:inteshar/app/theme.dart';
 import 'package:inteshar/core/api/api_client.dart';
+import 'package:inteshar/core/images/net_picture.dart';
 import 'package:inteshar/core/printing/escpos_builder.dart';
 import 'package:inteshar/core/utils/formatters.dart';
+import 'package:inteshar/core/utils/image_decode.dart';
 import 'package:inteshar/features/companies/data/company_repository.dart';
 import 'package:inteshar/features/companies/domain/company.dart';
 import 'package:inteshar/features/inventory/data/definition_repository.dart';
@@ -439,12 +441,12 @@ class _VoucherTemplatesPageState extends ConsumerState<VoucherTemplatesPage> {
             ? sample.first
             : ProductDefinition(id: '', name: company.name, defaultPrice: '10000', sku: ''),
         template: _edited,
-        companyName: company.name,
+        company: company,
       );
     }
     final def = _selected;
     if (def == null) return null;
-    return _ReceiptPreview(def: def, template: _edited, companyName: companyOf(def, _companies)?.name);
+    return _ReceiptPreview(def: def, template: _edited, company: companyOf(def, _companies));
   }
 
   @override
@@ -1475,8 +1477,43 @@ class _BrandSwitch extends StatelessWidget {
   }
 }
 
-/// A dashed placeholder box shown in the template preview where a logo will print. The real
-/// image (owning main agent's logo / SKU company logo) is filled in at sale time.
+/// PROD-196 (the client, 31 Dec: «شعار الشركة لا يظهر في قوالب القسائم»): the company's real logo, in the greys the
+/// thermal paper has. It used to be an empty frame with the words "Company logo", which read as "the logo is missing".
+class _CompanyLogo extends StatelessWidget {
+  const _CompanyLogo({required this.url});
+  final String url;
+
+  static const _grey = ColorFilter.matrix(<double>[
+    0.2126, 0.7152, 0.0722, 0, 0, //
+    0.2126, 0.7152, 0.0722, 0, 0, //
+    0.2126, 0.7152, 0.0722, 0, 0, //
+    0, 0, 0, 1, 0,
+  ]);
+
+  @override
+  Widget build(BuildContext context) {
+    final ar = Localizations.localeOf(context).languageCode == 'ar';
+    if (url.isEmpty) return _LogoPlaceholder(label: ar ? 'لا يوجد شعار لهذه الشركة' : 'This company has no logo');
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxHeight: 64, maxWidth: 170),
+      child: ColorFiltered(
+        colorFilter: _grey,
+        child: NetPicture(
+          url,
+          key: const ValueKey('preview-company-logo'),
+          fit: BoxFit.contain,
+          cacheWidth: decodePx(context, 170),
+          semanticLabel: ar ? 'شعار الشركة' : 'Company logo',
+          errorBuilder: (_, _, _) =>
+              _LogoPlaceholder(label: ar ? 'تعذّر تحميل شعار الشركة' : "The company's logo couldn't be loaded"),
+        ),
+      ),
+    );
+  }
+}
+
+/// A framed box in the template preview where a logo prints that isn't known here: the main agent's is the one of
+/// the shop that sells.
 class _LogoPlaceholder extends StatelessWidget {
   final String label;
   const _LogoPlaceholder({required this.label});
@@ -1497,7 +1534,9 @@ class _LogoPlaceholder extends StatelessWidget {
         children: [
           const Icon(Icons.image_outlined, size: 14, color: Colors.black38),
           const SizedBox(width: IntesharSpacing.xs),
-          Text(label, style: const TextStyle(fontSize: 9.5, color: Colors.black45)),
+          Flexible(
+            child: Text(label, textAlign: TextAlign.center, style: const TextStyle(fontSize: 9.5, color: Colors.black45)),
+          ),
         ],
       ),
     );
@@ -1510,13 +1549,36 @@ class _ReceiptPreview extends StatelessWidget {
   final ProductDefinition def;
   final VoucherTemplate template;
 
-  /// The company printed on the COMPANY NAME line; a sample when unknown.
-  final String? companyName;
+  /// Its name is on the COMPANY NAME line (a sample when unknown) and its logo on top.
+  final Company? company;
 
-  const _ReceiptPreview({required this.def, required this.template, this.companyName});
+  const _ReceiptPreview({required this.def, required this.template, this.company});
 
   @override
   Widget build(BuildContext context) {
+    if (template.showCompanyLogo) return _paper(context);
+    // PROD-196: a switched-off logo leaves no trace on the paper, so the words stand beside it, not on it.
+    final ar = Localizations.localeOf(context).languageCode == 'ar';
+    final cs = Theme.of(context).colorScheme;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        _paper(context),
+        const SizedBox(height: IntesharSpacing.sm),
+        ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 300),
+          child: Text(
+            ar ? 'شعار الشركة مُطفأ في هذا القالب، فلا يُطبع.' : "The company's logo is switched off in this template, so it isn't printed.",
+            key: const ValueKey('preview-logo-off'),
+            textAlign: TextAlign.center,
+            style: IntesharType.sans(12, color: cs.onSurfaceVariant),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _paper(BuildContext context) {
     final now = DateFormat('yyyy-MM-dd  HH:mm').format(DateTime.now());
     final qrPayload =
         template.qrPayload(pin: _samplePin, serial: _sampleSerial);
@@ -1534,9 +1596,8 @@ class _ReceiptPreview extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
             // ── Branding logos ──────────────────────────────────────────
-            // Placeholders: the OWNING main agent's logo is resolved per-sale (not known
-            // here), and the company logo comes from the SKU's company. The real images
-            // print on the receipt + show on the POS reveal.
+            // The main agent's logo is the one of the shop that sells (not known here): a frame. The company's is
+            // known: the real one (PROD-196).
             if (template.showAgentLogo) ...[
               _LogoPlaceholder(
                 label: Localizations.localeOf(context).languageCode == 'ar'
@@ -1546,11 +1607,7 @@ class _ReceiptPreview extends StatelessWidget {
               const SizedBox(height: IntesharSpacing.sm),
             ],
             if (template.showCompanyLogo) ...[
-              _LogoPlaceholder(
-                label: Localizations.localeOf(context).languageCode == 'ar'
-                    ? 'شعار الشركة'
-                    : 'Company logo',
-              ),
+              _CompanyLogo(url: company?.paperLogoUrl ?? ''),
               const SizedBox(height: IntesharSpacing.sm),
             ],
             // ── Header ──────────────────────────────────────────────────
@@ -1575,7 +1632,7 @@ class _ReceiptPreview extends StatelessWidget {
             // ── Company name (telecom) ───────────────────────────────────
             if (template.showCompanyName) ...[
               Text(
-                companyName ?? _sampleCompanyName,
+                company?.name ?? _sampleCompanyName,
                 textAlign: TextAlign.center,
                 style: IntesharType.mono(14, color: Colors.black, w: FontWeight.w700, letterSpacing: 0.6),
               ),

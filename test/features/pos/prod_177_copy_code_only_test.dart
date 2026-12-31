@@ -76,7 +76,7 @@ void main() {
         Endpoints.companyRestrictions: (_) => const [],
       });
       await open(tester, server, const CompaniesPage(), width: 900, height: 1600);
-      await tap(tester, find.text('PUBG'));
+      await tap(tester, byKey('company-settings-co')); // PROD-199: the line itself opens the company's cards
       final own = byKey('company-copy-code-only');
       expect(tester.widget<SwitchListTile>(own).value, isFalse);
       await tap(tester, own);

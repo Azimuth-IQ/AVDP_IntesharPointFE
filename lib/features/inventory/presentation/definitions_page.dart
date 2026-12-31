@@ -12,6 +12,7 @@ import 'package:inteshar/features/inventory/domain/sku_from_name.dart';
 import 'package:inteshar/features/inventory/data/definition_repository.dart';
 import 'package:inteshar/features/inventory/domain/copy_as.dart';
 import 'package:inteshar/features/inventory/domain/product_definition.dart';
+import 'package:inteshar/features/inventory/domain/voucher_import.dart' show companiesOfCards, companyOfCard;
 import 'package:inteshar/features/inventory/domain/voucher_template.dart';
 import 'package:inteshar/features/suppliers/domain/supplier.dart';
 import 'package:inteshar/features/suppliers/presentation/nojoom_strings.dart';
@@ -30,7 +31,9 @@ import 'package:inteshar/shared/widgets/responsive.dart';
 import 'package:inteshar/shared/widgets/sheet_frame.dart';
 
 class DefinitionsPage extends ConsumerStatefulWidget {
-  const DefinitionsPage({super.key});
+  /// PROD-199: opened from a company, the page lists that company's cards only.
+  final String? companyId;
+  const DefinitionsPage({super.key, this.companyId});
 
   @override
   ConsumerState<DefinitionsPage> createState() => _DefinitionsPageState();
@@ -41,6 +44,10 @@ class _DefinitionsPageState extends ConsumerState<DefinitionsPage> {
   Object? _error;
   bool _loading = true;
   String _search = '';
+
+  /// PROD-199: one company's cards; null = every card, '' = the cards of no company.
+  late String? _company = widget.companyId;
+  List<Company> _companies = const [];
 
   /// Category ids with a delete in flight (UX-87) — guards BOTH entry points.
   final Set<String> _deleting = {};
@@ -56,6 +63,13 @@ class _DefinitionsPageState extends ConsumerState<DefinitionsPage> {
     _load();
   }
 
+  @override
+  void didUpdateWidget(DefinitionsPage old) {
+    super.didUpdateWidget(old);
+    // The side menu's «الكتالوج» on top of a company's cards is the same page with another address.
+    if (old.companyId != widget.companyId) _company = widget.companyId;
+  }
+
   Future<void> _load() async {
     setState(() {
       _loading = true;
@@ -64,9 +78,13 @@ class _DefinitionsPageState extends ConsumerState<DefinitionsPage> {
     try {
       final api = ref.read(apiClientProvider);
       final repo = DefinitionRepository(api);
+      // The names for the company list. Without them the page is the plain catalog, as before.
+      final reading = CompanyRepository(api).readAll().catchError((Object _) => <Company>[]);
       final defs = await repo.readAll();
+      final companies = await reading;
       if (mounted) {
         setState(() {
+          _companies = companies;
           _defs = orderDefinitions(defs); // PROD-084: HQ's «الترتيب», then by name
           _selection = _selection.retain(defs.map((d) => d.id));
         });
@@ -121,8 +139,9 @@ class _DefinitionsPageState extends ConsumerState<DefinitionsPage> {
       // Non-fatal: the category can be saved without a company.
     }
     if (!mounted) return;
-    String? selectedCompanyId =
-        (existing != null && existing.companyId.isNotEmpty) ? existing.companyId : null;
+    // PROD-199: a card added from a company's list belongs to that company.
+    final given = existing == null ? (_company ?? '') : existing.companyId;
+    String? selectedCompanyId = given.isEmpty ? null : given;
     String imageUrl = existing?.imageUrl ?? '';
     // Supplier (live) category: bought from Al-Rabiaa at the moment of sale, never uploaded.
     // Offered only while suppliers are switched on, or to switch an existing one back.
@@ -281,7 +300,13 @@ class _DefinitionsPageState extends ConsumerState<DefinitionsPage> {
       return ErrorState(error: _error!, onRetry: _load);
     }
 
-    final defs = _defs ?? [];
+    final all = _defs ?? [];
+    final choices = companiesOfCards(all, _companies);
+    // A company without a card still opens (empty) from its own line.
+    final opened = _companies.where((c) => c.id == _company);
+    if (opened.isNotEmpty && !choices.any((c) => c.$1 == _company)) choices.insert(0, (opened.first.id, opened.first.name));
+    final company = choices.any((c) => c.$1 == _company) ? _company : null;
+    final defs = company == null ? all : [for (final d in all) if (companyOfCard(d, _companies) == company) d];
     final filtered = _search.isEmpty
         ? defs
         : defs.where((d) {
@@ -350,6 +375,25 @@ class _DefinitionsPageState extends ConsumerState<DefinitionsPage> {
                       onChanged: (v) => setState(() => _selection = v),
                     ),
                   ]),
+                  if (choices.length > 1 || company != null) ...[
+                    const SizedBox(height: IntesharSpacing.sm),
+                    DropdownButtonFormField<String?>(
+                      key: const Key('catalog-company'),
+                      initialValue: company,
+                      isExpanded: true,
+                      decoration: const InputDecoration(
+                          isDense: true, prefixIcon: Icon(Icons.business_outlined, size: 18)),
+                      items: [
+                        DropdownMenuItem<String?>(value: null, child: Text(_catalogAr ? 'كل الشركات' : 'All companies')),
+                        for (final (id, name) in choices)
+                          DropdownMenuItem<String?>(
+                              value: id,
+                              child: Text(id.isEmpty ? (_catalogAr ? 'بدون شركة' : 'No company') : name,
+                                  overflow: TextOverflow.ellipsis)),
+                      ],
+                      onChanged: _bulkBusy ? null : (v) => setState(() => _company = v),
+                    ),
+                  ],
                   if (_selection.active) ...[
                     const SizedBox(height: IntesharSpacing.sm),
                     SelectionBar(
@@ -371,7 +415,9 @@ class _DefinitionsPageState extends ConsumerState<DefinitionsPage> {
               child: filtered.isEmpty
                   ? EmptyState(
                       message: defs.isEmpty
-                          ? l.defsEmptyFirst
+                          ? (company == null
+                              ? l.defsEmptyFirst
+                              : (_catalogAr ? 'لا توجد فئات لهذه الشركة بعد.' : 'This company has no cards yet.'))
                           : l.defsEmptySearch(_search),
                       actionLabel: defs.isEmpty ? l.defsAddFirst : null,
                       onAction: defs.isEmpty ? () => _showForm() : null,

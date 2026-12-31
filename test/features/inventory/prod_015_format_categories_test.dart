@@ -57,9 +57,10 @@ void main() {
     });
   });
 
-  test('the upload page lists the format\'s categories and re-picks one when the format changes', () {
+  test('the upload page lists the format\'s categories and drops one of the other format', () {
     final page = File('lib/features/inventory/presentation/batch_add_page.dart').readAsStringSync();
-    expect(page, contains('items: _defsFor(_format)'));
+    expect(page, contains('items: _cardChoices'));
+    expect(page, contains('for (final d in _defsFor(_format)) if (companyOfCard(d, _companies) == _company) d'));
     expect(page, contains('setState(() => _applyFormat(s.first));'), reason: 'the NEW / OTHER buttons');
     expect(page, contains('if (detected != null) _applyFormat(detected);'), reason: 'pasted rows pick the format');
     expect(page, contains('if (_selectedDef == null || !offered.contains(_selectedDef))'),

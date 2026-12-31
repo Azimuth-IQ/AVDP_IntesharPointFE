@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:inteshar/core/api/api_exception.dart';
 import 'package:inteshar/core/api/error_mapper.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:inteshar/app/theme.dart';
 import 'package:inteshar/core/api/api_client.dart';
 import 'package:inteshar/core/auth/capabilities.dart';
@@ -85,6 +86,8 @@ class _S {
   // UX-121: the row's `⋮` had no tooltip, so on a desktop console the only way
   // to learn what it opens was to open it. Names the menu, not the glyph.
   String get rowMenu => p('Company actions', 'إجراءات الشركة');
+  // PROD-199: the line opens the company's cards, the pencil its settings.
+  String get settings => p('Company settings', 'إعدادات الشركة');
   String get done => p('Done', 'تم');
 }
 
@@ -255,6 +258,17 @@ class _CompaniesPageState extends ConsumerState<CompaniesPage> {
     );
   }
 
+  /// PROD-199 (the client, 31 Dec: «عند الضغط على الشركات يجب ان يضهر الكتلوج المرتبط به»). Somebody who may not open the
+  /// catalog gets the settings, as before.
+  void _openCompany(Company c) {
+    final auth = ref.read(authStateProvider).valueOrNull;
+    if (auth is AuthAuthenticated && auth.can({Capability.MANAGE_CATALOG})) {
+      context.go(Uri(path: '/hq/definitions', queryParameters: {'company': c.id}).toString());
+    } else {
+      _openForm(existing: c);
+    }
+  }
+
   Widget _body(_S s, {required bool canManage}) {
     if (_loading) {
       return LoadingState(message: s.p('Loading companies…', 'جارٍ تحميل الشركات…'));
@@ -276,7 +290,7 @@ class _CompaniesPageState extends ConsumerState<CompaniesPage> {
             ruleColor: context.tones.brand,
             // UX-135: `normal` IS the 16 this card was typing by hand.
             density: CardDensity.normal,
-            onTap: _deleting.contains(c.id) ? null : () => _openForm(existing: c),
+            onTap: _deleting.contains(c.id) ? null : () => _openCompany(c),
             child: Row(
               children: [
                 Container(
@@ -344,6 +358,13 @@ class _CompaniesPageState extends ConsumerState<CompaniesPage> {
                   icon: c.active ? Icons.check_circle_outline : Icons.cancel_outlined,
                   filled: false,
                 ),
+                if (canManage)
+                  IconButton(
+                    key: ValueKey('company-settings-${c.id}'),
+                    tooltip: s.settings,
+                    icon: const Icon(Icons.edit_outlined, size: 20),
+                    onPressed: _deleting.contains(c.id) ? null : () => _openForm(existing: c),
+                  ),
                 if (canManage)
                   PopupMenuButton<String>(
                     enabled: !_deleting.contains(c.id),

@@ -1,3 +1,4 @@
+import 'package:inteshar/features/companies/domain/company.dart';
 import 'package:inteshar/features/inventory/domain/product_definition.dart';
 
 /// Supplier voucher-batch upload formats (spec r12–r13). Both are comma-separated
@@ -26,6 +27,22 @@ List<ProductDefinition> categoriesForFormat(
       if (!d.isLive && (newFormatCompanyIds.isEmpty || newFormatCompanyIds.contains(d.companyId) == wantNew)) d,
   ];
 }
+
+/// PROD-199 (the client, 31 Dec: «اضافة سلكتر على الشركة والفئات»): the companies that own one of [cards], as (id, name)
+/// in HQ's order. The id '' stands last, for cards of no company or of one that is gone.
+List<(String, String)> companiesOfCards(Iterable<ProductDefinition> cards, List<Company> companies) {
+  final used = {for (final d in cards) companyOfCard(d, companies)};
+  final known = [for (final c in companies) if (used.contains(c.id)) c]
+    ..sort((a, b) {
+      final byOrder = a.displayOrder.compareTo(b.displayOrder);
+      return byOrder != 0 ? byOrder : a.name.toLowerCase().compareTo(b.name.toLowerCase());
+    });
+  return [for (final c in known) (c.id, c.name), if (used.contains('')) ('', '')];
+}
+
+/// The company [card] is listed under; '' when it has none.
+String companyOfCard(ProductDefinition card, List<Company> companies) =>
+    companies.any((c) => c.id == card.companyId) ? card.companyId : '';
 
 extension ImportFormatX on ImportFormat {
   /// Wire value sent to the backend.

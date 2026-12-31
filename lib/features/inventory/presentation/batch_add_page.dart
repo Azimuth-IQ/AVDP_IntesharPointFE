@@ -15,6 +15,7 @@ import 'package:inteshar/core/utils/formatters.dart';
 import 'package:inteshar/core/geo/governorate_picker.dart';
 import 'package:inteshar/core/geo/governorates.dart';
 import 'package:inteshar/features/companies/data/company_repository.dart';
+import 'package:inteshar/features/companies/domain/company.dart';
 import 'package:inteshar/features/entities/data/entity_repository.dart';
 import 'package:inteshar/features/entities/domain/entity_summary_row.dart';
 import 'package:inteshar/features/entities/domain/entity_type.dart';
@@ -284,14 +285,38 @@ class _UploadTabState extends ConsumerState<_UploadTab> {
 
   List<ProductDefinition> _defsFor(ImportFormat f) => categoriesForFormat(_defs, _newFormatCompanies, f);
 
-  /// Changes the format, and the category with it when the chosen one is not offered under the new format.
+  /// PROD-199: first the company, then only its cards. Null = not chosen yet, '' = the cards of no company. Neither
+  /// list starts on its first line any more: a file went in under the card that happened to stand there (PROD-179).
+  List<Company> _companies = const [];
+  String? _company;
+
+  /// The companies the format offers. Empty when they could not be read: every card then stands in one list.
+  List<(String, String)> get _companyChoices =>
+      _companies.isEmpty ? const [] : companiesOfCards(_defsFor(_format), _companies);
+
+  List<ProductDefinition> get _cardChoices => _companies.isEmpty
+      ? _defsFor(_format)
+      : [for (final d in _defsFor(_format)) if (companyOfCard(d, _companies) == _company) d];
+
+  /// Changes the format, and the company and category with it when they are not offered under the new format.
   void _applyFormat(ImportFormat f) {
     _format = f;
     final offered = _defsFor(f);
-    if (_selectedDef == null || !offered.contains(_selectedDef)) {
-      _selectedDef = offered.isEmpty ? null : offered.first;
-    }
+    if (_selectedDef == null || !offered.contains(_selectedDef)) _selectedDef = null;
+    final companies = [for (final (id, _) in _companyChoices) id];
+    _chooseCompany(companies.length == 1
+        ? companies.single
+        : companies.contains(_company)
+            ? _company
+            : null);
   }
+
+  void _chooseCompany(String? id) {
+    _company = id;
+    final cards = _cardChoices;
+    if (!cards.contains(_selectedDef)) _selectedDef = cards.length == 1 ? cards.single : null;
+  }
+
   List<EntitySummaryRow> _entities = [];
   EntitySummaryRow? _target; // who receives the vouchers (the agent/warehouse)
   String? _selectedGovernorate;
@@ -350,9 +375,11 @@ class _UploadTabState extends ConsumerState<_UploadTab> {
       final defs = await DefinitionRepository(api).readAll();
       // PROD-015 part 3: which companies use the NEW format. Best effort — without it every category shows.
       var newFormat = <String>{};
+      var companies = <Company>[];
       try {
+        companies = await CompanyRepository(api).readAll();
         newFormat = {
-          for (final c in await CompanyRepository(api).readAll())
+          for (final c in companies)
             if (c.newUploadFormat && c.id.isNotEmpty) c.id,
         };
       } catch (_) {}
@@ -363,7 +390,8 @@ class _UploadTabState extends ConsumerState<_UploadTab> {
               .items;
       if (mounted) {
         setState(() {
-          _defs = defs;
+          _defs = orderDefinitions(defs);
+          _companies = companies;
           _newFormatCompanies = newFormat;
           _entities = agent1s;
           _selectedDef = null;
@@ -1068,15 +1096,34 @@ class _UploadTabState extends ConsumerState<_UploadTab> {
             ),
             IntesharSpacing.gapXl,
 
-            // ── Category (definition) ────────────────────────────────────
+            // ── Company, then category (definition) ──────────────────────
+            if (_companyChoices.isNotEmpty) ...[
+              SectionLabel(_tr(context, 'الشركة', 'Company')),
+              DropdownButtonFormField<String>(
+                key: ValueKey('batch-company-${_format.name}'),
+                initialValue: _company,
+                isExpanded: true,
+                hint: Text(_tr(context, 'اختر الشركة', 'Choose the company')),
+                items: [
+                  for (final (id, name) in _companyChoices)
+                    DropdownMenuItem(
+                        value: id, child: Text(id.isEmpty ? _tr(context, 'بدون شركة', 'No company') : name)),
+                ],
+                onChanged: (v) => setState(() => _chooseCompany(v)),
+              ),
+              IntesharSpacing.gapMd,
+            ],
             SectionLabel(_tr(context, 'الفئة', 'Category')),
             // PROD-015 part 3: only the categories of this format (re-keyed so a format change shows its pick).
             DropdownButtonFormField<ProductDefinition>(
-              key: ValueKey('batch-category-${_format.name}'),
+              key: ValueKey('batch-category-${_format.name}-$_company'),
               initialValue: _selectedDef,
               isExpanded: true,
               decoration: InputDecoration(labelText: l.batchAddProductDefinition),
-              items: _defsFor(_format)
+              hint: Text(_companyChoices.isNotEmpty && _company == null
+                  ? _tr(context, 'اختر الشركة أولاً', 'Choose the company first')
+                  : _tr(context, 'اختر الفئة', 'Choose the category')),
+              items: _cardChoices
                   .map((d) => DropdownMenuItem(
                       value: d, child: Text('${d.name} (${d.sku})')))
                   .toList(),

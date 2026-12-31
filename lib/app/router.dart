@@ -192,7 +192,11 @@ final routerProvider = Provider<GoRouter>((ref) {
             path: '/hq/entities',
             builder: (_, s) => EntityDirectoryPage(initialType: _typeParam(s)),
           ),
-          GoRoute(path: '/hq/definitions', builder: (_, _) => const DefinitionsPage()),
+          // `?company=` lists one company's cards (PROD-199: a pressed company opens them).
+          GoRoute(
+            path: '/hq/definitions',
+            builder: (_, s) => DefinitionsPage(companyId: s.uri.queryParameters['company']),
+          ),
           // UX-01: PricingPage used to be mounted at /agent1/pricing ONLY, so HQ —
           // the tier that publishes the default price and the tier the landing
           // page nags about "N agents with unpriced cards" — had no screen to set

@@ -119,6 +119,11 @@ void main() {
   for (final (lang, width, scale) in [('ar', 360.0, 1.0), ('en', 360.0, 1.0), ('ar', 320.0, 1.0), ('en', 320.0, 1.0), ('ar', 360.0, 1.3), ('en', 360.0, 1.3)]) {
     testWidgets('a phone: $lang, $width wide, letters × $scale: the dates, × and Export stand beside each other', (tester) async {
       await _openSoldCards(tester, Size(width, 800), lang: lang, textScale: scale);
+      // PROD-198: the page opens on today alone; two dates stand there after a longer period.
+      final month = find.text(lang == 'ar' ? '30 يوم' : '30 days');
+      await tester.ensureVisible(month);
+      await tester.tap(month);
+      await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
 
       final dates = tester.getRect(find.ancestor(of: find.byIcon(Icons.date_range), matching: find.bySubtype<OutlinedButton>()).first);

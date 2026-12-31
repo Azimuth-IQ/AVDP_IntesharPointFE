@@ -25,6 +25,10 @@ class BalanceRosterRow {
   final String subAgentName;
   final int storeCount;
 
+  /// PROD-198: the balance that ever reached a sub-agent or a shop, less what headquarters took back. Null for a main
+  /// agent: its balance is the value of its stock, not something it was sent.
+  num? get received => tier == 'AGENT2' || tier == 'STORE' ? available + ordersSpent + grantsOut : null;
+
   const BalanceRosterRow({
     this.entityId = '',
     this.name = '',

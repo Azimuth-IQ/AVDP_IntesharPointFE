@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show SynchronousFuture;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -164,11 +165,15 @@ class _RS {
   // never shown — so the roster gave one number per account and no answer to
   // "made of what". Same three words the dashboard balance card uses (UX-20),
   // so the two screens describe the same money the same way.
-  String get credited => p('Credited', 'المُضاف');
+  // PROD-198 (the client, 31 Dec): «إضافة الرصيد المستلم بالنسبة للوكيل الفرعي».
+  String get received => p('Received', 'الرصيد المستلم');
   String get givenOut => p('Given out', 'المُحوَّل');
   String get rosterComposition => p(
-      'Balance = credited − given to its own accounts − spent.',
-      'الرصيد = المُضاف − المُحوَّل إلى حساباته − المصروف.');
+      'Balance = received − given to its own accounts − spent.',
+      'الرصيد = المستلم − المُحوَّل إلى حساباته − المصروف.');
+  /// The report's own account inside the transfers on screen: what came in and what it gave on.
+  String receivedAndGiven(String account, String got, String gave) =>
+      p('$account: received $got · given out $gave', '$account: استلم $got · حوّل $gave');
   // UX-43: the pricing screen states its export scope on screen; the reports now
   // do the same, so a filtered view and its sheet can't quietly differ.
   String exportFollows(String scope) =>
@@ -192,7 +197,17 @@ class _RS {
   String vsPrevious(String range) =>
       p('vs the previous period ($range)', 'مقارنة بالمدة السابقة ($range)');
   /// "30 days" / "30 يوم" — the length of the window being compared.
-  String windowOfDays(int n) => p('$n days', '$n يوم');
+  String windowOfDays(int n) => n == 1 ? p('1 day', 'يوم واحد') : lastDays(n);
+  // PROD-198: the periods one press away.
+  String get today => p('Today', 'اليوم');
+  String get yesterday => p('Yesterday', 'أمس');
+  String lastDays(int n) => p('$n days', n <= 10 ? '$n أيام' : '$n يوم');
+  /// Today isn't over, so «38% less than yesterday» would be said every morning. The whole of yesterday is told instead.
+  String yesterdayWhole(String value) => p('Yesterday, the whole day: $value', 'أمس، اليوم كاملاً: $value');
+  // PROD-127: the button that stays in view.
+  String get refresh => p('Refresh', 'تحديث');
+  String get allCompanies => p('All companies', 'كل الشركات');
+  String get allCards => p('All cards', 'كل الفئات');
   String get comparing =>
       p('Comparing with the previous period…', 'جارٍ المقارنة بالمدة السابقة…');
   String get deltaUnavailable => p('Previous period could not be loaded',
@@ -274,6 +289,9 @@ class _DeltaSpec {
   /// Its length in days, for the caption ("vs the previous 30 days").
   final int days;
 
+  /// PROD-198: the window is today alone, which is still running.
+  final bool runningDay;
+
   /// The on-screen total is folded over loaded pages only (UX-33). A change
   /// computed from it would be a lie, so the strip says so instead.
   final bool currentPartial;
@@ -292,8 +310,12 @@ class _DeltaSpec {
     required this.currentPartial,
     required this.fmt,
     required this.s,
+    this.runningDay = false,
   });
 }
+
+/// One date, or the first and the last of a period.
+String _rangeText(String? from, String? to) => from == to ? '$from' : '$from → $to';
 
 class _ReportsPageState extends ConsumerState<ReportsPage> {
   int _tab = 0;
@@ -321,6 +343,32 @@ class _ReportsPageState extends ConsumerState<ReportsPage> {
   static const _allKey = '__all__';
   bool get _splitsMe => _me?.type == EntityType.AGENT1;
   bool get _direct => _splitsMe && _targetId != null && _targetId == _me?.id;
+
+  /// PROD-127 (the client, 18 Dec): HQ holds no cards itself, so «المخزون» opened on «لا توجد بيانات» until somebody
+  /// picked «الانتشار». While nobody has picked an account, HQ's two stock reports open on the first main agent that
+  /// holds cards; the money and sales reports keep opening on HQ, which is everybody.
+  List<String> _mainAgentIds = const [];
+  String? _stockHolder;
+  bool _holderSought = false;
+  bool _opensOnHolder(String src) => _isHq && _targetId == null && (src == 'stock' || src == 'detailed');
+
+  /// The account the report [src] is about.
+  String _idFor(String src) => _opensOnHolder(src) ? (_stockHolder ?? _effectiveId) : _effectiveId;
+
+  /// Finds [_stockHolder] once, and answers with its stock (HQ's own, empty, when nobody holds any).
+  Future<List<SkuSummary>> _seekHolder() async {
+    var stock = const <SkuSummary>[];
+    for (final id in [_effectiveId, ..._mainAgentIds]) {
+      stock = await _repo.stockSummary(entityId: id);
+      if (stock.any((k) => k.available > 0)) {
+        _stockHolder = id;
+        break;
+      }
+    }
+    _holderSought = true;
+    if (mounted) setState(() {}); // the picker above names the account
+    return stock;
+  }
 
   List<_Tab> _tabsFor(_RS s) => [
         // Money — what each account is worth and what moved between them.
@@ -357,13 +405,11 @@ class _ReportsPageState extends ConsumerState<ReportsPage> {
   @override
   void initState() {
     super.initState();
-    // Default the dated reports to the last 30 days so nothing loads a full history.
-    // B-097: clearing the range now sends allDates=true EXPLICITLY — omitting from/to
+    // PROD-198 (the client, 31 Dec: «ديفلت تاريخ اليوم»): the dated reports open on today; the last 7 and 30 days are
+    // one press away. B-097: clearing the range sends allDates=true EXPLICITLY — omitting from/to
     // used to fall through to the server's own 30-day default while the bar read
     // "All dates", so the report said "all" and returned a month.
-    final now = DateTime.now();
-    _to = now;
-    _from = now.subtract(const Duration(days: 30));
+    _from = _to = _today;
     // The labels come from the locale, which initState may not read (a debug assertion; first hit by PROD-054's
     // page test), so the boot starts right after the first frame.
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -372,13 +418,16 @@ class _ReportsPageState extends ConsumerState<ReportsPage> {
   }
 
   /// Label of the entity the report is currently scoped to (the picked agent, or self).
-  String get _currentAgentLabel {
+  String _agentLabelFor(String src) {
     if (_splitsMe && _targetId == null) return _RS.of(context).everyone;
     for (final (id, label) in _pickables) {
-      if (id == _effectiveId) return label;
+      if (id == _idFor(src)) return label;
     }
     return _me?.meta.name ?? '';
   }
+
+  /// The name of the account itself, also where the list calls it «أنا» or «الكل».
+  String _accountName(String src) => _idFor(src) == _me?.id ? (_me?.meta.name ?? '') : _agentLabelFor(src);
 
   Future<void> _boot() async {
     // B-091: the spec marks most report sheets "يضاف للكل" with an agent selector —
@@ -392,6 +441,7 @@ class _ReportsPageState extends ConsumerState<ReportsPage> {
         final repo = AgentRepository(ref.read(apiClientProvider));
         final mains = await repo.listAll('AGENT1');
         final subs = await repo.listAll('AGENT2');
+        _mainAgentIds = [for (final e in mains) e.id];
         _pickables = [
           if (me != null) (me.id, '$selfLabel · ${me.meta.name}'),
           ...mains.map((e) => (e.id, e.name)),
@@ -457,19 +507,38 @@ class _ReportsPageState extends ConsumerState<ReportsPage> {
   String? _upCompany;
   String? _upGov;
 
-  bool _upMatch(UploadsRow r) =>
-      (_upCompany == null || r.companyName == _upCompany) &&
-      (_upGov == null || r.governorate == _upGov);
+  bool Function(UploadsRow) _uploadsFilter() {
+    final company = _upCompany, gov = _upGov;
+    return (r) => (company == null || r.companyName == company) && (gov == null || r.governorate == gov);
+  }
 
   List<UploadsRow> _uploadsIn(dynamic data) =>
-      rowsOf<UploadsRow>(data).where(_upMatch).toList();
+      rowsOf<UploadsRow>(data).where(_uploadsFilter()).toList();
+
+  /// PROD-198 (the client, 31 Dec: «تحديد لفئة او شركة معينة»): the two sold-cards reports narrowed to one company, then to
+  /// one of its cards. Everything follows, as for the uploads: the shops, the total, the comparison and the Excel file.
+  String? _soldCompany;
+  String? _soldCard;
+
+  bool Function(SalesRow) _soldFilter() {
+    final company = _soldCompany, card = _soldCard;
+    return (r) => (company == null || r.companyName == company) && (card == null || r.category == card);
+  }
+
+  List<SalesRow> _salesIn(dynamic data) =>
+      rowsOf<SalesRow>(data).where(_soldFilter()).toList();
+
+  /// Counts the changes of account and dates, so an answer to an earlier question never lands under a later one.
+  int _epoch = 0;
 
   void _invalidate() => setState(() {
+        _epoch++;
         _cache.clear();
         _acc.clear();
         _accPage.clear();
         _accMore.clear();
         _prevCache.clear();
+        _prevRows.clear();
       });
 
   // ── UX-40: change over time ────────────────────────────────────────────────
@@ -485,6 +554,13 @@ class _ReportsPageState extends ConsumerState<ReportsPage> {
   /// date range or the target agent can never show one window's comparison under
   /// another window's total.
   final Map<String, Future<_PrevTotal>> _prevCache = {};
+  final Map<String, Future<List<dynamic>>> _prevRows = {};
+
+  /// Today in Baghdad: a report's day is a Baghdad day, on the server too.
+  static DateTime get _today {
+    final b = Formatters.baghdad(DateTime.now());
+    return DateTime(b.year, b.month, b.day);
+  }
 
   /// The window immediately before the selected one, of equal length. Null when
   /// the range has been cleared — "all dates" has no "before".
@@ -503,7 +579,7 @@ class _ReportsPageState extends ConsumerState<ReportsPage> {
   num? _headlineValue(String key, dynamic data) => switch (key) {
         'transfers' => (rowsOf<TransferRow>(data))
             .fold<num>(0, (a, r) => a + r.amount),
-        'sold' || 'totalSold' => (rowsOf<SalesRow>(data))
+        'sold' || 'totalSold' => _salesIn(data)
             .fold<int>(0, (a, r) => a + r.count),
         'uploaded' => _uploadsIn(data)
             .fold<int>(0, (a, r) => a + r.count),
@@ -523,18 +599,24 @@ class _ReportsPageState extends ConsumerState<ReportsPage> {
     final id = _effectiveId;
     final direct = _direct;
     final from = _ymd(win.$1), to = _ymd(win.$2);
-    // PROD-036: the uploads comparison follows the company/governorate filter too.
-    final narrow = src == 'uploaded' ? '|${_upCompany ?? '*'}|${_upGov ?? '*'}' : '';
-    return _prevCache.putIfAbsent('$src|$id|$direct|$from|$to$narrow', () async {
+    // PROD-036 and PROD-198: the comparison follows the filters too. The rows of the previous window are read once and
+    // counted again for each choice.
+    final scope = '$src|$id|$direct|$from|$to';
+    final narrow = switch (src) {
+      'uploaded' => '|${_upCompany ?? '*'}|${_upGov ?? '*'}',
+      'sales' => '|${_soldCompany ?? '*'}|${_soldCard ?? '*'}',
+      _ => '',
+    };
+    final sold = _soldFilter(), uploaded = _uploadsFilter();
+    return _prevCache.putIfAbsent('$scope$narrow', () async {
       switch (src) {
         case 'sales':
-          final rows =
-              await _repo.sales(rootId: id, from: from, to: to, direct: direct);
-          return _PrevTotal(rows.fold<int>(0, (a, r) => a + r.count));
+          final rows = await (_prevRows[scope] ??=
+              _repo.sales(rootId: id, from: from, to: to, direct: direct));
+          return _PrevTotal(rowsOf<SalesRow>(rows).where(sold).fold<int>(0, (a, r) => a + r.count));
         case 'uploaded':
-          final rows =
-              await _repo.uploads(rootId: id, from: from, to: to);
-          return _PrevTotal(rows.where(_upMatch).fold<int>(0, (a, r) => a + r.count));
+          final rows = await (_prevRows[scope] ??= _repo.uploads(rootId: id, from: from, to: to));
+          return _PrevTotal(rowsOf<UploadsRow>(rows).where(uploaded).fold<int>(0, (a, r) => a + r.count));
         case 'transfers':
           final page = await _repo.transfers(
               rootId: id, from: from, to: to, direct: direct, page: 0, size: _pageSize);
@@ -559,8 +641,9 @@ class _ReportsPageState extends ConsumerState<ReportsPage> {
     return _DeltaSpec(
       current: current,
       previous: _previousTotal(key),
-      previousRange: '${_ymd(win.$1)} → ${_ymd(win.$2)}',
+      previousRange: _rangeText(_ymd(win.$1), _ymd(win.$2)),
       days: win.$2.difference(win.$1).inDays + 1,
+      runningDay: _ymd(_from) == _ymd(_to) && _ymd(_to) == _ymd(_today),
       currentPartial: partial,
       fmt: (v) => money ? Formatters.iqd(v.round()) : Formatters.money(v),
       s: s,
@@ -569,13 +652,23 @@ class _ReportsPageState extends ConsumerState<ReportsPage> {
 
   static const _pageSize = 100;
 
-  /// Loads page 0 of a paged feed into the accumulator and returns its rows.
-  Future<List<T>> _firstPage<T>(String src, Future<Paged<T>> Function(int) fetch) async {
-    final p = await fetch(0);
-    _acc[src] = List<dynamic>.from(p.items);
-    _accPage[src] = 0;
-    _accMore[src] = p.hasMore;
-    return p.items;
+  /// Loads the first [pages] pages of a paged feed into the accumulator and returns its rows.
+  Future<List<dynamic>> _readPages(String src, int pages) async {
+    final epoch = _epoch;
+    final rows = <dynamic>[];
+    var page = 0;
+    var more = false;
+    do {
+      final p = await _fetchPage(src, page++);
+      rows.addAll(_filterPage(src, p.items));
+      more = p.hasMore;
+    } while (more && page < pages);
+    if (epoch == _epoch) {
+      _acc[src] = rows;
+      _accPage[src] = page - 1;
+      _accMore[src] = more;
+    }
+    return List<dynamic>.of(rows);
   }
 
   Future<Paged<dynamic>> _fetchPage(String src, int page) {
@@ -584,7 +677,8 @@ class _ReportsPageState extends ConsumerState<ReportsPage> {
       case 'posBalances':
         return _repo.balancesRoster(rootId: id, type: 'STORE', direct: _direct, page: page, size: _pageSize);
       case 'agentBalances':
-        return _repo.balancesRoster(rootId: id, direct: _direct, page: page, size: _pageSize);
+        // Agents alone: asked for everybody, the shops came along page after page and were thrown away here.
+        return _repo.balancesRoster(rootId: id, type: 'AGENT1,AGENT2', direct: _direct, page: page, size: _pageSize);
       default:
         return _repo.transfers(
             rootId: id,
@@ -605,16 +699,19 @@ class _ReportsPageState extends ConsumerState<ReportsPage> {
 
   Future<void> _loadMore(String src) async {
     if (_loadingMoreFor != null || !(_accMore[src] ?? false)) return;
+    final epoch = _epoch;
     setState(() => _loadingMoreFor = src);
     try {
       final next = await _fetchPage(src, (_accPage[src] ?? 0) + 1);
       if (!mounted) return;
       setState(() {
+        _loadingMoreFor = null;
+        if (epoch != _epoch) return;
         _acc[src] = [...?_acc[src], ..._filterPage(src, next.items)];
         _accPage[src] = (_accPage[src] ?? 0) + 1;
         _accMore[src] = next.hasMore;
-        _cache[src] = Future.value(List<dynamic>.from(_acc[src]!));
-        _loadingMoreFor = null;
+        // Synchronous: an ordinary future shows the spinner for one frame, and the list then starts again at its top.
+        _cache[src] = SynchronousFuture<dynamic>(List<dynamic>.from(_acc[src]!));
       });
     } catch (e) {
       if (mounted) {
@@ -647,29 +744,62 @@ class _ReportsPageState extends ConsumerState<ReportsPage> {
 
   Future<dynamic> _futureFor(String tab) {
     final src = _sourceKey(tab);
-    return _cache.putIfAbsent(src, () {
-      final id = _effectiveId;
-      switch (src) {
-        case 'prices':
-        case 'detailed':
-          return _repo.priceCatalog(entityId: id);
-        case 'stock':
-          return _repo.stockSummary(entityId: id);
-        case 'posBalances':
-        case 'agentBalances':
-        case 'transfers':
-          return _firstPage(src, (p) => _fetchPage(src, p))
-              .then((rows) => _acc[src] = _filterPage(src, rows));
-        case 'sales':
-          return _repo.sales(
-              rootId: id, from: _ymd(_from), to: _ymd(_to), allDates: _allDates, direct: _direct);
-        case 'uploaded':
-          return _repo.uploads(
-              rootId: id, from: _ymd(_from), to: _ymd(_to), allDates: _allDates);
-        default:
-          return Future.value(null);
-      }
+    return _cache.putIfAbsent(src, () => _load(src));
+  }
+
+  /// One report's numbers from the server; [pages] = how many pages of a paged one.
+  Future<dynamic> _load(String src, {int pages = 1}) async {
+    if (_opensOnHolder(src) && !_holderSought) {
+      final stock = await _seekHolder();
+      if (src == 'stock') return stock;
+    }
+    final id = _idFor(src);
+    switch (src) {
+      case 'prices':
+      case 'detailed':
+        return _repo.priceCatalog(entityId: id);
+      case 'stock':
+        return _repo.stockSummary(entityId: id);
+      case 'posBalances':
+      case 'agentBalances':
+      case 'transfers':
+        return _readPages(src, pages);
+      case 'sales':
+        return _repo.sales(
+            rootId: id, from: _ymd(_from), to: _ymd(_to), allDates: _allDates, direct: _direct);
+      case 'uploaded':
+        return _repo.uploads(
+            rootId: id, from: _ymd(_from), to: _ymd(_to), allDates: _allDates);
+      default:
+        return null;
+    }
+  }
+
+  /// PROD-127 (the client, 18 Dec: «بس يحدّث لي المعلومات … ما يغيّر لي أي شي، يبقى هنا»): reads the open report's numbers
+  /// again and leaves the rest alone: the account, the tab, the filters and the place on the page. The old numbers
+  /// stay until the new ones are there.
+  String? _refreshing;
+
+  Future<void> _refresh(String key) async {
+    final src = _sourceKey(key);
+    if (_refreshing != null) return;
+    final epoch = _epoch;
+    setState(() => _refreshing = src);
+    Object? failed;
+    dynamic fresh;
+    try {
+      fresh = await _load(src, pages: (_accPage[src] ?? 0) + 1);
+    } catch (e) {
+      failed = e;
+    }
+    if (!mounted) return;
+    setState(() {
+      _refreshing = null;
+      if (failed == null && epoch == _epoch) _cache[src] = SynchronousFuture<dynamic>(fresh);
     });
+    if (failed != null) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(friendlyError(failed, context))));
+    }
   }
 
   /// Filename-safe fragment. Arabic entity names would survive most filesystems but
@@ -690,13 +820,45 @@ class _ReportsPageState extends ConsumerState<ReportsPage> {
       lastDate: DateTime(now.year + 1),
       initialDateRange: (_from != null && _to != null) ? DateTimeRange(start: _from!, end: _to!) : null,
     );
-    if (range != null) {
-      setState(() {
-        _from = range.start;
-        _to = range.end;
-        _cache.clear(); // date affects transfers + sales + uploads
-      });
-    }
+    if (range != null) _setPeriod(range.start, range.end);
+  }
+
+  void _setPeriod(DateTime? from, DateTime? to) {
+    _from = from;
+    _to = to;
+    _invalidate();
+  }
+
+  /// PROD-198: the periods one press away.
+  List<(String, DateTime, DateTime)> _periods(_RS s) {
+    final t = _today;
+    DateTime back(int days) => DateTime(t.year, t.month, t.day - days);
+    return [
+      (s.today, t, t),
+      (s.yesterday, back(1), back(1)),
+      (s.lastDays(7), back(6), t),
+      (s.lastDays(30), back(29), t),
+    ];
+  }
+
+  List<Widget> _periodChips(_RS s) {
+    final cs = Theme.of(context).colorScheme;
+    return [
+      for (final (label, from, to) in _periods(s))
+        Padding(
+          padding: const EdgeInsetsDirectional.only(end: IntesharSpacing.sm),
+          child: Builder(builder: (context) {
+            final on = _ymd(_from) == _ymd(from) && _ymd(_to) == _ymd(to);
+            return ChoiceChip(
+              label: Text(label),
+              selected: on,
+              showCheckmark: false,
+              onSelected: (_) => _setPeriod(from, to),
+              labelStyle: IntesharType.sans(12, color: on ? cs.onSurface : cs.onSurfaceVariant, w: FontWeight.w700),
+            );
+          }),
+        ),
+    ];
   }
 
   /// UX-81: the report key whose export is in flight, or null.
@@ -751,16 +913,17 @@ class _ReportsPageState extends ConsumerState<ReportsPage> {
     // B-098: stamp WHAT this sheet is. Without it, January's sales and February's
     // download as the same `sold_cards.xlsx` with nothing inside telling them apart.
     final rangeLabel = _isDated(key)
-        ? (_allDates ? s.allDates : '${_ymd(_from)} → ${_ymd(_to)}')
+        ? (_allDates ? s.allDates : _rangeText(_ymd(_from), _ymd(_to)))
         : '—';
     final now = DateTime.now();
     final stamp = '${_ymd(now)}_${now.hour.toString().padLeft(2, '0')}'
         '${now.minute.toString().padLeft(2, '0')}';
-    final scope = _currentAgentLabel.isEmpty ? s.self : _currentAgentLabel;
+    final about = _agentLabelFor(src);
+    final scope = about.isEmpty ? s.self : about;
     final fileName = [
       built.file,
       _slug(scope),
-      if (_isDated(key)) (_allDates ? 'all' : '${_ymd(_from)}_${_ymd(_to)}'),
+      if (_isDated(key)) (_allDates ? 'all' : _rangeText(_ymd(_from), _ymd(_to)).replaceFirst(' → ', '_')),
       stamp,
     ].where((p) => p.isNotEmpty).join('-');
 
@@ -774,6 +937,8 @@ class _ReportsPageState extends ConsumerState<ReportsPage> {
             (s.title, _tabsFor(s).firstWhere((t) => t.key == key).label),
             (s.viewFor, scope),
             (s.pickRange, rangeLabel),
+            if (_sourceKey(key) == 'sales' && _soldCompany != null) (s.company, _soldCompany!),
+            if (_sourceKey(key) == 'sales' && _soldCard != null) (s.category, _soldCard!),
             (s.generatedAt, '${_ymd(now)} ${now.hour.toString().padLeft(2, '0')}:'
                 '${now.minute.toString().padLeft(2, '0')}'),
             // B-100: whoever opens the sheet sees the same headline figure the
@@ -820,7 +985,7 @@ class _ReportsPageState extends ConsumerState<ReportsPage> {
         return (s.totalMoved, Formatters.iqd(rows.fold<num>(0, (a, r) => a + r.amount).round()));
       case 'sold':
       case 'totalSold':
-        final rows = rowsOf<SalesRow>(data);
+        final rows = _salesIn(data);
         return (s.totalSoldCards, Formatters.money(rows.fold<int>(0, (a, r) => a + r.count)));
       case 'uploaded':
         final rows = _uploadsIn(data);
@@ -828,6 +993,12 @@ class _ReportsPageState extends ConsumerState<ReportsPage> {
       default:
         return null;
     }
+  }
+
+  /// The file says which company or card it holds (its Latin letters; the sheet's head carries the whole name).
+  String _soldFile(String name) {
+    final tag = _slug(_soldCard ?? _soldCompany ?? '');
+    return tag.isEmpty ? name : '$name-$tag';
   }
 
   /// PROD-103: the catalogue rows in HQ's order — the same order the screen shows.
@@ -863,7 +1034,7 @@ class _ReportsPageState extends ConsumerState<ReportsPage> {
       case 'prices':
         final c = data as PricingCatalog?;
         if (c == null) return null;
-        final agent = _currentAgentLabel;
+        final agent = _agentLabelFor('prices');
         final rows = <List<XlsxCell>>[
           for (final r in _ordered(c))
             for (final g in priceGovs(r))
@@ -898,7 +1069,7 @@ class _ReportsPageState extends ConsumerState<ReportsPage> {
           for (final r in list)
             [r.name, _tierLabel(r.tier, s), r.ownerName, r.userPhone, gov(r.governorate),
               r.mainAgentName, r.subAgentName, r.available, r.ordersSpent, r.storeCount,
-              r.grantsOut],
+              r.grantsOut, r.received ?? ''],
         ];
         // Spent and POS points stay in the SHEET even though the table has no
         // room for them. A screen is for attention and an export is for
@@ -907,10 +1078,10 @@ class _ReportsPageState extends ConsumerState<ReportsPage> {
         // "spent" beside "balance" is the pair reconciliation is actually done on.
         // UX-35: `givenOut` is APPENDED, not slotted in beside the other money —
         // an existing column's position is load-bearing for whatever formula
-        // downstream already points at this sheet.
+        // downstream already points at this sheet. PROD-198: so is `received`.
         return _Export(
             [_labelFor(key, s), s.tier, s.owner, s.phone, s.governorate, s.mainAgent,
-              s.subAgent, s.balance, s.spent, s.posPoints, s.givenOut],
+              s.subAgent, s.balance, s.spent, s.posPoints, s.givenOut, s.received],
             rows, key);
       case 'transfers':
         final list = rowsOf<TransferRow>(data);
@@ -923,7 +1094,7 @@ class _ReportsPageState extends ConsumerState<ReportsPage> {
             [s.date, s.time, s.source, s.destination, s.transferAmount, s.balanceAfter, s.owner, s.phone, s.governorate, s.mainAgent, s.subAgent],
             rows, 'transfers');
       case 'sold':
-        final list = rowsOf<SalesRow>(data);
+        final list = _salesIn(data);
         final rows = <List<XlsxCell>>[
           for (final r in list)
             [r.storeName, r.ownerName, r.userPhone, gov(r.governorate), r.companyName, r.category,
@@ -931,9 +1102,9 @@ class _ReportsPageState extends ConsumerState<ReportsPage> {
         ];
         return _Export(
             [s.store, s.owner, s.phone, s.governorate, s.company, s.category, s.mainAgent, s.subAgent, s.cards],
-            rows, 'sold_cards');
+            rows, _soldFile('sold_cards'));
       case 'totalSold':
-        final list = rowsOf<SalesRow>(data);
+        final list = _salesIn(data);
         final totals = <String, int>{};
         final meta = <String, SalesRow>{};
         for (final r in list) {
@@ -946,7 +1117,7 @@ class _ReportsPageState extends ConsumerState<ReportsPage> {
             [meta[k]!.mainAgentName, meta[k]!.subAgentName, gov(meta[k]!.governorate),
               meta[k]!.companyName, meta[k]!.category, totals[k] ?? 0],
         ];
-        return _Export([s.mainAgent, s.subAgent, s.governorate, s.company, s.category, s.cards], rows, 'total_sold');
+        return _Export([s.mainAgent, s.subAgent, s.governorate, s.company, s.category, s.cards], rows, _soldFile('total_sold'));
       case 'uploaded':
         final sheet = uploadsSheet(
           _uploadsIn(data),
@@ -987,15 +1158,18 @@ class _ReportsPageState extends ConsumerState<ReportsPage> {
             // it to an agent would be a dead end. Deliberately one icon rather
             // than a card: this page already carries a picker, a family bar, a
             // tab row and a filter row before the first data row (B-103).
-            trailing: _isHq
-                ? IconButton(
-                    icon: const Icon(Icons.bolt_outlined, size: 20),
-                    tooltip: '${s.goActivity} — ${s.goActivityHint}',
-                    onPressed: () => context.go('/hq/home'),
-                  )
-                : null,
+            trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+              if (_isHq)
+                IconButton(
+                  icon: const Icon(Icons.bolt_outlined, size: 20),
+                  tooltip: '${s.goActivity} — ${s.goActivityHint}',
+                  onPressed: () => context.go('/hq/home'),
+                ),
+              // PROD-127: up here it stays in view however far the list is scrolled, on every report.
+              Flexible(child: _refreshButton(s, key)),
+            ]),
           ),
-          if (_pickables.length > 1) _targetPicker(s),
+          if (_pickables.length > 1) _targetPicker(s, _sourceKey(key)),
           _familyBar(tabs, s),
           _tabBar(tabs),
           _filterBar(s, key),
@@ -1005,7 +1179,25 @@ class _ReportsPageState extends ConsumerState<ReportsPage> {
     );
   }
 
-  Widget _targetPicker(_RS s) {
+  Widget _refreshButton(_RS s, String key) {
+    final busy = _refreshing != null;
+    final icon = busy
+        ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+        : const Icon(Icons.refresh, size: 20);
+    final onPressed = _booting || busy ? null : () => _refresh(key);
+    if (MediaQuery.sizeOf(context).width < 600) {
+      return IconButton.filledTonal(
+          key: const Key('reports-refresh'), tooltip: s.refresh, onPressed: onPressed, icon: icon);
+    }
+    return FilledButton.tonalIcon(
+      key: const Key('reports-refresh'),
+      onPressed: onPressed,
+      icon: icon,
+      label: Text(s.refresh, maxLines: 1, overflow: TextOverflow.ellipsis),
+    );
+  }
+
+  Widget _targetPicker(_RS s, String src) {
     final cs = Theme.of(context).colorScheme;
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
@@ -1014,7 +1206,7 @@ class _ReportsPageState extends ConsumerState<ReportsPage> {
         const SizedBox(width: IntesharSpacing.sm),
         Expanded(
           child: DropdownButtonFormField<String>(
-            initialValue: _splitsMe && _targetId == null ? _allKey : _effectiveId,
+            initialValue: _splitsMe && _targetId == null ? _allKey : _idFor(src),
             isExpanded: true,
             decoration: const InputDecoration(isDense: true),
             items: [
@@ -1159,7 +1351,17 @@ class _ReportsPageState extends ConsumerState<ReportsPage> {
             onPressed: (_booting || _exporting != null) ? null : () => _export(key, s),
           ),
         ]),
+        if (_isDated(key))
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.only(top: IntesharSpacing.xs),
+              child: Row(children: _periodChips(s)),
+            ),
+          ),
         if (key == 'uploaded') _uploadsFilterBar(s),
+        if (_sourceKey(key) == 'sales') _soldFilterBar(s),
         // UX-43: say what the sheet will contain, the way the pricing screen does.
         // "Export" beside a filtered screen otherwise reads as "export everything",
         // and the two silently disagreeing is exactly what went wrong on stock.
@@ -1186,15 +1388,21 @@ class _ReportsPageState extends ConsumerState<ReportsPage> {
   /// the sheet is simply the whole report.
   String? _exportScopeLabel(_RS s, String key) {
     final loc = Localizations.localeOf(context).languageCode;
+    final src = _sourceKey(key);
+    final about = _targetId != null || (_opensOnHolder(src) && _stockHolder != null) ? _agentLabelFor(src) : '';
     final parts = <String>[
-      if (_targetId != null && _currentAgentLabel.isNotEmpty) _currentAgentLabel,
-      if (_isDated(key)) (_allDates ? s.allDates : '${_ymd(_from)} → ${_ymd(_to)}'),
+      if (about.isNotEmpty) about,
       if (key == 'stock' && _stockGov.isNotEmpty) governorateLabel(_stockGov, loc),
       if (key == 'uploaded' && _upCompany != null) _upCompany!,
       if (key == 'uploaded' && _upGov != null)
         _upGov!.isEmpty ? s.untagged : governorateLabel(_upGov!, loc),
+      if (src == 'sales' && _soldCompany != null) _soldCompany!,
+      if (src == 'sales' && _soldCard != null) _soldCard!,
     ];
-    return parts.isEmpty ? null : parts.join(' · ');
+    // The dates alone don't need this line: they stand on their own button just above.
+    if (parts.isEmpty) return null;
+    if (_isDated(key)) parts.insert(0, _allDates ? s.allDates : _rangeText(_ymd(_from), _ymd(_to)));
+    return parts.join(' · ');
   }
 
   /// Empty state for a DATED report — says which window returned nothing and
@@ -1217,7 +1425,7 @@ class _ReportsPageState extends ConsumerState<ReportsPage> {
         if (!_allDates) ...[
           const SizedBox(height: IntesharSpacing.xs),
           Center(
-            child: Text('${_ymd(_from)} → ${_ymd(_to)}',
+            child: Text(_rangeText(_ymd(_from), _ymd(_to)),
                 style: IntesharType.mono(12, color: cs.onSurfaceVariant)),
           ),
           const SizedBox(height: IntesharSpacing.lg),
@@ -1234,11 +1442,7 @@ class _ReportsPageState extends ConsumerState<ReportsPage> {
                 ),
                 // The single most likely fix, one tap away.
                 FilledButton.tonal(
-                  onPressed: () => setState(() {
-                    _from = null;
-                    _to = null;
-                    _invalidate();
-                  }),
+                  onPressed: () => _setPeriod(null, null),
                   child: Text(s.searchAllDates),
                 ),
               ],
@@ -1251,7 +1455,7 @@ class _ReportsPageState extends ConsumerState<ReportsPage> {
 
   Widget _dateBar(_RS s) {
     final cs = Theme.of(context).colorScheme;
-    final label = (_from != null && _to != null) ? '${_ymd(_from)} → ${_ymd(_to)}' : s.allDates;
+    final label = (_from != null && _to != null) ? _rangeText(_ymd(_from), _ymd(_to)) : s.allDates;
     final big = MediaQuery.textScalerOf(context).scale(14) / 14;
     // Sits inside _filterBar's Row now, so it carries no padding of its own.
     return LayoutBuilder(builder: (context, box) => Row(children: [
@@ -1281,11 +1485,7 @@ class _ReportsPageState extends ConsumerState<ReportsPage> {
             // the API as an explicit flag. Use _invalidate so the paged accumulators
             // reset too; a stale _acc would show the old window's rows under the
             // new "All dates" label.
-            onPressed: () => setState(() {
-              _from = null;
-              _to = null;
-              _invalidate();
-            }),
+            onPressed: () => _setPeriod(null, null),
           ),
         ],
       ],
@@ -1295,9 +1495,10 @@ class _ReportsPageState extends ConsumerState<ReportsPage> {
   /// PROD-036: company + governorate filters for the uploaded-cards report. The options
   /// come from the loaded rows, so they only offer what the window actually holds.
   Widget _uploadsFilterBar(_RS s) {
-    final cs = Theme.of(context).colorScheme;
     final loc = Localizations.localeOf(context).languageCode;
     return FutureBuilder<dynamic>(
+      // Its own key: it takes the place of the sold cards' lists, and would start with their rows.
+      key: const ValueKey('uploads-filter'),
       future: _cache[_sourceKey('uploaded')],
       builder: (context, snap) {
         final list = rowsOf<UploadsRow>(snap.data);
@@ -1309,45 +1510,77 @@ class _ReportsPageState extends ConsumerState<ReportsPage> {
           ..sort();
         final govs = <String>{for (final r in list) r.governorate, ?_upGov}.toList()..sort();
         if (companies.isEmpty && govs.isEmpty) return const SizedBox.shrink();
-        Widget pick(String label, String? value, List<DropdownMenuItem<String?>> items,
-                ValueChanged<String?> onChanged) =>
-            Expanded(
-              child: Row(children: [
-                Text('$label: ', style: IntesharType.sans(12, color: cs.onSurfaceVariant)),
-                Expanded(
-                  child: DropdownButtonFormField<String?>(
-                    initialValue: value,
-                    isExpanded: true,
-                    decoration: const InputDecoration(isDense: true),
-                    items: items,
-                    onChanged: onChanged,
-                  ),
-                ),
-              ]),
-            );
         return Padding(
           padding: const EdgeInsets.only(top: IntesharSpacing.xs),
           child: Row(children: [
-            pick(s.company, _upCompany, [
-              DropdownMenuItem<String?>(value: null, child: Text(s.allGovernorates)),
-              for (final c in companies)
-                DropdownMenuItem<String?>(value: c, child: Text(c, overflow: TextOverflow.ellipsis)),
-            ], (v) => setState(() => _upCompany = v)),
+            _pick(s.company, _upCompany, s.allCompanies, [for (final c in companies) (c, c)],
+                (v) => setState(() => _upCompany = v)),
             const SizedBox(width: IntesharSpacing.sm),
-            pick(s.governorate, _upGov, [
-              DropdownMenuItem<String?>(value: null, child: Text(s.allGovernorates)),
-              for (final g in govs)
-                DropdownMenuItem<String?>(
-                  value: g,
-                  child: Text(g.isEmpty ? s.untagged : governorateLabel(g, loc),
-                      overflow: TextOverflow.ellipsis),
-                ),
-            ], (v) => setState(() => _upGov = v)),
+            _pick(s.governorate, _upGov, s.allGovernorates,
+                [for (final g in govs) (g, g.isEmpty ? s.untagged : governorateLabel(g, loc))],
+                (v) => setState(() => _upGov = v)),
           ]),
         );
       },
     );
   }
+
+  /// One narrowing list of the filter bars: [all] first, then the choices with their labels.
+  Widget _pick(String label, String? value, String all, List<(String, String)> choices,
+          ValueChanged<String?> onChanged) =>
+      Expanded(
+        child: Row(children: [
+          Text('$label: ',
+              style: IntesharType.sans(12, color: Theme.of(context).colorScheme.onSurfaceVariant)),
+          Expanded(
+            child: DropdownButtonFormField<String?>(
+              initialValue: value,
+              isExpanded: true,
+              decoration: const InputDecoration(isDense: true),
+              items: [
+                DropdownMenuItem<String?>(value: null, child: Text(all, overflow: TextOverflow.ellipsis)),
+                for (final (v, name) in choices)
+                  DropdownMenuItem<String?>(value: v, child: Text(name, overflow: TextOverflow.ellipsis)),
+              ],
+              onChanged: onChanged,
+            ),
+          ),
+        ]),
+      );
+
+  /// PROD-198: company, then card, over the two sold-cards reports. Both lists hold only what the period sold, in HQ's
+  /// order; the cards are the chosen company's.
+  Widget _soldFilterBar(_RS s) => FutureBuilder<dynamic>(
+        key: const ValueKey('sold-filter'),
+        future: _cache['sales'],
+        builder: (context, snap) {
+          final rows = _order.sort(rowsOf<SalesRow>(snap.data), sku: (r) => r.sku, name: (r) => r.category);
+          final companies = <String>{
+            for (final r in rows)
+              if (r.companyName.isNotEmpty) r.companyName,
+            ?_soldCompany,
+          };
+          final cards = <String>{
+            for (final r in rows)
+              if (r.category.isNotEmpty && (_soldCompany == null || r.companyName == _soldCompany)) r.category,
+            ?_soldCard,
+          };
+          if (companies.isEmpty && cards.isEmpty) return const SizedBox.shrink();
+          return Padding(
+            padding: const EdgeInsets.only(top: IntesharSpacing.xs),
+            child: Row(children: [
+              _pick(s.company, _soldCompany, s.allCompanies, [for (final c in companies) (c, c)],
+                  (v) => setState(() {
+                        _soldCompany = v;
+                        _soldCard = null; // a card of the company before would leave nothing
+                      })),
+              const SizedBox(width: IntesharSpacing.sm),
+              _pick(s.category, _soldCard, s.allCards, [for (final c in cards) (c, c)],
+                  (v) => setState(() => _soldCard = v)),
+            ]),
+          );
+        },
+      );
 
   /// Governorate filter for the stock report — the options come from the loaded
   /// summary, so it only offers regions that actually hold cards.
@@ -1404,7 +1637,8 @@ class _ReportsPageState extends ConsumerState<ReportsPage> {
         // the window, not because the agent has no data — and the generic
         // "Nothing to report yet" made those two indistinguishable. Name the range
         // that was searched and offer the fix.
-        if (_isDated(key) && data is List && data.isEmpty) {
+        if (_isDated(key) &&
+            (data is List && data.isEmpty || _sourceKey(key) == 'sales' && _salesIn(data).isEmpty)) {
           return _emptyDated(s);
         }
         // UX-33: a paged feed with more pages behind it means every figure folded
@@ -1415,10 +1649,10 @@ class _ReportsPageState extends ConsumerState<ReportsPage> {
         // total. Built here because the page owns both the window and the feed.
         final delta = _deltaFor(key, data, s, partial: more);
         final body = RefreshIndicator(
-          onRefresh: () async => setState(() => _cache.remove(_sourceKey(key))),
+          onRefresh: () => _refresh(key),
           child: switch (key) {
             'prices' => _PricesReport(
-                catalog: data as PricingCatalog, order: _order, s: s, agentLabel: _currentAgentLabel),
+                catalog: data as PricingCatalog, order: _order, s: s, agentLabel: _agentLabelFor('prices')),
             'stock' => _StockReport(
                 summary: rowsOf<SkuSummary>(data),
                 artBySku: _artBySku,
@@ -1430,11 +1664,12 @@ class _ReportsPageState extends ConsumerState<ReportsPage> {
                 rows: rowsOf<TransferRow>(data),
                 s: s,
                 partial: more,
+                // Headquarters gives balance and never gets any.
+                account: _idFor('transfers') == _me?.id && _isHq ? null : _idFor('transfers'),
+                accountName: _accountName('transfers'),
                 delta: delta),
-            'sold' => _SalesReport(
-                rows: rowsOf<SalesRow>(data), s: s, delta: delta),
-            'totalSold' => _TotalSoldReport(
-                rows: rowsOf<SalesRow>(data), s: s, delta: delta),
+            'sold' => _SalesReport(rows: _salesIn(data), s: s, delta: delta),
+            'totalSold' => _TotalSoldReport(rows: _salesIn(data), s: s, delta: delta),
             'uploaded' => _UploadsReport(
                 rows: _uploadsIn(data), s: s, delta: delta),
             _ => _RosterReport(
@@ -1588,16 +1823,17 @@ class _ReportSurfaceState extends State<_ReportSurface> {
     if (i == null || i >= widget.columns.length || !widget.columns[i].numeric) {
       return widget.rows;
     }
+    // A row without a figure («—») stands last whichever way the column is sorted.
     int cmp(List<_RCell> a, List<_RCell> b) {
       final av = i < a.length ? a[i].value : null;
       final bv = i < b.length ? b[i].value : null;
-      if (av != null && bv != null) return av.compareTo(bv);
+      if (av != null && bv != null) return _desc ? bv.compareTo(av) : av.compareTo(bv);
       if (av != null) return -1;
       if (bv != null) return 1;
       return (i < a.length ? a[i].text : '').compareTo(i < b.length ? b[i].text : '');
     }
 
-    return [...widget.rows]..sort((a, b) => _desc ? cmp(b, a) : cmp(a, b));
+    return [...widget.rows]..sort(cmp);
   }
 
   @override
@@ -2020,6 +2256,7 @@ class _RosterReportState extends State<_RosterReport> {
     // are structurally 0 (a shop grants nothing and hosts nothing), and three
     // columns of zeros would bury the ones that matter.
     final showGiven = widget.rows.any((r) => r.grantsOut != 0);
+    final showReceived = widget.rows.any((r) => r.received != null);
     final showStores = widget.rows.any((r) => r.storeCount > 0);
 
     return _ReportTable(
@@ -2057,6 +2294,7 @@ class _RosterReportState extends State<_RosterReport> {
         _RCol(s.governorate, flex: 2),
         _RCol(s.mainAgent, flex: 3),
         if (showStores) _RCol(s.posPoints, flex: 2, numeric: true),
+        if (showReceived) _RCol(s.received, flex: 3, numeric: true),
         if (showGiven) _RCol(s.givenOut, flex: 3, numeric: true),
         // UX-24: "المصروف" reached the XLSX and was dropped from the table — so
         // "which of my shops is stuck?" (funded but not selling) could be asked
@@ -2074,6 +2312,8 @@ class _RosterReportState extends State<_RosterReport> {
             _RCell(r.governorate.isEmpty ? '' : governorateLabel(r.governorate, loc)),
             _RCell([r.mainAgentName, r.subAgentName].where((x) => x.isNotEmpty).join(' / ')),
             if (showStores) _RCell(Formatters.money(r.storeCount), value: r.storeCount),
+            if (showReceived)
+              _RCell(r.received == null ? '—' : Formatters.iqd(r.received!.round()), value: r.received),
             if (showGiven) _RCell(Formatters.iqd(r.grantsOut.round()), value: r.grantsOut),
             _RCell(Formatters.iqd(r.ordersSpent.round()), value: r.ordersSpent),
             // UX-24: an account at zero cannot buy a card — flag it rather than
@@ -2108,8 +2348,16 @@ class _TransfersReport extends StatelessWidget {
   /// UX-40: change against the previous equal window, or null when the range is
   /// "all dates" (nothing to compare against).
   final _DeltaSpec? delta;
+
+  /// PROD-198: whose report this is. «إجمالي المنقول» adds what an agent received to what it gave on, so its own two
+  /// sums stand underneath. Null for headquarters.
+  final String? account;
+  final String accountName;
   const _TransfersReport(
-      {required this.rows, required this.s, this.partial = false, this.delta});
+      {required this.rows, required this.s, this.partial = false, this.delta, this.account, this.accountName = ''});
+
+  num _sum(String? Function(TransferRow) who) =>
+      rows.fold<num>(0, (a, r) => who(r) == account ? a + r.amount : a);
 
   @override
   Widget build(BuildContext context) {
@@ -2126,6 +2374,11 @@ class _TransfersReport extends StatelessWidget {
         subLabel: s.tabTransfers,
         subValue: Formatters.money(rows.length),
         note: partial ? s.partialOf(rows.length) : null,
+        // Never off a part of the transfers: half of what an agent received reads as a mistake.
+        detail: account == null || partial
+            ? null
+            : s.receivedAndGiven(accountName, Formatters.iqd(_sum((r) => r.destId).round()),
+                Formatters.iqd(_sum((r) => r.sourceId).round())),
         delta: delta,
       ),
       columns: [
@@ -2543,6 +2796,9 @@ class _TotalStrip extends StatelessWidget {
   /// one thing a finance user cannot recover from by reading more carefully.
   final String? note;
 
+  /// A plain line that takes the figure apart.
+  final String? detail;
+
   /// UX-40: the same figure over the previous equal window. Null on the reports
   /// that have no window (prices, stock, detailed) and whenever the range has
   /// been cleared to "all dates".
@@ -2554,6 +2810,7 @@ class _TotalStrip extends StatelessWidget {
     this.subLabel,
     this.subValue,
     this.note,
+    this.detail,
     this.delta,
   });
 
@@ -2591,6 +2848,7 @@ class _TotalStrip extends StatelessWidget {
         if (prev.partial) return caption(d.s.deltaPrevPartial, color: context.status.warn);
 
         final was = prev.value!;
+        if (d.runningDay) return caption(d.s.yesterdayWhole(d.fmt(was)), icon: Icons.schedule);
         final diff = d.current - was;
         // Direction is stated in words and with an arrow, never by colour alone.
         // "More activity than last period" is good news; less of it is the thing
@@ -2718,6 +2976,14 @@ class _TotalStrip extends StatelessWidget {
                     color: context.status.warn, w: IntesharWeight.semibold)),
           ),
         ]),
+      ],
+      if (detail != null) ...[
+        const SizedBox(height: IntesharSpacing.sm),
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: Text(detail!,
+              style: IntesharType.sans(12, color: cs.onSurface, w: IntesharWeight.semibold)),
+        ),
       ],
       // UX-40: "…and that is 12% more than the previous 30 days".
       if (delta case final d?) ...[

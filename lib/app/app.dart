@@ -47,7 +47,7 @@ class IntesharApp extends ConsumerWidget {
     IntesharType.cursiveScript =
         kCursiveLanguageCodes.contains(locale.languageCode);
     return MaterialApp.router(
-      title: 'Inteshar',
+      title: 'انتشار', // PROD-194: the name under the icon, in the list of open apps and on the browser's tab
       debugShowCheckedModeBanner: false,
       // UX-153: the in-app switch beats the OS one, so `theme` itself swaps.
       // `highContrastTheme` is still set so an iOS "Increase Contrast" user gets

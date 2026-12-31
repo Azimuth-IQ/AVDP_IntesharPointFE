@@ -14,7 +14,7 @@
          host port must still install; the transport just reports no devices. -->
     <uses-feature android:name="android.hardware.usb.host" android:required="false"/>
     <application
-        android:label="Inteshar Point"
+        android:label="انتشار"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher"
         android:usesCleartextTraffic="false">

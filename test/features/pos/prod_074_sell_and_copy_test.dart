@@ -71,7 +71,7 @@ void main() {
       expect(copy, contains("via: 'COPY'"));
       expect(copy, contains('if (!_deliveredIds.contains(id))'));
       expect(copy, contains('Clipboard.setData(ClipboardData(text: text))'));
-      expect(copy, contains('SharePlus.instance.share(ShareParams(text: text))'));
+      expect(copy, contains('shareText(text)'));
     });
 
     test('a successful print closes the sheet; a failed one does not', () {

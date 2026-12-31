@@ -4,7 +4,7 @@ import 'package:inteshar/features/pos/presentation/not_printed_action.dart';
 import 'package:inteshar/features/pos/application/print_check.dart';
 import 'package:inteshar/features/pos/presentation/print_check_page.dart';
 import 'package:inteshar/core/printing/print_variant.dart';
-import 'package:flutter/foundation.dart' show listEquals;
+import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb, listEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:inteshar/core/api/error_mapper.dart';
@@ -21,6 +21,7 @@ import 'package:qr_flutter/qr_flutter.dart';
 import 'package:inteshar/core/utils/hand_off.dart';
 import 'package:inteshar/core/utils/formatters.dart';
 import 'package:inteshar/core/utils/image_decode.dart';
+import 'package:inteshar/core/utils/share_text.dart';
 import 'package:inteshar/features/auth/application/auth_controller.dart';
 import 'package:inteshar/features/chat/application/chat_provider.dart';
 import 'package:inteshar/features/inventory/domain/product_definition.dart' show categoryOrderKey;
@@ -37,7 +38,6 @@ import 'package:inteshar/features/pos/domain/sale_error.dart';
 import 'package:inteshar/features/pos/domain/pin_relock.dart';
 import 'package:inteshar/features/pos/domain/sold_codes_text.dart';
 import 'package:inteshar/features/pos/domain/top_up.dart';
-import 'package:share_plus/share_plus.dart';
 import 'package:inteshar/core/api/error_mapper.dart' show friendlyError;
 import 'package:inteshar/features/entities/domain/entity_type.dart';
 import 'package:inteshar/features/pos/data/pos_self_repository.dart';
@@ -126,6 +126,12 @@ class _PosHomePageState extends ConsumerState<PosHomePage> with WidgetsBindingOb
   // [HandOff]), goes straight back to the sale screen. Was PROD-033: the PIN on every return.
   DateTime? _backgroundedAt;
 
+  /// The same moment in a phone's browser, which never says `paused`. Only for [_toCards]: the PIN there is asked at the
+  /// start alone, as before.
+  DateTime? _hiddenAt;
+  static final _phoneBrowser =
+      kIsWeb && (defaultTargetPlatform == TargetPlatform.iOS || defaultTargetPlatform == TargetPlatform.android);
+
   /// PROD-101: the print check is on screen.
   bool _printCheckOpen = false;
 
@@ -178,21 +184,26 @@ class _PosHomePageState extends ConsumerState<PosHomePage> with WidgetsBindingOb
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.paused) {
       _backgroundedAt = DateTime.now();
+    } else if (state == AppLifecycleState.hidden && _phoneBrowser) {
+      _hiddenAt = DateTime.now();
     } else if (state == AppLifecycleState.resumed) {
       final since = _backgroundedAt;
-      _backgroundedAt = null;
+      final left = since ?? _hiddenAt;
+      _backgroundedAt = _hiddenAt = null;
+      final ours = left != null && HandOff.consume(left); // asked once: each mark covers one trip
       // UX-55: a shift break is exactly when the printer gets switched off,
       // unplugged or carried away, and the chip would otherwise still be green
       // on the first sale back. Fire-and-forget: it writes no bytes, it cannot
       // fail loudly, and nothing on screen waits for it.
       unawaited(ref.read(printerServiceProvider.notifier).verifyConnection());
       if (since != null &&
-          posNeedsPinOnResume(pausedAt: since, resumedAt: DateTime.now(), handOff: HandOff.consume(since))) {
+          posNeedsPinOnResume(pausedAt: since, resumedAt: DateTime.now(), handOff: ours)) {
         // Away long enough — drop the unlock flag and send the operator to the PIN.
         ref.read(posUnlockedProvider.notifier).state = false;
         if (mounted) context.go('/pos/pin-lock');
         return;
       }
+      if (left != null && !ours) _toCards();
       // UX-89: the pool almost certainly moved while the app was away — a break
       // is exactly when the agent rebalances stock. Coming back to the counts
       // from before, under a label that says "live", is how a cashier promises a
@@ -208,6 +219,14 @@ class _PosHomePageState extends ConsumerState<PosHomePage> with WidgetsBindingOb
       }
       unawaited(_maybePrintCheck()); // PROD-101
     }
+  }
+
+  /// PROD-192 (the client, 31 Dec): an app that was put away opens the cards when it comes back. Never under a sale, a
+  /// print or anything else standing over this page, nor while a customer's number is being typed.
+  void _toCards() {
+    if (_onNumberPage || ModalRoute.of(context)?.isCurrent != true) return;
+    setState(() => _tab = 0);
+    _openCompany(null);
   }
 
   /// If the session is not yet unlocked, redirect to the PIN lock screen and
@@ -345,8 +364,9 @@ class _PosHomePageState extends ConsumerState<PosHomePage> with WidgetsBindingOb
         : l.posHome;
 
     return PopScope(
-      // The phone's own back button goes one step up, as the arrow does. From the companies it leaves the app.
-      canPop: _tab != 0 || _company == null,
+      // The phone's own «back» (also a swipe from the side) goes one step up, as the arrow does, and never leaves the app:
+      // the client, 31 Dec (PROD-192), a swipe closed it in the middle of the work.
+      canPop: false,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) _stepBack();
       },
@@ -535,8 +555,10 @@ class _PosHomePageState extends ConsumerState<PosHomePage> with WidgetsBindingOb
   PosPart? _openPart(List<PosPart> parts) =>
       parts.length < 2 ? parts.firstOrNull ?? PosPart.cards : parts.contains(_part) ? _part : null;
 
-  /// One step up, for the arrow and for the phone's own back button.
+  /// One step up, for the arrow and for the phone's own back button: from another tab to the cards, there from a company
+  /// to the companies.
   void _stepBack() {
+    if (_tab != 0) return setState(() => _tab = 0);
     final parts = posParts(_currentRows());
     if (parts.length > 1 && _openPart(parts) != null) {
       setState(() => _part = null);
@@ -1769,7 +1791,7 @@ class _VoucherSheetState extends ConsumerState<_VoucherSheet> {
     var shared = false;
     if (share) {
       try {
-        await SharePlus.instance.share(ShareParams(text: text));
+        await shareText(text);
         shared = true;
       } catch (_) {
         // No share target on this device — the clipboard still works.

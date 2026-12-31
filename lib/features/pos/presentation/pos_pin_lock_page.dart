@@ -218,9 +218,12 @@ class _PosPinLockPageState extends ConsumerState<PosPinLockPage> {
             ],
           );
 
-    return Scaffold(
-      backgroundColor: cs.surface,
-      body: SafeArea(child: body),
+    return PopScope(
+      canPop: false, // PROD-192: a swipe from the side does not close the app
+      child: Scaffold(
+        backgroundColor: cs.surface,
+        body: SafeArea(child: body),
+      ),
     );
   }
 

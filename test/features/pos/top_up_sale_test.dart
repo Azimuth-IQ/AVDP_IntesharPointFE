@@ -143,6 +143,19 @@ void main() {
       expect(_tiles(tester), [_asiacell]);
     });
 
+    testWidgets('PROD-192: put away in the middle of a number, it comes back to it', (tester) async {
+      await _openPart(tester, _server(), PosPart.topUps);
+      await _type(tester, '0770');
+      for (final s in const [
+        AppLifecycleState.inactive, AppLifecycleState.hidden, AppLifecycleState.paused,
+        AppLifecycleState.hidden, AppLifecycleState.inactive, AppLifecycleState.resumed,
+      ]) {
+        tester.binding.handleAppLifecycleStateChanged(s);
+      }
+      await tester.pumpAndSettle();
+      expect(find.descendant(of: byKey('top-up-number'), matching: find.text('0770')), findsOneWidget);
+    });
+
     testWidgets('the top-ups are one list by amount, in words: a name and its price', (tester) async {
       await _openPart(tester, _server(), PosPart.topUps);
       expect(_offered(tester), ['اختر المبلغ', 'تعبئة 5,000', '5,200 د.ع', 'تعبئة 10,000', '10,350 د.ع']);

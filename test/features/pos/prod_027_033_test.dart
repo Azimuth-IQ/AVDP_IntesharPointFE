@@ -31,11 +31,16 @@ void main() {
 
     test('the POS home uses it (PROD-076: through the 5-minute rule)', () {
       final home = src('lib/features/pos/presentation/pos_home_page.dart');
-      expect(home, contains('handOff: HandOff.consume(since)'));
+      expect(home, contains('handOff: ours'));
+      expect('HandOff.consume('.allMatches(home), hasLength(1), reason: 'each mark covers one trip, so it is asked once');
       expect(home, isNot(contains('_relockAfter')));
       expect(src('lib/core/printing/printer_service.dart'),
           matches(RegExp(r'HandOff\.mark\(\);\s*await RovoPrinter\.printText')));
       expect(src('lib/features/update/application/update_controller.dart'), contains('HandOff.mark()'));
+      expect(src('lib/core/utils/share_text.dart'), matches(RegExp(r'HandOff\.mark\(\);\s*await SharePlus')));
+      for (final page in ['pos_home_page', 'pos_sales_panel']) {
+        expect(src('lib/features/pos/presentation/$page.dart'), isNot(contains('SharePlus')), reason: 'through shareText');
+      }
     });
   });
 

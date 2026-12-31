@@ -1,9 +1,9 @@
 /// PROD-033: the moments the app itself sends the cashier to another screen and expects them
-/// back — the vendor print app, Android settings, the update installer.
+/// back — the vendor print app, Android settings, the update installer, the share window.
 ///
 /// The POS asks for its PIN when it comes back from the background after 5 minutes or more
-/// (PROD-076, `posNeedsPinOnResume`). A trip the app started itself is always let through, so
-/// printing through the vendor app does not ask for the PIN after a receipt.
+/// (PROD-076, `posNeedsPinOnResume`), and opens the cards page after any trip (PROD-192). A trip the app started
+/// itself is always let through, so printing through the vendor app does neither after a receipt.
 class HandOff {
   HandOff._();
 

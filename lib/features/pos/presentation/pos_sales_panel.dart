@@ -14,6 +14,7 @@ import 'package:inteshar/core/printing/printer_errors.dart';
 import 'package:inteshar/core/printing/escpos_builder.dart';
 import 'package:inteshar/core/printing/logo_loader.dart';
 import 'package:inteshar/core/utils/formatters.dart';
+import 'package:inteshar/core/utils/share_text.dart';
 import 'package:inteshar/features/auth/application/auth_controller.dart';
 import 'package:inteshar/core/printing/report_receipt.dart';
 import 'package:inteshar/features/entities/data/entity_repository.dart';
@@ -29,7 +30,6 @@ import 'package:inteshar/shared/widgets/design_system.dart';
 import 'package:inteshar/shared/widgets/error_state.dart';
 import 'package:inteshar/shared/widgets/own_direction_text.dart';
 import 'package:inteshar/shared/widgets/sheet_frame.dart';
-import 'package:share_plus/share_plus.dart';
 
 /// التقارير (سستم A95): the shop's purchased cards over a date window, with
 /// re-print / copy / share for any card and a clear badge on sales whose
@@ -799,7 +799,7 @@ class _PosSalesPanelState extends ConsumerState<PosSalesPanel> {
       ar: ar,
     );
     try {
-      await SharePlus.instance.share(ShareParams(text: text));
+      await shareText(text);
     } catch (_) {
       await Clipboard.setData(ClipboardData(text: text));
       if (mounted) {
@@ -915,7 +915,7 @@ class _TopUpSheet extends ConsumerWidget {
             final text = topUpShareText(sale,
                 soldAt: soldAt, shop: ref.read(authStateProvider).signedIn?.entity.meta.name ?? '', ar: ar);
             try {
-              await SharePlus.instance.share(ShareParams(text: text));
+              await shareText(text);
             } catch (_) {
               await Clipboard.setData(ClipboardData(text: text));
               if (context.mounted) {
@@ -1082,9 +1082,7 @@ class _ReprintSheetState extends ConsumerState<_ReprintSheet> {
                 // Real OS share sheet (WhatsApp, SMS, …). Falls back to a clipboard
                 // copy if the platform has no share provider (e.g. desktop/web).
                 try {
-                  await SharePlus.instance.share(
-                    ShareParams(text: _receiptText()),
-                  );
+                  await shareText(_receiptText());
                 } catch (_) {
                   await Clipboard.setData(ClipboardData(text: _receiptText()));
                   if (context.mounted) {

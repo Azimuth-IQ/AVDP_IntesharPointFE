@@ -36,6 +36,7 @@ void main() {
 
   test('the POS home decides with it on every return from the background', () {
     final home = File('lib/features/pos/presentation/pos_home_page.dart').readAsStringSync();
-    expect(home, contains('posNeedsPinOnResume(pausedAt: since, resumedAt: DateTime.now(), handOff: HandOff.consume(since))'));
+    expect(home, contains('final ours = left != null && HandOff.consume(left);'));
+    expect(home, contains('posNeedsPinOnResume(pausedAt: since, resumedAt: DateTime.now(), handOff: ours)'));
   });
 }

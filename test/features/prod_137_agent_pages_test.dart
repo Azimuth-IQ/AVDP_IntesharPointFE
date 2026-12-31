@@ -16,6 +16,8 @@ import 'package:inteshar/features/pos_admin/presentation/pos_admin_page.dart';
 import 'package:inteshar/features/pricing/data/pricing_repository.dart';
 import 'package:inteshar/l10n/app_localizations.dart';
 
+import 'suppliers/rabiaa_kit.dart' show loadAppFonts;
+
 /// PROD-137 (Ammar, 20 Dec): «main agent's pages are taking so long to load but on hq is normal».
 ///
 /// The main agent's home page, «التحويلات» and «إدارة نقاط البيع» each downloaded the balance of EVERY account in
@@ -238,6 +240,16 @@ void main() {
       expect(find.text('Account credit'), findsNothing);
       expect(find.text('Balance'), findsWidgets, reason: 'the rest of the page still loads');
       expect(api.rosterCalls, isEmpty, reason: 'and it does not fall back to downloading the network');
+    });
+
+    testWidgets('PROD-201: on a phone the balance is one line, not a number cut in two', (tester) async {
+      await tester.runAsync(loadAppFonts);
+      await _open(tester, const DashboardPage(), size: const Size(360, 1600));
+      final balance = find.textContaining('1,000,000').first;
+      expect(tester.widget<Text>(balance).maxLines, 1);
+      expect(tester.getRect(balance).height, lessThanOrEqualTo(33));
+      expect(find.ancestor(of: balance, matching: find.byType(FittedBox)), findsOneWidget);
+      expect(tester.takeException(), isNull);
     });
 
     testWidgets('a shop has nobody under it and does not ask', (tester) async {

@@ -47,6 +47,10 @@ class _RS {
   factory _RS.of(BuildContext c) => _RS(Localizations.localeOf(c).languageCode == 'ar');
   String p(String en, String arT) => ar ? arT : en;
 
+  // PROD-191: a retired shop stays in the balances while it still holds money; its name says so.
+  String get archived => p('Archived', 'مؤرشفة');
+  String accountName(BalanceRosterRow r) => r.archived ? '${r.name} · $archived' : r.name;
+
   String get eyebrow => p('Reports', 'التقارير');
   String get title => p('Reports', 'التقارير');
   // UX-105: Reports and System Activity are both in Oversight, both show
@@ -434,7 +438,7 @@ class _ReportsPageState extends ConsumerState<ReportsPage> {
     // so a Main Agent gets one too, scoped to its OWN subtree (HQ sees everyone).
     final selfLabel = _RS.of(context).self;
     final allLabel = _RS.of(context).everyone;
-    final archivedLabel = Localizations.localeOf(context).languageCode == 'ar' ? 'مؤرشفة' : 'Archived';
+    final archivedLabel = _RS.of(context).archived;
     final me = _me;
     if (_isHq) {
       try {
@@ -1067,7 +1071,7 @@ class _ReportsPageState extends ConsumerState<ReportsPage> {
         // without it an AGENT1 and an AGENT2 row are identical in the sheet too.
         final rows = <List<XlsxCell>>[
           for (final r in list)
-            [r.name, _tierLabel(r.tier, s), r.ownerName, r.userPhone, gov(r.governorate),
+            [s.accountName(r), _tierLabel(r.tier, s), r.ownerName, r.userPhone, gov(r.governorate),
               r.mainAgentName, r.subAgentName, r.available, r.ordersSpent, r.storeCount,
               r.grantsOut, r.received ?? ''],
         ];
@@ -2305,7 +2309,7 @@ class _RosterReportState extends State<_RosterReport> {
       rows: [
         for (final r in rows)
           [
-            _RCell(r.name),
+            _RCell(s.accountName(r)),
             if (showTier) _RCell(_tierLabel(r.tier, s)),
             _RCell(r.ownerName),
             _RCell(r.userPhone),

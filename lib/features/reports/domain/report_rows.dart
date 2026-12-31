@@ -25,6 +25,9 @@ class BalanceRosterRow {
   final String subAgentName;
   final int storeCount;
 
+  /// PROD-191: a retired shop. It stays in the list while its balance has not been taken back.
+  final bool archived;
+
   /// PROD-198: the balance that ever reached a sub-agent or a shop, less what headquarters took back. Null for a main
   /// agent: its balance is the value of its stock, not something it was sent.
   num? get received => tier == 'AGENT2' || tier == 'STORE' ? available + ordersSpent + grantsOut : null;
@@ -43,6 +46,7 @@ class BalanceRosterRow {
     this.mainAgentName = '',
     this.subAgentName = '',
     this.storeCount = 0,
+    this.archived = false,
   });
 
   factory BalanceRosterRow.fromJson(Map<String, dynamic> j) => BalanceRosterRow(
@@ -59,6 +63,7 @@ class BalanceRosterRow {
         mainAgentName: j['mainAgentName'] as String? ?? '',
         subAgentName: j['subAgentName'] as String? ?? '',
         storeCount: (j['storeCount'] as num?)?.toInt() ?? 0,
+        archived: j['archived'] == true,
       );
 }
 

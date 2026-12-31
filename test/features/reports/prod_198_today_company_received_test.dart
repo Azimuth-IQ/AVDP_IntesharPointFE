@@ -130,6 +130,18 @@ void main() {
     expect(find.text('—'), findsWidgets);
   });
 
+  testWidgets('PROD-191: a retired shop that still holds balance is marked', (tester) async {
+    final s = ReportsServer((path, q) => path == Endpoints.reportsBalances
+        ? pageOf([
+            {'entityId': 'p1', 'name': 'شكيب1', 'tier': 'STORE', 'available': 75000, 'archived': true},
+            {'entityId': 'p2', 'name': 'شكيب1', 'tier': 'STORE', 'available': 0},
+          ])
+        : null);
+    await openReports(tester, s, type: EntityType.INTESHAR, name: 'Inteshar Point', lang: 'ar');
+    expect(find.text('شكيب1 · مؤرشفة'), findsOneWidget);
+    expect(find.text('شكيب1'), findsOneWidget);
+  });
+
   test('received = left + spent + given on', () {
     num? got(String tier) =>
         BalanceRosterRow(tier: tier, available: 60, ordersSpent: 30, grantsOut: 10).received;

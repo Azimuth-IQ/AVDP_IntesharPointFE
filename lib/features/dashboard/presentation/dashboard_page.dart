@@ -1124,20 +1124,27 @@ class _BalanceCard extends ConsumerWidget {
                         style:
                             IntesharType.overline(color: cs.onSurfaceVariant)),
                     const SizedBox(height: IntesharSpacing.xs),
-                    Text(
-                      Formatters.iqd(balance.available.round()),
-                      style: IntesharType.codec(
-                        size: 32,
-                        w: FontWeight.w900,
-                        color: cs.onSurface,
-                        letterSpacing: -0.8,
-                        height: 1,
+                    // One line at any width: on a phone the number was cut in two («2,596,00» over «0 د.ع»).
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: AlignmentDirectional.centerStart,
+                      child: Text(
+                        Formatters.iqd(balance.available.round()),
+                        maxLines: 1,
+                        style: IntesharType.codec(
+                          size: 32,
+                          w: FontWeight.w900,
+                          color: cs.onSurface,
+                          letterSpacing: -0.8,
+                          height: 1,
+                        ),
                       ),
                     ),
                   ],
                 ),
               ),
-              if (showTransfer)
+              if (showTransfer) ...[
+                const SizedBox(width: IntesharSpacing.md),
                 FilledButton.icon(
                   style: FilledButton.styleFrom(
                     backgroundColor: cs.onSurface,
@@ -1147,6 +1154,7 @@ class _BalanceCard extends ConsumerWidget {
                   icon: const Icon(Icons.north_east, size: 16),
                   label: Text(ar ? 'تحويل رصيد' : 'Transfer'),
                 ),
+              ],
             ],
           ),
           if (showBreakdown) ...[

@@ -339,6 +339,8 @@ class _TransfersPageState extends ConsumerState<TransfersPage> {
                     repository: EntityRepository(ref.read(apiClientProvider)),
                     title: s.pickAccount,
                     types: const [EntityType.AGENT2, EntityType.STORE],
+                    // PROD-191: balance can be stuck on an archived shop; HQ is the one who gets it back.
+                    withArchived: true,
                   );
                   if (picked == null) return;
                   setD(() {

@@ -75,6 +75,21 @@ void main() {
     expect(find.textContaining('Ready to delete'), findsOneWidget);
   });
 
+  // PROD-191 (Ammar, 31 Dec): 14,996,250 IQD was sent to an archived shop. Deleting the shop would lose it for the agent.
+  testWidgets('a shop with balance on it says how much and cannot be deleted', (tester) async {
+    await tester.pumpWidget(harness([
+      const ArchivedPos(id: 's3', name: 'Shakib 1', purgeable: true, balance: 14996250),
+    ]));
+    expect(purgeButton(tester, 's3').onPressed, isNull);
+    expect(find.textContaining('14,996,250'), findsOneWidget);
+    expect(find.textContaining('takes it back first'), findsOneWidget);
+  });
+
+  testWidgets('without balance nothing is said about it', (tester) async {
+    await tester.pumpWidget(harness([due]));
+    expect(find.byKey(const Key('archived-balance-s2')), findsNothing);
+  });
+
   testWidgets('deleting fires for the row that was tapped', (tester) async {
     ArchivedPos? tapped;
     await tester.pumpWidget(harness([waiting, due], onPurge: (r) => tapped = r));

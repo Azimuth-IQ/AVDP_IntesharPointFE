@@ -17,6 +17,7 @@ class _FakeApi extends ApiClient {
   _FakeApi() : super(Dio());
 
   final paths = <String>[];
+  final searches = <Map<String, dynamic>>[];
 
   Response<dynamic> _ok(String path, dynamic data) => Response(
       requestOptions: RequestOptions(path: path),
@@ -30,6 +31,17 @@ class _FakeApi extends ApiClient {
       return _ok(path, {'entityId': 'me', 'available': 1000000, 'tier': 'AGENT1'});
     }
     if (path.endsWith('/api/balance/grants')) return _ok(path, []);
+    if (path.endsWith('/api/entity/search')) {
+      searches.add(params ?? const {});
+      return _ok(path, {
+        'items': [
+          {'id': 'old', 'name': 'شكيب1', 'type': 'STORE', 'parentId': 's', 'parentName': 'الشدن', 'active': false, 'archived': true},
+          {'id': 'live', 'name': 'شكيب1', 'type': 'STORE', 'parentId': 's', 'parentName': 'الشدن', 'active': true},
+          {'id': 'off', 'name': 'محل متوقف', 'type': 'STORE', 'parentId': 's', 'parentName': 'الشدن', 'active': false},
+        ],
+        'hasMore': false,
+      });
+    }
     return _ok(path, {'items': [], 'hasMore': false});
   }
 }
@@ -77,6 +89,18 @@ void main() {
     expect(find.byKey(const Key('transfer-new')), findsNothing);
     expect(api.paths.where((p) => p.contains('/reports/balances')), isEmpty,
         reason: 'HQ would load every account in the system');
+  });
+
+  // PROD-191 (Ammar, 31 Dec): balance sat on an archived shop with the name of a live one. HQ has to find it here.
+  testWidgets('HQ finds an archived shop too, and can tell it from the live one', (tester) async {
+    final api = await _open(tester, EntityType.INTESHAR);
+    await tester.tap(find.byKey(const Key('takeback-button')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('takeback-pick')));
+    await tester.pumpAndSettle();
+    expect(api.searches.single['withArchived'], isTrue);
+    expect(find.textContaining('Archived'), findsOneWidget);
+    expect(find.textContaining('Disabled'), findsOneWidget, reason: 'a shop that is only stopped is still called that');
   });
 
   testWidgets('a main agent: sends balance, cannot take it back', (tester) async {

@@ -385,6 +385,7 @@ class _ReportsPageState extends ConsumerState<ReportsPage> {
     // so a Main Agent gets one too, scoped to its OWN subtree (HQ sees everyone).
     final selfLabel = _RS.of(context).self;
     final allLabel = _RS.of(context).everyone;
+    final archivedLabel = Localizations.localeOf(context).languageCode == 'ar' ? 'مؤرشفة' : 'Archived';
     final me = _me;
     if (_isHq) {
       try {
@@ -405,11 +406,11 @@ class _ReportsPageState extends ConsumerState<ReportsPage> {
       // Main Agent reaches ITS shops (grandchildren) through the search button.
       try {
         final children = await EntityRepository(ref.read(apiClientProvider))
-            .children(me.id, size: 200);
+            .children(me.id, size: 200, withArchived: true); // PROD-191: a retired shop's past sales stay readable
         _pickables = [
           if (me.type == EntityType.AGENT1) (_allKey, allLabel),
           (me.id, '$selfLabel · ${me.meta.name}'),
-          ...children.items.map((e) => (e.id, e.label)),
+          ...children.items.map((e) => (e.id, e.archived ? '${e.label} · $archivedLabel' : e.label)),
         ];
       } catch (_) {}
     }
@@ -1051,6 +1052,7 @@ class _ReportsPageState extends ConsumerState<ReportsPage> {
       context,
       repository: EntityRepository(ref.read(apiClientProvider)),
       title: _RS.of(context).viewFor,
+      withArchived: true,
     );
     if (picked == null || !mounted) return;
     setState(() {

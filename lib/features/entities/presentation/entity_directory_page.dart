@@ -233,6 +233,7 @@ class _EntityDirectoryPageState extends ConsumerState<EntityDirectoryPage> {
       final res = await _repo.search(
         q: _query,
         types: _typeFilter == null ? null : [_typeFilter!],
+        withArchived: true, // PROD-191: this is the list of all accounts; an archived shop is named as such
         page: next,
         size: _listPageSize,
       );
@@ -331,7 +332,7 @@ class _EntityDirectoryPageState extends ConsumerState<EntityDirectoryPage> {
     setState(() => _loadingNodes.add(parentId));
     try {
       final nextPage = more ? (_page[parentId] ?? 0) + 1 : 0;
-      final res = await _repo.children(parentId, page: nextPage);
+      final res = await _repo.children(parentId, page: nextPage, withArchived: true);
       if (!mounted) return false;
       setState(() {
         final current = more ? (_children[parentId] ?? const []) : const <EntitySummaryRow>[];
@@ -1412,6 +1413,7 @@ class _EntityRowTile extends ConsumerWidget {
   String _subtitle(AppLocalizations l, bool ar) {
     final locale = ar ? 'ar' : 'en';
     final parts = <String>[localizedEntityTypeLabel(entity.type, l)];
+    if (entity.archived) parts.add(ar ? 'مؤرشفة' : 'Archived'); // PROD-191
     if (breadcrumb.isNotEmpty) parts.add(breadcrumb);
     if (listMode) {
       if (entity.userCount > 0) {

@@ -442,5 +442,28 @@ void main() {
       expect(api.calls.single, isNot(contains('q=')));
       expect(api.calls.single, isNot(contains('type=')));
     });
+
+    // PROD-191 (Ammar, 31 Dec): the recipient box listed an archived shop beside the live one of the same name.
+    test('archived shops come only where a page asks for them', () async {
+      final api = _FakeApi();
+      await EntityRepository(api).children('me');
+      await EntityRepository(api).search(q: 'شكيب');
+      expect(api.calls.join(' '), isNot(contains('withArchived')));
+
+      api.calls.clear();
+      await EntityRepository(api).children('me', withArchived: true);
+      await EntityRepository(api).search(q: 'شكيب', withArchived: true);
+      expect(api.calls, everyElement(contains('withArchived=true')));
+    });
+
+    testWidgets('a new transfer never asks for archived shops', (tester) async {
+      final api = await _open(tester, const TransfersPage());
+      await tester.tap(find.byKey(const Key('transfer-new')));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const Key('transfer-search')), 'ورود');
+      await tester.pumpAndSettle(const Duration(seconds: 1));
+      expect(api.callsTo('/api/entity/children'), isNotEmpty);
+      expect(api.calls.join(' '), isNot(contains('withArchived')));
+    });
   });
 }

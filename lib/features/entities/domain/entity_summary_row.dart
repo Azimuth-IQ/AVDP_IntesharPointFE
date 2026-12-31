@@ -15,6 +15,8 @@ class EntitySummaryRow {
   final int userCount;
   final String slogan;
   final List<String> governorates; // governorate codes the entity operates in
+  /// PROD-191: retired and waiting to be deleted. Only listed where a page asks for archived shops too.
+  final bool archived;
   final bool active; // resolved server-side (legacy null → active)
   /// PROD-077: a shop's owner — name and phone (its POS sign-in phone). Shops only; empty otherwise.
   final String ownerName;
@@ -32,6 +34,7 @@ class EntitySummaryRow {
     this.slogan = '',
     this.governorates = const [],
     this.active = true,
+    this.archived = false,
     this.ownerName = '',
     this.ownerPhone = '',
   });
@@ -56,6 +59,7 @@ class EntitySummaryRow {
         slogan: j['slogan'] as String? ?? '',
         governorates: (j['governorates'] as List<dynamic>?)?.cast<String>() ?? const [],
         active: j['active'] as bool? ?? true,
+        archived: j['archived'] as bool? ?? false,
         ownerName: j['ownerName'] as String? ?? '',
         ownerPhone: j['ownerPhone'] as String? ?? '',
       );

@@ -18,6 +18,9 @@ class ArchivedPos {
   final int daysRemaining;
   final bool purgeable;
 
+  /// PROD-191: the balance still on it. HQ takes it back before the shop can be deleted for good.
+  final num balance;
+
   const ArchivedPos({
     required this.id,
     required this.name,
@@ -30,7 +33,10 @@ class ArchivedPos {
     this.archivedBy,
     this.daysRemaining = 0,
     this.purgeable = false,
+    this.balance = 0,
   });
+
+  bool get hasBalance => balance > 0.0001;
 
   factory ArchivedPos.fromJson(Map<String, dynamic> j) => ArchivedPos(
         id: j['id'] as String? ?? '',
@@ -46,6 +52,7 @@ class ArchivedPos {
         archivedBy: j['archivedBy'] as String?,
         daysRemaining: (j['daysRemaining'] as num?)?.toInt() ?? 0,
         purgeable: j['purgeable'] as bool? ?? false,
+        balance: j['balance'] as num? ?? 0,
       );
 }
 

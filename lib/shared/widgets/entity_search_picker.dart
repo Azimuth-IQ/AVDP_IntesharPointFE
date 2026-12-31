@@ -14,13 +14,15 @@ import 'package:inteshar/features/entities/domain/entity_type.dart';
 /// scoped server-side); tapping a row returns it, dismissing returns null.
 ///
 /// [types] narrows the picker to given tiers (e.g. agents only);
-/// [where] applies an extra client-side row filter (e.g. exclude self).
+/// [where] applies an extra client-side row filter (e.g. exclude self);
+/// [withArchived] lists archived shops too, named as such (PROD-191).
 Future<EntitySummaryRow?> showEntitySearchPicker(
   BuildContext context, {
   required EntityRepository repository,
   String? title,
   List<EntityType>? types,
   bool Function(EntitySummaryRow row)? where,
+  bool withArchived = false,
 }) {
   return showDialog<EntitySummaryRow>(
     context: context,
@@ -29,6 +31,7 @@ Future<EntitySummaryRow?> showEntitySearchPicker(
       title: title,
       types: types,
       where: where,
+      withArchived: withArchived,
     ),
   );
 }
@@ -46,6 +49,7 @@ class _PS {
   String get retry => p('Retry', 'إعادة المحاولة');
   String get cancel => p('Cancel', 'إلغاء');
   String get inactive => p('Disabled', 'معطّل');
+  String get archived => p('Archived', 'مؤرشفة');
 }
 
 /// Inline, server-searched multi-select entity list (B-023 P1) — the shared
@@ -241,12 +245,14 @@ class _EntitySearchDialog extends StatefulWidget {
     this.title,
     this.types,
     this.where,
+    this.withArchived = false,
   });
 
   final EntityRepository repository;
   final String? title;
   final List<EntityType>? types;
   final bool Function(EntitySummaryRow row)? where;
+  final bool withArchived;
 
   @override
   State<_EntitySearchDialog> createState() => _EntitySearchDialogState();
@@ -294,7 +300,7 @@ class _EntitySearchDialogState extends State<_EntitySearchDialog> {
     });
     try {
       final page =
-          await widget.repository.search(q: _query, types: widget.types);
+          await widget.repository.search(q: _query, types: widget.types, withArchived: widget.withArchived);
       if (!mounted) return;
       setState(() {
         _rows
@@ -320,7 +326,7 @@ class _EntitySearchDialogState extends State<_EntitySearchDialog> {
     try {
       final next = _page + 1;
       final page = await widget.repository
-          .search(q: _query, types: widget.types, page: next);
+          .search(q: _query, types: widget.types, withArchived: widget.withArchived, page: next);
       if (!mounted) return;
       setState(() {
         _rows.addAll(_filtered(page.items));
@@ -414,7 +420,7 @@ class _EntitySearchDialogState extends State<_EntitySearchDialog> {
           r.type.labelFor(Localizations.localeOf(context).languageCode == 'ar'),
           if (r.ownerLine.isNotEmpty) r.ownerLine, // PROD-077
           if (r.parentName.isNotEmpty) r.parentName,
-          if (!r.active) s.inactive,
+          if (r.archived) s.archived else if (!r.active) s.inactive,
         ].join(' · ');
         return ListTile(
           dense: true,

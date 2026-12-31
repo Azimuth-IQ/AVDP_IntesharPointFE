@@ -68,10 +68,12 @@ class EntityRepository {
   Future<Paged<EntitySummaryRow>> search({
     String? q,
     List<EntityType>? types,
+    bool withArchived = false,
     int page = 0,
     int size = pageSize,
   }) async {
     final params = <String, dynamic>{'page': page, 'size': size};
+    if (withArchived) params['withArchived'] = true; // PROD-191: archived shops are left out unless asked for
     if (q != null && q.trim().isNotEmpty) params['q'] = q.trim();
     if (types != null && types.isNotEmpty) {
       params['type'] = types.map((t) => t.name).join(',');
@@ -94,8 +96,10 @@ class EntityRepository {
     int size = pageSize,
     String? q,
     List<EntityType>? types,
+    bool withArchived = false,
   }) async {
     final params = <String, dynamic>{'parentId': parentId, 'page': page, 'size': size};
+    if (withArchived) params['withArchived'] = true; // PROD-191
     if (q != null && q.trim().isNotEmpty) params['q'] = q.trim();
     if (types != null && types.isNotEmpty) params['type'] = types.map((t) => t.name).join(',');
     final response = await _api.get(Endpoints.entityChildren, params: params);

@@ -7,6 +7,7 @@ import 'package:inteshar/core/files/report_export.dart';
 import 'package:inteshar/core/geo/governorates.dart';
 import 'package:inteshar/core/utils/formatters.dart';
 import 'package:inteshar/features/entities/presentation/confirm_code_dialog.dart';
+import 'package:inteshar/features/pricing/data/pricing_repository.dart';
 import 'package:inteshar/features/pos_admin/data/pos_admin_repository.dart';
 import 'package:inteshar/features/pos_admin/domain/archived_pos.dart';
 import 'package:inteshar/shared/widgets/design_system.dart';
@@ -117,6 +118,10 @@ Future<String?> showArchivePosDialog(
 }) async {
   final repo = PosAdminRepository(ref.read(apiClientProvider));
   var downloaded = false;
+  // PROD-191: what is still on the shop, said before it is archived. Unknown is left unsaid.
+  final Future<num> balance = PricingRepository(ref.read(apiClientProvider))
+      .balance(entityId: storeId)
+      .then<num>((b) => b.available, onError: (_) => 0);
 
   final proceed = await showDialog<bool>(
     context: context,
@@ -161,6 +166,24 @@ Future<String?> showArchivePosDialog(
                       'Its data is kept for $retentionDays days, after which it can '
                       'be deleted permanently.',
                 )),
+                FutureBuilder<num>(
+                  future: balance,
+                  builder: (ctx, snap) => (snap.data ?? 0) <= 0
+                      ? const SizedBox.shrink()
+                      : Padding(
+                          padding: const EdgeInsets.only(top: IntesharSpacing.md),
+                          child: Text(
+                            _t(
+                              ctx,
+                              'عليها رصيد ${Formatters.iqd(snap.data!.round())}. يبقى عليها بعد الأرشفة حتى تسحبه الإدارة.',
+                              'It still has a balance of ${Formatters.iqd(snap.data!.round())}. '
+                                  'The balance stays on it until headquarters takes it back.',
+                            ),
+                            key: const Key('archiveBalance'),
+                            style: IntesharType.sans(14, color: cs.error, w: IntesharWeight.semibold),
+                          ),
+                        ),
+                ),
                 const SizedBox(height: IntesharSpacing.lg),
                 Container(
                   padding: const EdgeInsets.all(IntesharSpacing.md),
@@ -555,6 +578,19 @@ class PosArchiveList extends StatelessWidget {
                   .bodySmall
                   ?.copyWith(color: cs.onSurfaceVariant)),
         ],
+        if (row.hasBalance) ...[
+          const SizedBox(height: IntesharSpacing.xs),
+          Text(
+            _t(
+              context,
+              'عليها رصيد ${Formatters.iqd(row.balance.ceil())}. تسحبه الإدارة أولاً، ثم يمكن حذفها.',
+              'Balance on it: ${Formatters.iqd(row.balance.ceil())}. '
+                  'Headquarters takes it back first, then it can be deleted.',
+            ),
+            key: Key('archived-balance-${row.id}'),
+            style: IntesharType.sans(13, color: cs.error, w: IntesharWeight.semibold),
+          ),
+        ],
         const SizedBox(height: IntesharSpacing.sm2),
         Wrap(spacing: IntesharSpacing.sm, runSpacing: 6, children: [
           // Restore leads: it is the reason most people open this screen, and it
@@ -577,12 +613,13 @@ class PosArchiveList extends StatelessWidget {
           FilledButton.icon(
             key: Key('purge-${row.id}'),
             style: FilledButton.styleFrom(
-              backgroundColor: row.purgeable ? cs.error : cs.surfaceContainerHighest,
-              foregroundColor: row.purgeable ? cs.onError : cs.onSurfaceVariant,
+              backgroundColor: row.purgeable && !row.hasBalance ? cs.error : cs.surfaceContainerHighest,
+              foregroundColor: row.purgeable && !row.hasBalance ? cs.onError : cs.onSurfaceVariant,
             ),
             // Disabled with the countdown visible above, rather than hidden: the
             // operator can see the action exists and when it becomes available.
-            onPressed: (!row.purgeable || busy) ? null : () => onPurge(row),
+            // PROD-191: and shut while there is balance on it, with the reason in the line above.
+            onPressed: (!row.purgeable || row.hasBalance || busy) ? null : () => onPurge(row),
             icon: const Icon(Icons.delete_forever_outlined, size: 16),
             label: Text(_t(context, 'حذف نهائي', 'Delete permanently')),
           ),

@@ -9,24 +9,21 @@ String _fmtTs(DateTime t) =>
     '${t.year}-${t.month.toString().padLeft(2, '0')}-${t.day.toString().padLeft(2, '0')} '
     '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
 
-/// Whether the PIN or serial the QR carries is already printed as text on this receipt.
+/// Whether the PIN or serial the QR carries is already printed as text on this receipt. Only for printers that take text
+/// and can't draw a QR ([buildVoucherReceiptText]): without its content there the customer would get no code at all.
 bool qrValueAlreadyPrinted(VoucherTemplate t, {required String pin, required String serial}) {
   final payload = t.qrPayload(pin: pin, serial: serial);
   return (t.showPin && pin.isNotEmpty && payload.contains(pin)) ||
       (t.showSerial && serial.isNotEmpty && payload.contains(serial));
 }
 
-/// The line under the QR — on paper and on the sale screen alike.
+/// The line under the QR, on paper, on the sale screen and in HQ's preview alike: HQ's redeem instructions, or nothing.
 ///
-/// PROD-022 (client, 2026-11-21: «يظهر الكود مرتين»): when there were no redeem instructions
-/// the QR's own content was printed under it, which is the PIN again — the code appeared twice
-/// in every category. Now: the redeem instructions if HQ wrote some; otherwise nothing, unless
-/// the receipt does not show that value anywhere else (PIN/serial hidden by the template).
-String? qrCaption(VoucherTemplate t, {required String pin, required String serial}) {
+/// Never the QR's own content. With the PIN printed it was the code twice (PROD-022, 21 Nov: «يظهر الكود مرتين»); with the
+/// PIN switched off by HQ it is what HQ doesn't want on the paper: on «Account» cards the code is a link (PROD-184, 30 Dec).
+String? qrCaption(VoucherTemplate t) {
   final instructions = t.redeemInstructions.trim();
-  if (instructions.isNotEmpty) return instructions;
-  if (qrValueAlreadyPrinted(t, pin: pin, serial: serial)) return null;
-  return t.qrPayload(pin: pin, serial: serial);
+  return instructions.isEmpty ? null : instructions;
 }
 
 /// Builds a 58mm voucher receipt driven by the SKU's [VoucherTemplate] — the
@@ -164,7 +161,7 @@ Future<ReceiptBytes> buildVoucherReceipt({
     final payload = template.qrPayload(pin: pin, serial: serial);
     blocks.add(GapBlock(8));
     blocks.add(QrBlock(payload, size: 165)); // PROD-063: fitted to whole-pixel squares (a 29-square code is 145 dots)
-    final caption = qrCaption(template, pin: pin, serial: serial);
+    final caption = qrCaption(template);
     if (caption != null) blocks.add(TextBlock(caption, fontSize: 24, padBottom: 5));
   } else if (template.redeemInstructions.trim().isNotEmpty) {
     blocks.add(GapBlock(8));

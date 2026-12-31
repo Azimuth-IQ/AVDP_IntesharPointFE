@@ -272,6 +272,7 @@ class _PosHomePageState extends ConsumerState<PosHomePage> with WidgetsBindingOb
   /// and shows a thin inline progress line instead. `/product/sellable` walks
   /// every definition server-side, so this is not a quick blink.
   Future<void> _load() async {
+    if (!mounted) return; // PROD-183: the page was left (the PIN page came) while something was awaited
     final inPlace = _sellable != null;
     setState(() {
       if (inPlace) {
@@ -2104,10 +2105,10 @@ class _VoucherSheetState extends ConsumerState<_VoucherSheet> {
                         else
                           _LockedQr(label: l.posPinHidden),
                         // PROD-022: the same line as on paper — never the code a second time.
-                        if (revealed && qrCaption(t, pin: p.pin, serial: p.serialNumber) != null) ...[
+                        if (revealed && qrCaption(t) != null) ...[
                           const SizedBox(height: 8),
                           Text(
-                            qrCaption(t, pin: p.pin, serial: p.serialNumber)!,
+                            qrCaption(t)!,
                             textAlign: TextAlign.center,
                             style: IntesharType.mono(12, color: cs.onSurface, w: FontWeight.w700),
                           ),

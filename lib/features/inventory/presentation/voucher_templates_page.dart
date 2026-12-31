@@ -1705,25 +1705,15 @@ class _ReceiptPreview extends StatelessWidget {
                 size: 120,
                 backgroundColor: Colors.white,
               ),
-              // PROD-022: like the paper — the QR's content is written under it only when
-              // the PIN/serial it carries is not already printed above.
-              if (!qrValueAlreadyPrinted(template, pin: _samplePin, serial: _sampleSerial)) ...[
-                const SizedBox(height: 6),
-                Text(
-                  qrPayload,
-                  textAlign: TextAlign.center,
-                  style: IntesharType.mono(11, color: Colors.black54, letterSpacing: 0.3),
-                ),
-              ],
               const SizedBox(height: IntesharSpacing.sm),
             ],
 
-            // ── Redeem instructions ──────────────────────────────────────
-            if (template.redeemInstructions.isNotEmpty) ...[
+            // ── Redeem instructions: the only thing that stands under a QR (PROD-184) ──
+            if (qrCaption(template) case final line?) ...[
               _DashedDivider(),
               const SizedBox(height: IntesharSpacing.sm),
               Text(
-                template.redeemInstructions,
+                line,
                 textAlign: TextAlign.center,
                 style: IntesharType.mono(11, color: Colors.black87).copyWith(height: 1.5),
               ),

@@ -32,16 +32,18 @@ class _FakeApi extends ApiClient {
       );
 }
 
-Future<void> _open(WidgetTester tester, {String logo = '', String receiptLogo = '', bool shown = true, String lang = 'en'}) async {
+Future<void> _open(WidgetTester tester,
+    {String logo = '', String receiptLogo = '', bool shown = true, String lang = 'en', Map<String, dynamic> more = const {}}) async {
   tester.view.physicalSize = const Size(1400, 1000);
   tester.view.devicePixelRatio = 1.0;
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
+  await tester.pumpWidget(const SizedBox()); // a second page in one test starts afresh
   await tester.pumpWidget(ProviderScope(
     overrides: [
       apiClientProvider.overrideWithValue(_FakeApi({
         'id': 'co', 'name': 'Asiacell', 'displayOrder': 1, 'logoUrl': logo, 'receiptLogoUrl': receiptLogo,
-        'voucherTemplate': {'showCompanyLogo': shown},
+        'voucherTemplate': {'showCompanyLogo': shown, ...more},
       })),
     ],
     child: MaterialApp(
@@ -60,6 +62,18 @@ final _logo = find.byKey(const ValueKey('preview-company-logo'));
 final _off = find.byKey(const ValueKey('preview-logo-off'));
 
 void main() {
+  testWidgets('PROD-184: with the PIN switched off the code stands nowhere in the preview, as on the paper', (tester) async {
+    // The page's sample. The form names it once beside «QR example»; the rest is the preview.
+    final code = find.textContaining('7041 8823 1907');
+    await _open(tester);
+    expect(code, findsNWidgets(2), reason: 'shown: in its frame, once');
+    await _open(tester, more: {'showPin': false});
+    expect(code, findsOneWidget);
+    await _open(tester, more: {'showPin': false, 'redeemInstructions': 'امسح الرمز بكاميرا الهاتف'});
+    expect(code, findsOneWidget);
+    expect(find.text('امسح الرمز بكاميرا الهاتف'), findsWidgets);
+  });
+
   testWidgets('the receipt logo is the one shown, as on the paper', (tester) async {
     await _open(tester, logo: 'https://x/tile.jpg', receiptLogo: 'https://x/receipt.png');
     expect(tester.widget<NetPicture>(_logo).url, 'https://x/receipt.png');

@@ -34,12 +34,15 @@ class AuthAuthenticated extends AuthState {
   /// session. Empty when unresolved or for HQ.
   final BrandInfo brand;
 
-  AuthAuthenticated({required this.entity, required this.role, this.isPosUser = false, this.capabilities = const {}, this.effectiveCapabilities, this.brand = const BrandInfo()});
+  /// PROD-193: the shop switched its PIN off, so the app opens without asking.
+  final bool posLockOff;
 
-  /// The same session with another look (PROD-189).
-  AuthAuthenticated withBrand(BrandInfo b) => AuthAuthenticated(
+  AuthAuthenticated({required this.entity, required this.role, this.isPosUser = false, this.capabilities = const {}, this.effectiveCapabilities, this.brand = const BrandInfo(), this.posLockOff = false});
+
+  /// The same session with another look (PROD-189), or with the PIN switched off or on (PROD-193).
+  AuthAuthenticated copyWith({BrandInfo? brand, bool? posLockOff}) => AuthAuthenticated(
       entity: entity, role: role, isPosUser: isPosUser, capabilities: capabilities,
-      effectiveCapabilities: effectiveCapabilities, brand: b);
+      effectiveCapabilities: effectiveCapabilities, brand: brand ?? this.brand, posLockOff: posLockOff ?? this.posLockOff);
 
   String get homeRoute {
     if (isPosUser) return '/pos/home';
@@ -173,21 +176,22 @@ class AuthController extends AsyncNotifier<AuthState> {
       }
     }
     try {
-      final phone = await sessionStorage.getCurrentPhone() ?? '';
-      // UX-156: liveUsers — an archived account must never resolve a session.
-      final user = entity.liveUsers.where((u) => u.phone == phone).firstOrNull;
+      final user = _userOf(entity, await sessionStorage.getCurrentPhone());
       final role = user?.role ?? UserRole.ADMIN;
       // POS-user quota model: a POS is any USER flagged isPos (on any entity). Backward-compatible
       // with the legacy rule (a USER on a STORE) so existing store logins still route to /pos.
       final isPosUser = (user?.isPos ?? false) || (role == UserRole.USER && entity.type == EntityType.STORE);
       final brand = offline ? await _rememberedBrand() : await _loadBrand(api);
-      return AuthAuthenticated(entity: entity, role: role, isPosUser: isPosUser, capabilities: user?.capabilities ?? const {}, effectiveCapabilities: entity.effectiveCapabilities, brand: brand);
+      return AuthAuthenticated(entity: entity, role: role, isPosUser: isPosUser, capabilities: user?.capabilities ?? const {}, effectiveCapabilities: entity.effectiveCapabilities, brand: brand, posLockOff: user?.posLockOff ?? false);
     } catch (e) {
       debugPrint('[AUTH] error: $e');
       await sessionStorage.clear();
       return AuthUnauthenticated();
     }
   }
+
+  /// UX-156: liveUsers — an archived account must never resolve a session.
+  static EntityUser? _userOf(Entity entity, String? phone) => entity.liveUsers.where((u) => u.phone == phone).firstOrNull;
 
   /// PROD-081: the brand this device last showed, for an offline start (no request that would only time out).
   Future<BrandInfo> _rememberedBrand() async {
@@ -245,7 +249,7 @@ class AuthController extends AsyncNotifier<AuthState> {
       state = AsyncValue.data(AuthUnauthenticated());
       return const LoginFailed('Could not find entity for this user');
     }
-    final user = found.liveUsers.where((u) => u.phone == phone).firstOrNull;
+    final user = _userOf(found, phone);
     if (user == null) {
       state = AsyncValue.data(AuthUnauthenticated());
       return const LoginFailed('Could not find entity for this user');
@@ -260,7 +264,7 @@ class AuthController extends AsyncNotifier<AuthState> {
     final brand = await _loadBrand(api);
     state = AsyncValue.data(AuthAuthenticated(
         entity: found, role: foundRole, isPosUser: isPosUser, capabilities: foundCaps,
-        effectiveCapabilities: found.effectiveCapabilities, brand: brand));
+        effectiveCapabilities: found.effectiveCapabilities, brand: brand, posLockOff: user.posLockOff));
     return const LoginDone();
   }
 
@@ -338,6 +342,7 @@ class AuthController extends AsyncNotifier<AuthState> {
       final json = await EntityRepository(api).meJson();
       final entity = Entity.fromJson(json);
       unawaited(sessionStorage.setLastMe(json).catchError((_) {}));
+      final user = _userOf(entity, await sessionStorage.getCurrentPhone());
       final brand = await _loadBrand(api, fallback: auth.brand);
       state = AsyncValue.data(AuthAuthenticated(
         entity: entity,
@@ -346,10 +351,19 @@ class AuthController extends AsyncNotifier<AuthState> {
         capabilities: auth.capabilities,
         effectiveCapabilities: entity.effectiveCapabilities,
         brand: brand,
+        posLockOff: user?.posLockOff ?? auth.posLockOff,
       ));
     } catch (_) {
       // Keep the current session on a transient failure.
     }
+  }
+
+  /// PROD-193: the shop switched its PIN off or on. The app goes by it at once; [refresh] renews the saved account.
+  Future<void> posLockChanged({required bool off}) async {
+    final auth = state.valueOrNull;
+    if (auth is! AuthAuthenticated) return;
+    state = AsyncValue.data(auth.copyWith(posLockOff: off));
+    await refresh();
   }
 
   /// When the look and the banners were last asked for; null after a start without the network.
@@ -370,7 +384,7 @@ class AuthController extends AsyncNotifier<AuthState> {
     final brand = await _loadBrand(ref.read(apiClientProvider), fallback: auth.brand);
     final now = state.valueOrNull;
     if (now is! AuthAuthenticated || now.entity.id != auth.entity.id || brand.sameAs(now.brand)) return;
-    state = AsyncValue.data(now.withBrand(brand));
+    state = AsyncValue.data(now.copyWith(brand: brand));
   }
 
   /// For tests: as if the banners had been read [age] ago.

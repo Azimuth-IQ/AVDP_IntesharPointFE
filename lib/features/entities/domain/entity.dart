@@ -262,6 +262,9 @@ class EntityUser {
   /// [EntityRepository.updateUser] only, and an entity save never changes it.
   final List<String>? hiddenFeatures;
 
+  /// PROD-193: the shop switched its PIN off. Read-only here, like the PIN itself: only the shop's own app changes it.
+  final bool posLockOff;
+
   bool get isArchived => archivedAt != null;
 
   const EntityUser({
@@ -278,6 +281,7 @@ class EntityUser {
     this.archivedAt,
     this.archivedBy = '',
     this.hiddenFeatures,
+    this.posLockOff = false,
   });
 
   factory EntityUser.fromJson(Map<String, dynamic> j) => EntityUser(
@@ -294,6 +298,7 @@ class EntityUser {
     archivedAt: DateTime.tryParse(j['archivedAt'] as String? ?? ''),
     archivedBy: j['archivedBy'] as String? ?? '',
     hiddenFeatures: (j['hiddenFeatures'] as List<dynamic>?)?.map((e) => e.toString()).toList(),
+    posLockOff: j['posLockOff'] as bool? ?? false,
   );
 
   Map<String, dynamic> toJson() {
@@ -322,6 +327,7 @@ class EntityUser {
     archivedAt: archivedAt,
     archivedBy: archivedBy,
     hiddenFeatures: hiddenFeatures ?? this.hiddenFeatures,
+    posLockOff: posLockOff,
   );
 }
 

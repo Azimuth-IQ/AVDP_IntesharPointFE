@@ -12,22 +12,21 @@ class PosPinRepository {
   final ApiClient _api;
   PosPinRepository(this._api);
 
-  /// Sets or changes the POS PIN.
-  ///
-  /// Pass [currentPin] when changing an existing PIN so the backend can
-  /// authenticate the change. On first setup [currentPin] is omitted.
-  /// Throws [ApiException] on any backend error; rethrows network errors.
-  Future<void> setPin(String pin, {String? currentPin}) async {
-    final response = await _api.post(
-      Endpoints.authSetPin,
-      data: {
-        'pin': pin,
-        // ignore: use_null_aware_elements
-        if (currentPin != null) 'currentPin': currentPin,
-      },
-    );
+  /// Sets the login's first POS PIN. Throws [ApiException] on any backend error; rethrows network errors.
+  Future<void> setPin(String pin) async {
+    final response = await _api.post(Endpoints.authSetPin, data: {'pin': pin});
     _api.unwrap(response, (_) => null);
   }
+
+  /// PROD-193: [pin] instead of [current]. A wrong [current] counts as a try and is answered as in [verifyPin].
+  Future<PinVerifyResult> changePin(String current, String pin) =>
+      _checked(Endpoints.authSetPin, {'pin': pin, 'currentPin': current});
+
+  /// PROD-193: the app no longer asks for the PIN. It takes the PIN itself, answered as in [verifyPin].
+  Future<PinVerifyResult> lockOff(String pin) => _checked(Endpoints.posLockOff, {'pin': pin});
+
+  /// PROD-193: the app asks for the PIN again.
+  Future<void> lockOn() async => _api.unwrap(await _api.post(Endpoints.posLockOn), (_) => null);
 
   /// Verifies the POS PIN for the signed-in user.
   ///
@@ -39,12 +38,11 @@ class PosPinRepository {
   /// **Throws [ApiException] with `statusCode == 409`** when no PIN has been set
   /// yet — callers should catch this and redirect to the setup flow. Any other
   /// error (network failure, 5xx) is rethrown.
-  Future<PinVerifyResult> verifyPin(String pin) async {
+  Future<PinVerifyResult> verifyPin(String pin) => _checked(Endpoints.authVerifyPin, {'pin': pin});
+
+  Future<PinVerifyResult> _checked(String path, Map<String, String> body) async {
     try {
-      final response = await _api.post(
-        Endpoints.authVerifyPin,
-        data: {'pin': pin},
-      );
+      final response = await _api.post(path, data: body);
       final data = _api.unwrap<dynamic>(response, (d) => d);
       // An older backend answers with the bare string "ok" — a 200 must still
       // unlock, never dead-end the terminal on a payload it doesn't recognise.

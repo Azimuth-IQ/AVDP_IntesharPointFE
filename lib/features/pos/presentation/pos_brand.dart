@@ -78,6 +78,39 @@ class PosBrandMark extends ConsumerWidget {
   }
 }
 
+/// The page a shop stands at before it sells: the PIN lock, or its first PIN. The shop's brand on top (beside it on a
+/// wide screen), [child] under it. «Back» does not close the app here (PROD-192).
+class PosGatePage extends StatelessWidget {
+  const PosGatePage({super.key, required this.child});
+
+  final Widget child;
+
+  /// A wide screen has a keyboard and shows a field; a handheld shows the number pad.
+  static bool wide(BuildContext context) => MediaQuery.of(context).size.width > 700;
+
+  @override
+  Widget build(BuildContext context) {
+    final form = Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 460), child: child));
+    return PopScope(
+      canPop: false,
+      child: Scaffold(
+        backgroundColor: Theme.of(context).colorScheme.surface,
+        body: SafeArea(
+          child: wide(context)
+              ? Row(children: [
+                  const Expanded(child: PosBrandHero(wide: true)),
+                  Expanded(child: Center(child: SingleChildScrollView(padding: const EdgeInsets.all(32), child: form))),
+                ])
+              : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  const PosBrandHero(key: ValueKey('pos-gate-band'), wide: false),
+                  Expanded(child: SingleChildScrollView(padding: const EdgeInsets.fromLTRB(24, 28, 24, 24), child: form)),
+                ]),
+        ),
+      ),
+    );
+  }
+}
+
 /// The full-bleed brand hero shown on the POS PIN lock/setup screens. Renders on
 /// the agent's primary colour (via the theme) with the agent logo + shop name —
 /// no Inteshar star or "Inteshar Platform" wordmark.

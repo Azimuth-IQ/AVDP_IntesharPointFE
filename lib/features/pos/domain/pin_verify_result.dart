@@ -64,7 +64,7 @@ class PinVerifyResult {
 
 /// Turns a [PinVerifyResult] into the sentence an operator should read.
 ///
-/// Shared by the lock screen and the bulk-sale confirm pad: the three failures
+/// Shared by the lock screen and the PIN's settings (PROD-193): the three failures
 /// need three different reactions — try again (and here's how many tries are
 /// left), wait N seconds, or come back during opening hours — and a single
 /// "Incorrect PIN" told the operator to do the wrong thing in two of the three.

@@ -178,72 +178,25 @@ class _PosPinLockPageState extends ConsumerState<PosPinLockPage> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    final isWide = MediaQuery.of(context).size.width > 700;
-    // The handheld gets the pad (no OS keyboard covering half a 5" screen, and
-    // digits big enough for a thumb); a desktop/web session keeps the field,
-    // where a hardware keyboard is the natural input.
-    final usePad = !isWide;
-
-    final body = isWide
-        ? Row(
-            children: [
-              const Expanded(child: PosBrandHero(wide: true)),
-              Expanded(
-                child: Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 460),
-                    child: SingleChildScrollView(
-                      padding: const EdgeInsets.all(32),
-                      child: _buildContent(cs, usePad),
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          )
-        : Column(
-            children: [
-              const PosBrandHero(wide: false),
-              Expanded(
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.fromLTRB(24, 28, 24, 24),
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 460),
-                    child: Center(child: _buildContent(cs, usePad)),
-                  ),
-                ),
-              ),
-            ],
-          );
-
-    return PopScope(
-      canPop: false, // PROD-192: a swipe from the side does not close the app
-      child: Scaffold(
-        backgroundColor: cs.surface,
-        body: SafeArea(child: body),
-      ),
-    );
-  }
-
-  Widget _buildContent(ColorScheme cs, bool usePad) {
-    return _LockForm(
-      pinCtrl: _pinCtrl,
-      obscure: _obscure,
-      onToggleObscure: () => setState(() => _obscure = !_obscure),
-      loading: _loading,
-      error: _error,
-      cs: cs,
-      usePad: usePad,
-      onDigit: _onDigit,
-      onBackspace: _onBackspace,
-      onSubmit: _submit,
-      onSignOut: _signOut,
-    );
-  }
+  Widget build(BuildContext context) => PosGatePage(
+        child: _LockForm(
+          pinCtrl: _pinCtrl,
+          obscure: _obscure,
+          onToggleObscure: () => setState(() => _obscure = !_obscure),
+          loading: _loading,
+          error: _error,
+          cs: Theme.of(context).colorScheme,
+          // The handheld gets the pad (no OS keyboard covering half a 5" screen, and
+          // digits big enough for a thumb); a desktop/web session keeps the field,
+          // where a hardware keyboard is the natural input.
+          usePad: !PosGatePage.wide(context),
+          onDigit: _onDigit,
+          onBackspace: _onBackspace,
+          onSubmit: _submit,
+          onSignOut: _signOut,
+        ),
+      );
 }
-
 
 // ── Lock form ────────────────────────────────────────────────────────────────
 

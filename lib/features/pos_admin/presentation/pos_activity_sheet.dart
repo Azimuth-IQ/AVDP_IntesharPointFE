@@ -54,6 +54,8 @@ class _A {
         'PIN_CHANGED' => p('PIN changed', 'تغيير الرمز'),
         'PASSWORD_RESET' => p('Password reset by a manager', 'إعادة تعيين كلمة المرور من المدير'),
         'PIN_RESET' => p('PIN reset by a manager', 'إعادة تعيين الرمز من المدير'),
+        'LOCK_OFF' => p('PIN switched off by the shop', 'أوقف المتجر طلب الرمز'), // PROD-193
+        'LOCK_ON' => p('PIN switched on by the shop', 'فعّل المتجر طلب الرمز'),
         'STOPPED' => p('Stopped', 'إيقاف'),
         'STARTED' => p('Started', 'تفعيل'),
         'BALANCE_IN' => p('Balance received', 'تحويل رصيد'),
@@ -202,6 +204,8 @@ class _PosActivityViewState extends ConsumerState<PosActivityView> {
         'LOGIN' || 'PIN_UNLOCK' => Icons.login,
         'LOGOUT' => Icons.logout,
         'PASSWORD_CHANGED' || 'PASSWORD_RESET' || 'PIN_CHANGED' || 'PIN_RESET' => Icons.key_outlined,
+        'LOCK_OFF' => Icons.lock_open_outlined,
+        'LOCK_ON' => Icons.lock_outline,
         'STOPPED' => Icons.block,
         'STARTED' => Icons.check_circle_outline,
         'BALANCE_IN' => Icons.south_west,

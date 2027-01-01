@@ -6,6 +6,9 @@ class Endpoints {
   static const authRenew = '/api/auth/renew';
   static const authSetPin = '/api/auth/set-pin';
   static const authVerifyPin = '/api/auth/verify-pin';
+  // PROD-193: the shop's app stops asking for its PIN (this takes the PIN), and asks again.
+  static const posLockOff = '/api/auth/pos-lock/off';
+  static const posLockOn = '/api/auth/pos-lock/on';
   // B-054 (A8): public, rate-limited; notifies the shop's parent agent.
   static const authForgotPassword = '/api/auth/forgot-password';
 

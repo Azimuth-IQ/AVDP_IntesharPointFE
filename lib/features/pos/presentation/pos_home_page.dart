@@ -33,7 +33,6 @@ import 'package:inteshar/features/activation/presentation/activation_page.dart';
 import 'package:inteshar/features/pricing/data/pricing_repository.dart';
 import 'package:inteshar/features/pricing/domain/pricing_models.dart';
 import 'package:inteshar/features/pos/application/pos_pin_controller.dart';
-import 'package:inteshar/features/pos/domain/pin_verify_result.dart';
 import 'package:inteshar/features/pos/domain/sale_error.dart';
 import 'package:inteshar/features/pos/domain/pin_relock.dart';
 import 'package:inteshar/features/pos/domain/sold_codes_text.dart';
@@ -197,7 +196,7 @@ class _PosHomePageState extends ConsumerState<PosHomePage> with WidgetsBindingOb
       // fail loudly, and nothing on screen waits for it.
       unawaited(ref.read(printerServiceProvider.notifier).verifyConnection());
       if (since != null &&
-          posNeedsPinOnResume(pausedAt: since, resumedAt: DateTime.now(), handOff: ours)) {
+          posNeedsPinOnResume(pausedAt: since, resumedAt: DateTime.now(), handOff: ours, lockOff: _lockOff)) {
         // Away long enough — drop the unlock flag and send the operator to the PIN.
         ref.read(posUnlockedProvider.notifier).state = false;
         if (mounted) context.go('/pos/pin-lock');
@@ -229,14 +228,20 @@ class _PosHomePageState extends ConsumerState<PosHomePage> with WidgetsBindingOb
     _openCompany(null);
   }
 
+  /// PROD-193: the shop has switched its PIN off.
+  bool get _lockOff => ref.read(authStateProvider).signedIn?.posLockOff ?? false;
+
   /// If the session is not yet unlocked, redirect to the PIN lock screen and
   /// let it handle the setup vs. verify decision. If already unlocked (the
-  /// operator navigated back to home during the same session), load normally.
+  /// operator navigated back to home during the same session), or the shop wants no PIN, load normally.
   void _checkPinGate() {
     if (!mounted) return;
     if (!ref.read(posUnlockedProvider)) {
-      context.go('/pos/pin-lock');
-      return;
+      if (!_lockOff) {
+        context.go('/pos/pin-lock');
+        return;
+      }
+      ref.read(posUnlockedProvider.notifier).state = true;
     }
     _load();
     _startPolling();
@@ -1411,10 +1416,6 @@ class _VoucherSheetState extends ConsumerState<_VoucherSheet> {
   /// Result of a committed bulk sale (null until then).
   BulkDrawResult? _bulk;
 
-  /// Above this many cards the operator must re-enter the POS PIN (anti-theft on the
-  /// highest-value action — user-approved 2026-07-26).
-  static const int _pinRequiredFrom = 5;
-
   bool get _ar => Localizations.localeOf(context).languageCode == 'ar';
 
   /// True once this sheet holds a SOLD, irreversible code (single or bulk).
@@ -1524,77 +1525,8 @@ class _VoucherSheetState extends ConsumerState<_VoucherSheet> {
 
   bool get _bulkAvailable => widget.onBought == null && (_quote?.bulkEnabled ?? false) && _maxQty > 1;
 
-  /// Re-verify the POS PIN against the SERVER before a large bulk sale. Comparing locally
-  /// would be theatre — this makes the operator actually know the PIN, which is the real
-  /// control when a counter device is left unlocked. Returns false if cancelled/wrong.
-  Future<bool> _confirmPin(bool ar) async {
-    final ctrl = TextEditingController();
-    String? error;
-    final ok = await showDialog<bool>(
-      context: context,
-      barrierDismissible: false,
-      builder: (ctx) => StatefulBuilder(builder: (ctx, setD) {
-        Future<void> submit() async {
-          final pin = ctrl.text.trim();
-          if (pin.isEmpty) {
-            setD(() => error = ar ? 'أدخل الرمز' : 'Enter your PIN');
-            return;
-          }
-          try {
-            final r = await ref.read(posPinRepositoryProvider).verifyPin(pin);
-            if (!ctx.mounted) return;
-            if (r.isOk) {
-              Navigator.pop(ctx, true);
-            } else {
-              // B-065: the confirm-a-bulk-sale pad gets the same real reasons as
-              // the lock screen — "wrong PIN" on a closed shop sent the operator
-              // retyping a PIN that was never the problem.
-              setD(() => error = posPinReasonText(r, ar));
-            }
-          } catch (e) {
-            if (ctx.mounted) setD(() => error = friendlyError(e, ctx));
-          }
-        }
-
-        return AlertDialog(
-          title: Text(ar ? 'تأكيد بيع بالجملة' : 'Confirm bulk sale'),
-          content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(
-              ar
-                  ? 'بيع $_qty بطاقة. أدخل رمز نقطة البيع للمتابعة.'
-                  : 'Selling $_qty cards. Enter your POS PIN to continue.',
-              style: IntesharType.sans(14, color: Theme.of(ctx).colorScheme.onSurfaceVariant),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: ctrl,
-              autofocus: true,
-              obscureText: true,
-              keyboardType: TextInputType.number,
-              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-              maxLength: 6,
-              textAlign: TextAlign.center,
-              style: IntesharType.mono(20, color: Theme.of(ctx).colorScheme.onSurface, letterSpacing: 10),
-              decoration: InputDecoration(
-                labelText: ar ? 'رمز نقطة البيع' : 'POS PIN',
-                counterText: '',
-                errorText: error,
-              ),
-              onSubmitted: (_) => submit(),
-            ),
-          ]),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(ar ? 'إلغاء' : 'Cancel')),
-            FilledButton(onPressed: submit, child: Text(ar ? 'تأكيد' : 'Confirm')),
-          ],
-        );
-      }),
-    );
-    return ok == true;
-  }
-
   /// Sell [_qty] cards at once. Guarded by an explicit confirm (count + total, "cannot be
-  /// undone") and, from [_pinRequiredFrom] cards up, a server-verified PIN re-entry.
+  /// undone"). PROD-193: no PIN here any more, however many cards.
   Future<void> _sellBulk() async {
     final ar = Localizations.localeOf(context).languageCode == 'ar';
     final unit = _quote?.unitPrice ?? widget.sku.price.toDouble();
@@ -1619,9 +1551,6 @@ class _VoucherSheetState extends ConsumerState<_VoucherSheet> {
       ),
     );
     if (confirmed != true || !mounted) return;
-
-    if (_qty >= _pinRequiredFrom && !await _confirmPin(ar)) return;
-    if (!mounted) return;
 
     setState(() {
       _revealing = true;
@@ -2175,8 +2104,7 @@ class _VoucherSheetState extends ConsumerState<_VoucherSheet> {
   /// UX-72: type the quantity instead of stepping to it.
   ///
   /// Nothing here touches the sale: it only edits [_qty] BEFORE the operator
-  /// commits, and the same confirm dialog (+ PIN above [_pinRequiredFrom]) still
-  /// stands between this number and `/product/drawBulk`. The value is clamped to
+  /// commits, and the same confirm dialog still stands between this number and `/product/drawBulk`. The value is clamped to
   /// the server's [_maxQty] on the way in, so the pad can never ask for more
   /// than the quote allows — and the server clamps again regardless.
   Future<void> _editQty(bool ar) async {

@@ -99,6 +99,8 @@ const Map<String, (String, String)> _routes = {
   '/auth/forgot-password': ('Password help requested', 'طلب مساعدة بكلمة المرور'),
   '/auth/set-pin': ('POS PIN set', 'تعيين الرمز السري'),
   '/auth/verify-pin': ('POS unlock attempt', 'محاولة فتح نقطة البيع'),
+  '/auth/pos-lock/off': ('POS PIN switched off', 'إيقاف طلب رمز نقطة البيع'), // PROD-193
+  '/auth/pos-lock/on': ('POS PIN switched on', 'تفعيل طلب رمز نقطة البيع'),
 
   // ── selling (the events that matter most in an audit) ────────────────────
   '/product/sendforprinting': ('Voucher sold', 'بيع كرت'),

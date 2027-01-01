@@ -10,7 +10,8 @@ const posPinGrace = Duration(minutes: 5);
 ///
 /// [handOff] is a trip the app started itself (the vendor print app, Android settings, the
 /// update installer — see `HandOff`): never asks. A clock that went backwards while the app was
-/// away can't be trusted to measure the gap, so that asks.
+/// away can't be trusted to measure the gap, so that asks. With [lockOff] the shop has switched its
+/// PIN off (PROD-193): never asks.
 ///
 /// The wall clock is used on purpose: a monotonic stopwatch stops while the phone sleeps, and
 /// screen-off is exactly when it would under-count.
@@ -18,8 +19,9 @@ bool posNeedsPinOnResume({
   required DateTime pausedAt,
   required DateTime resumedAt,
   required bool handOff,
+  required bool lockOff,
 }) {
-  if (handOff) return false;
+  if (handOff || lockOff) return false;
   final away = resumedAt.difference(pausedAt);
   if (away.isNegative) return true;
   return away >= posPinGrace;

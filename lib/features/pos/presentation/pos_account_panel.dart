@@ -7,6 +7,7 @@ import 'package:inteshar/core/geo/governorates.dart';
 import 'package:inteshar/features/auth/application/auth_controller.dart';
 import 'package:inteshar/features/auth/data/auth_repository.dart';
 import 'package:inteshar/features/pos/presentation/pos_brand.dart';
+import 'package:inteshar/features/pos/presentation/pos_pin_settings.dart';
 import 'package:inteshar/l10n/app_localizations.dart';
 import 'package:inteshar/shared/widgets/brand_cta.dart';
 import 'package:inteshar/shared/widgets/design_system.dart';
@@ -16,7 +17,7 @@ import 'package:inteshar/shared/widgets/new_password_field.dart';
 
 /// الحساب (سستم A92): the shop profile — trade name, owner triple name, address,
 /// nearest landmark, governorate and login phone, all READ-ONLY for the operator
-/// (only the location confirm, password change and logout are theirs). Printer
+/// (only the location confirm, password, PIN and logout are theirs). Printer
 /// setup stays here too.
 class PosAccountPanel extends ConsumerWidget {
   final VoidCallback onOpenPrinter;
@@ -102,12 +103,25 @@ class PosAccountPanel extends ConsumerWidget {
               // UX-135: was `fromLTRB(16, 12, 16, 12)` — 16 all round is the
               // default density.
               const InkCard(child: LanguageSwitcherRow()),
+              const SizedBox(height: 12),
+              const InkCard(child: PosPinSwitch()), // PROD-193
               const SizedBox(height: 20),
               BrandCTAButton(
                 label: ar ? 'تغيير كلمة المرور' : 'Change password',
                 leading: Icons.lock_outline,
                 variant: BrandCTAVariant.outline,
                 onPressed: () => _changePasswordDialog(context, ref, phone),
+              ),
+              const SizedBox(height: 12),
+              BrandCTAButton(
+                label: ar ? 'تغيير رمز نقطة البيع' : 'Change POS PIN',
+                leading: Icons.pin_outlined,
+                variant: BrandCTAVariant.outline,
+                onPressed: () async {
+                  if (!await changePosPin(context) || !context.mounted) return;
+                  ScaffoldMessenger.of(context)
+                      .showSnackBar(SnackBar(content: Text(ar ? 'تم تغيير الرمز' : 'PIN changed')));
+                },
               ),
               const SizedBox(height: 12),
               BrandCTAButton(

@@ -20,6 +20,8 @@
 /api/auth/forgot-password
 /api/auth/login
 /api/auth/logout
+/api/auth/pos-lock/off
+/api/auth/pos-lock/on
 /api/auth/renew
 /api/auth/set-pin
 /api/auth/verify-pin

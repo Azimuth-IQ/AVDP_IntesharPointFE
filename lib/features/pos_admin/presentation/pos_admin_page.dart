@@ -179,7 +179,9 @@ class _S {
   String get close => p('Close', 'إغلاق');
   String get activate => p('Activate', 'تفعيل');
   String get deactivate => p('Deactivate', 'إيقاف');
-  String get disabled => p('Disabled', 'موقوف');
+  String get disabled => p('Stopped', 'موقوف');
+  String get onlyStopped => p('Only the stopped ones', 'الموقوفة فقط');
+  String get noStopped => p('No stopped shops', 'لا توجد نقاط موقوفة');
   // B-132: a duplicate phone gets a modal, not a snackbar.
   String get alreadyExistsTitle =>
       p('This customer already exists', 'هذا الزبون موجود بالفعل');
@@ -396,6 +398,7 @@ class _PosAdminPageState extends ConsumerState<PosAdminPage> {
   /// manager typing a name does not fire a request per keystroke.
   String _query = '';
   Timer? _searchDebounce;
+  bool _onlyStopped = false; // PROD-202
   // PROD-050: holds the starting search when the page is opened on one POS from الهيكل التنظيمي.
   late final TextEditingController _searchCtrl = TextEditingController(text: widget.initialQuery ?? '');
 
@@ -448,7 +451,8 @@ class _PosAdminPageState extends ConsumerState<PosAdminPage> {
       // PROD-107: a search covers the main agent and all its sub-agents, whichever «تابعة الى» shows.
       final searching = _query.trim().isNotEmpty;
       final listId = searching ? _searchRootId : id;
-      final first = await _repo.listPaged(entityId: listId, q: _query, size: _pageSize, tree: searching);
+      final first =
+          await _repo.listPaged(entityId: listId, q: _query, size: _pageSize, tree: searching, stopped: _onlyStopped);
       // UX-24: best-effort, and deliberately AFTER the list — a failure here must
       // cost the money column, never the shops.
       final balances = await _balancesOf(first.items);
@@ -496,7 +500,8 @@ class _PosAdminPageState extends ConsumerState<PosAdminPage> {
           q: _query,
           page: _page + 1,
           size: _pageSize,
-          tree: searching);
+          tree: searching,
+          stopped: _onlyStopped);
       // PROD-137: the balances of the rows just added; the ones already on screen keep theirs.
       final more = await _balancesOf(next.items);
       if (!mounted) return;
@@ -729,6 +734,21 @@ class _PosAdminPageState extends ConsumerState<PosAdminPage> {
               onChanged: (v) => setState(() => _selection = v),
             ),
           ]),
+          const SizedBox(height: IntesharSpacing.sm),
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: FilterChip(
+              key: const ValueKey('only-stopped'),
+              label: Text(s.onlyStopped),
+              selected: _onlyStopped,
+              onSelected: _bulkBusy
+                  ? null
+                  : (v) {
+                      setState(() => _onlyStopped = v);
+                      _load(silent: true, points: false);
+                    },
+            ),
+          ),
           if (_selection.active) ...[
             const SizedBox(height: IntesharSpacing.sm),
             SelectionBar(
@@ -747,7 +767,7 @@ class _PosAdminPageState extends ConsumerState<PosAdminPage> {
               padding: const EdgeInsets.symmetric(vertical: 40),
               child: Center(
                 child: Text(
-                  _query.isEmpty ? s.empty : s.noPosMatches,
+                  _query.isNotEmpty ? s.noPosMatches : _onlyStopped ? s.noStopped : s.empty,
                   textAlign: TextAlign.center,
                   style: IntesharType.sans(14, color: cs.onSurfaceVariant),
                 ),

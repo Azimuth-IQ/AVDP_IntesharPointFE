@@ -10,13 +10,15 @@ import 'package:inteshar/features/entities/domain/entity.dart';
 import 'package:inteshar/features/pos_admin/data/pos_admin_repository.dart';
 
 /// PROD-107 (Ammar, 16 Dec): HQ finds a shop by any part of its name, its owner's name or its phone — across every
-/// agent, main and sub — without first knowing whose shop it is. Returns the shop picked, or null.
-Future<Entity?> showShopFinder(BuildContext context) {
-  return showDialog<Entity>(context: context, builder: (_) => const _ShopFinderDialog());
+/// agent, main and sub — without first knowing whose shop it is. Returns the shop picked, or null. PROD-202: [stopped]
+/// opens it with the shops that were switched off, which need no word to be found.
+Future<Entity?> showShopFinder(BuildContext context, {bool stopped = false}) {
+  return showDialog<Entity>(context: context, builder: (_) => _ShopFinderDialog(stopped: stopped));
 }
 
 class _ShopFinderDialog extends ConsumerStatefulWidget {
-  const _ShopFinderDialog();
+  final bool stopped;
+  const _ShopFinderDialog({required this.stopped});
 
   @override
   ConsumerState<_ShopFinderDialog> createState() => _ShopFinderDialogState();
@@ -30,9 +32,16 @@ class _ShopFinderDialogState extends ConsumerState<_ShopFinderDialog> {
   bool _hasMore = false;
   Object? _error;
   int _ticket = 0;
+  late bool _stopped = widget.stopped;
 
   bool get _ar => Localizations.localeOf(context).languageCode == 'ar';
   String _t(String en, String ar) => _ar ? ar : en;
+
+  @override
+  void initState() {
+    super.initState();
+    if (_stopped) _search('');
+  }
 
   @override
   void dispose() {
@@ -49,7 +58,7 @@ class _ShopFinderDialogState extends ConsumerState<_ShopFinderDialog> {
   Future<void> _search(String v) async {
     final q = v.trim();
     final ticket = ++_ticket; // a slow answer to an older term must not overwrite a newer one
-    if (q.isEmpty) {
+    if (q.isEmpty && !_stopped) {
       setState(() { _rows = const []; _hasMore = false; _error = null; _busy = false; });
       return;
     }
@@ -57,7 +66,7 @@ class _ShopFinderDialogState extends ConsumerState<_ShopFinderDialog> {
     try {
       final me = ref.read(authStateProvider).signedIn?.entity.id ?? '';
       final page = await PosAdminRepository(ref.read(apiClientProvider))
-          .listPaged(entityId: me, q: q, size: 30, tree: true);
+          .listPaged(entityId: me, q: q, size: 30, tree: true, stopped: _stopped);
       if (!mounted || ticket != _ticket) return;
       setState(() { _rows = page.items; _hasMore = page.hasMore; _busy = false; });
     } catch (e) {
@@ -83,7 +92,7 @@ class _ShopFinderDialogState extends ConsumerState<_ShopFinderDialog> {
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           TextField(
             controller: _ctrl,
-            autofocus: true,
+            autofocus: !widget.stopped, // that list is there to be read first
             decoration: InputDecoration(
               isDense: true,
               prefixIcon: const Icon(Icons.search, size: 18),
@@ -92,6 +101,19 @@ class _ShopFinderDialogState extends ConsumerState<_ShopFinderDialog> {
             onChanged: _onChanged,
           ),
           const SizedBox(height: IntesharSpacing.sm),
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: FilterChip(
+              key: const ValueKey('only-stopped'),
+              label: Text(_t('Only the stopped ones', 'الموقوفة فقط')),
+              selected: _stopped,
+              onSelected: (v) {
+                _debounce?.cancel();
+                _stopped = v;
+                _search(_ctrl.text);
+              },
+            ),
+          ),
           if (_busy) const LinearProgressIndicator(minHeight: 2),
           if (_error != null)
             Padding(
@@ -105,7 +127,11 @@ class _ShopFinderDialogState extends ConsumerState<_ShopFinderDialog> {
                   ? Padding(
                       padding: const EdgeInsets.symmetric(vertical: 24),
                       child: Text(
-                        _ctrl.text.trim().isEmpty ? '' : (_busy ? '' : _t('No shop matches', 'لا توجد نقطة بيع مطابقة')),
+                        _busy || _error != null
+                            ? ''
+                            : _ctrl.text.trim().isNotEmpty
+                                ? _t('No shop matches', 'لا توجد نقطة بيع مطابقة')
+                                : _stopped ? _t('No stopped shops', 'لا توجد نقاط موقوفة') : '',
                         textAlign: TextAlign.center,
                         style: IntesharType.sans(13, color: cs.onSurfaceVariant),
                       ),
@@ -126,7 +152,7 @@ class _ShopFinderDialogState extends ConsumerState<_ShopFinderDialog> {
                       if (_hasMore)
                         Padding(
                           padding: const EdgeInsets.all(8),
-                          child: Text(_t('More shops match — type more of the name', 'تطابق نقاط أخرى — اكتب جزءاً أطول'),
+                          child: Text(_t('There are more — type a part of the name', 'توجد نقاط أخرى — اكتب جزءاً من الاسم'),
                               textAlign: TextAlign.center, style: IntesharType.sans(12, color: cs.onSurfaceVariant)),
                         ),
                     ]),

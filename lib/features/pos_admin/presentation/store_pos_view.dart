@@ -61,7 +61,7 @@ class _S {
   String get owner => p('Owner', 'المالك');
   String get governorate => p('Governorate', 'المحافظة');
   String get address => p('Address', 'العنوان');
-  String get disabled => p('Disabled', 'موقوف');
+  String get disabled => p('Stopped', 'موقوف');
   String get resetPin => p('Reset PIN', 'إعادة تعيين الرمز');
   String get resetPassword => p('Reset password', 'تغيير كلمة المرور');
   String get resetTotp => p('Reset 2FA', 'إعادة تعيين المصادقة');

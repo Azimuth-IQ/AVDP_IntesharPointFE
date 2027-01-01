@@ -156,7 +156,7 @@ void main() {
   testWidgets('a disabled shop says so', (tester) async {
     await _pump(tester, _store(users: [_owner, _counter], active: false));
 
-    expect(find.text('Disabled'), findsOneWidget);
+    expect(find.text('Stopped'), findsOneWidget);
     expect(find.text('POS'), findsNothing);
   });
 }

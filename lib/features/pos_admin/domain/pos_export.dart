@@ -23,6 +23,7 @@ class PosExportRow {
   final num balance;
   final int cardsSold;
   final String lastSaleAt; // ISO, server UTC
+  final String lastUsedAt; // ISO, server UTC: when the shop last used the app (PROD-202)
 
   const PosExportRow({
     required this.shopId,
@@ -43,6 +44,7 @@ class PosExportRow {
     this.balance = 0,
     this.cardsSold = 0,
     this.lastSaleAt = '',
+    this.lastUsedAt = '',
   });
 
   factory PosExportRow.fromJson(Map<String, dynamic> j) => PosExportRow(
@@ -64,22 +66,30 @@ class PosExportRow {
         balance: (j['balance'] as num?) ?? 0,
         cardsSold: (j['cardsSold'] as num?)?.toInt() ?? 0,
         lastSaleAt: j['lastSaleAt']?.toString() ?? '',
+        lastUsedAt: j['lastUsedAt']?.toString() ?? '',
       );
 }
 
 List<String> posExportHeaders({required bool ar}) => ar
     ? const ['اسم النقطة', 'صاحب النقطة', 'المندوب', 'رقم الدخول', 'العنوان', 'المحافظة', 'الوكيل', 'نوع الوكيل', 'الوكيل الرئيسي',
-        'الحالة', 'الموقع مثبت', 'خط العرض', 'خط الطول', 'تاريخ الإضافة', 'الرصيد', 'الكروت المباعة', 'آخر بيع', 'المعرّف']
+        'الحالة', 'الموقع مثبت', 'خط العرض', 'خط الطول', 'تاريخ الإضافة', 'الرصيد', 'الكروت المباعة', 'آخر بيع', 'آخر استخدام للتطبيق', 'المعرّف']
     : const ['Shop', 'Owner', 'Representative', 'Login phone', 'Address', 'Governorate', 'Agent', 'Agent type', 'Main agent', 'Status',
-        'Location pinned', 'Latitude', 'Longitude', 'Added', 'Balance', 'Cards sold', 'Last sale', 'Id'];
+        'Location pinned', 'Latitude', 'Longitude', 'Added', 'Balance', 'Cards sold', 'Last sale', 'Last use of the app', 'Id'];
+
+String _state(String status, bool ar) => switch (status) {
+      'STOPPED' => ar ? 'موقوفة' : 'Stopped',
+      'ARCHIVED' => ar ? 'مؤرشفة' : 'Archived',
+      _ => ar ? 'فعّالة' : 'Active',
+    };
+
+/// PROD-202: how many of [rows] are in each state, for the page that says what the file holds.
+String posExportStates(List<PosExportRow> rows, {required bool ar}) => [
+      for (final status in const ['ACTIVE', 'STOPPED', 'ARCHIVED'])
+        '${_state(status, ar)}: ${rows.where((r) => r.status == status).length}',
+    ].join(' · ');
 
 /// One Excel row — numbers stay numbers; times in Baghdad.
 List<XlsxCell> posExportCells(PosExportRow r, {required bool ar}) {
-  String status() => switch (r.status) {
-        'STOPPED' => ar ? 'موقوفة' : 'Stopped',
-        'ARCHIVED' => ar ? 'مؤرشفة' : 'Archived',
-        _ => ar ? 'فعّالة' : 'Active',
-      };
   final govs = r.governorate.split(',').map((g) => g.trim()).where((g) => g.isNotEmpty);
   return [
     r.shopName,
@@ -91,7 +101,7 @@ List<XlsxCell> posExportCells(PosExportRow r, {required bool ar}) {
     r.agentName,
     r.agentType == 'AGENT1' ? (ar ? 'رئيسي' : 'Main') : r.agentType == 'AGENT2' ? (ar ? 'فرعي' : 'Sub') : r.agentType,
     r.mainAgentName,
-    status(),
+    _state(r.status, ar),
     r.locationPinned ? (ar ? 'نعم' : 'Yes') : (ar ? 'لا' : 'No'),
     r.latitude ?? '',
     r.longitude ?? '',
@@ -99,6 +109,7 @@ List<XlsxCell> posExportCells(PosExportRow r, {required bool ar}) {
     r.balance,
     r.cardsSold,
     r.lastSaleAt.isEmpty ? '' : Formatters.baghdadIso(r.lastSaleAt),
+    r.lastUsedAt.isEmpty ? '' : Formatters.baghdadIso(r.lastUsedAt),
     r.shopId,
   ];
 }
@@ -115,6 +126,9 @@ Future<String?> exportShopsXlsx(List<PosExportRow> rows, {required bool ar, Stri
       (ar ? 'التقرير' : 'Report', ar ? 'نقاط البيع' : 'Points of sale'),
       (ar ? 'الوكيل' : 'Agent', scope.isEmpty ? (ar ? 'كل الوكلاء' : 'All agents') : scope),
       (ar ? 'عدد النقاط' : 'Shops', '${rows.length}'),
+      (ar ? 'الحالة' : 'Status', posExportStates(rows, ar: ar)),
+      (ar ? 'آخر استخدام للتطبيق' : 'Last use of the app',
+          ar ? 'يُسجَّل منذ 2026-12-16؛ الخانة الفارغة: لم يُستخدم منذ ذلك اليوم' : 'noted since 2026-12-16; empty: not used since that day'),
       (ar ? 'وقت التصدير (بغداد)' : 'Exported (Baghdad)', Formatters.dateTime(Formatters.baghdad(DateTime.now()))),
     ],
   );

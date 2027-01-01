@@ -52,6 +52,12 @@ class _NS {
   String get avail => p('available', 'متاح');
   String get ofTotal => p('of', 'من');
   String get empty => p('No agents match.', 'لا يوجد وكلاء مطابقون.');
+  // PROD-202
+  String get working => p('Active', 'فعّالة');
+  String get stopped => p('Stopped', 'موقوفة');
+  String get archived => p('Archived', 'مؤرشفة');
+  String usedLately(String n) => p('$n opened the app in the last 7 days', '$n فتحت التطبيق خلال آخر 7 أيام');
+  String get showStopped => p('Show the stopped ones', 'عرض الموقوفة');
   String get loadMore => p('Load more', 'تحميل المزيد');
   String get grantAny => p('Grant POS points', 'منح نقاط بيع');
   String get grantAnySubtitle => p('Give points to any main or sub agent', 'منح النقاط لأي وكيل رئيسي أو فرعي');
@@ -175,8 +181,8 @@ class _PosNetworkViewState extends ConsumerState<PosNetworkView> {
   }
 
   /// PROD-107 (Ammar, 16 Dec): find a shop across every agent, then open it on its agent's page.
-  Future<void> _findShop() async {
-    final shop = await showShopFinder(context);
+  Future<void> _findShop({bool stopped = false}) async {
+    final shop = await showShopFinder(context, stopped: stopped);
     if (shop == null || !mounted || shop.parent.isEmpty) return;
     final phone = shop.liveUsers.isNotEmpty ? shop.liveUsers.first.phone : '';
     await Navigator.of(context).push(MaterialPageRoute(
@@ -343,6 +349,10 @@ class _PosNetworkViewState extends ConsumerState<PosNetworkView> {
         padding: const EdgeInsetsDirectional.fromSTEB(16, 4, 16, 28),
         children: [
           if (_summary != null) _kpiStrip(s, _summary!),
+          if (_summary?.shops case final shops?) ...[
+            const SizedBox(height: IntesharSpacing.sm),
+            _shopStates(s, shops),
+          ],
           const SizedBox(height: IntesharSpacing.md),
           // B-043: HQ is the sole distributor of POS points — grant to ANY account
           // (agent or store), so a store isn't stranded now that agents can't grant.
@@ -469,12 +479,41 @@ class _PosNetworkViewState extends ConsumerState<PosNetworkView> {
   }
 
   Widget _kpiStrip(_NS s, PosNetworkSummary q) => BrandKpiStrip(stats: [
-        (s.points, '${q.totalUsed}'),
-        (s.unused, '${q.unused}'),
-        (s.issued, '${q.totalIssued}'),
-        (s.agents, '${q.agents}'),
+        (s.points, Formatters.money(q.totalUsed)),
+        (s.unused, Formatters.money(q.unused)),
+        (s.issued, Formatters.money(q.totalIssued)),
+        (s.agents, Formatters.money(q.agents)),
       ]);
 
+  /// PROD-202 (the client, 31 Dec): «النقاط الفعالة + غير الفعالة» for everybody; each agent's stand on its own line.
+  Widget _shopStates(_NS s, ShopCounts c) {
+    final tones = context.status;
+    Widget figure(String label, int n, Color dot) =>
+        Expanded(child: FigureBlock(label: label, value: Formatters.money(n), accent: dot, size: FigureSize.small));
+    return InkCard(
+      key: const ValueKey('shop-states'),
+      density: CardDensity.dense,
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          figure(s.working, c.working, tones.success),
+          const SizedBox(width: IntesharSpacing.sm),
+          figure(s.stopped, c.stopped, tones.danger),
+          const SizedBox(width: IntesharSpacing.sm),
+          figure(s.archived, c.archived, tones.neutral),
+        ]),
+        const SizedBox(height: IntesharSpacing.sm),
+        Text(s.usedLately(Formatters.money(c.usedLately)),
+            style: IntesharType.sans(12, color: Theme.of(context).colorScheme.onSurfaceVariant)),
+        if (c.stopped > 0)
+          TextButton.icon(
+            key: const ValueKey('show-stopped'),
+            onPressed: () => _findShop(stopped: true),
+            icon: const Icon(Icons.storefront_outlined, size: 16),
+            label: Text(s.showStopped),
+          ),
+      ]),
+    );
+  }
 
 
   Widget _agentCard(_NS s, PosNetworkRow r, ColorScheme cs) {
@@ -512,6 +551,18 @@ class _PosNetworkViewState extends ConsumerState<PosNetworkView> {
               const SizedBox(height: IntesharSpacing.sm),
               Text('${Formatters.money(r.used)} ${s.used} · ${Formatters.money(r.available)} ${s.avail} ${s.ofTotal} ${Formatters.money(r.total)}',
                   style: IntesharType.mono(12, color: cs.onSurfaceVariant)),
+              if (r.shops case final c?) ...[
+                const SizedBox(height: 2),
+                Text(
+                  [
+                    '${Formatters.money(c.working)} ${s.working}',
+                    '${Formatters.money(c.stopped)} ${s.stopped}',
+                    if (c.archived > 0) '${Formatters.money(c.archived)} ${s.archived}',
+                    s.usedLately(Formatters.money(c.usedLately)),
+                  ].join(' · '),
+                  style: IntesharType.sans(12, color: cs.onSurfaceVariant),
+                ),
+              ],
             ]),
           ),
           // UX-130: NOT a FigureBlock — the label sits UNDER the figure and the

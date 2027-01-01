@@ -1,5 +1,22 @@
 // HQ network-wide POS-slot oversight (B-029).
 
+/// How many shops there are and in which state (PROD-202; the client, 31 Dec: «النقاط الفعالة + غير الفعالة للكل
+/// ومخصصة»). [usedLately]: of those that are not archived, how many opened the app in the last seven days.
+class ShopCounts {
+  final int working;
+  final int stopped;
+  final int archived;
+  final int usedLately;
+  const ShopCounts({this.working = 0, this.stopped = 0, this.archived = 0, this.usedLately = 0});
+
+  /// Null when the server doesn't send them.
+  static ShopCounts? of(Object? j) {
+    if (j is! Map) return null;
+    int n(String key) => (j[key] as num?)?.toInt() ?? 0;
+    return ShopCounts(working: n('working'), stopped: n('stopped'), archived: n('archived'), usedLately: n('usedLately'));
+  }
+}
+
 /// Network totals across all agents.
 class PosNetworkSummary {
   final int totalIssued; // slots HQ pushed into the network
@@ -8,6 +25,7 @@ class PosNetworkSummary {
   final int agents;
   final int mainAgents;
   final int subAgents;
+  final ShopCounts? shops;
 
   const PosNetworkSummary({
     this.totalIssued = 0,
@@ -16,6 +34,7 @@ class PosNetworkSummary {
     this.agents = 0,
     this.mainAgents = 0,
     this.subAgents = 0,
+    this.shops,
   });
 
   factory PosNetworkSummary.fromJson(Map<String, dynamic> j) => PosNetworkSummary(
@@ -25,6 +44,7 @@ class PosNetworkSummary {
         agents: (j['agents'] as num?)?.toInt() ?? 0,
         mainAgents: (j['mainAgents'] as num?)?.toInt() ?? 0,
         subAgents: (j['subAgents'] as num?)?.toInt() ?? 0,
+        shops: ShopCounts.of(j['shops']),
       );
 }
 
@@ -39,6 +59,7 @@ class PosNetworkRow {
   final int granted;
   final int used;
   final int available;
+  final ShopCounts? shops; // the shops right under it
 
   const PosNetworkRow({
     required this.entityId,
@@ -50,6 +71,7 @@ class PosNetworkRow {
     this.granted = 0,
     this.used = 0,
     this.available = 0,
+    this.shops,
   });
 
   factory PosNetworkRow.fromJson(Map<String, dynamic> j) => PosNetworkRow(
@@ -62,6 +84,7 @@ class PosNetworkRow {
         granted: (j['granted'] as num?)?.toInt() ?? 0,
         used: (j['used'] as num?)?.toInt() ?? 0,
         available: (j['available'] as num?)?.toInt() ?? 0,
+        shops: ShopCounts.of(j['shops']),
       );
 }
 

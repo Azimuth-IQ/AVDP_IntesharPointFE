@@ -92,6 +92,8 @@ class PosAdminRepository {
     int size = 50,
     // PROD-107: search the host AND every agent below it (each result names its agent in `hostName`).
     bool tree = false,
+    // PROD-202: only the shops that were switched off.
+    bool stopped = false,
   }) async {
     final r = await _api.get(Endpoints.posUsersListPaged, params: {
       if (entityId != null && entityId.isNotEmpty) 'entityId': entityId,
@@ -99,6 +101,7 @@ class PosAdminRepository {
       'page': page,
       'size': size,
       if (tree) 'tree': true,
+      if (stopped) 'stopped': true,
     });
     return _api.unwrap(r, (d) => Paged.from(d, Entity.fromJson, size: size));
   }

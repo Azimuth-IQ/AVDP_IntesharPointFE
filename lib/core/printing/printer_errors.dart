@@ -29,6 +29,27 @@ class PrinterBluetoothOff implements Exception {
       : 'Bluetooth (Nearby devices) is not allowed — the built-in printer is reached over Bluetooth';
 }
 
+/// PROD-163: a print, a connection or a search failed because Bluetooth is off, in the words of our own channel or of the
+/// Bluetooth package. Android gives it no code of its own.
+bool saysBluetoothIsOff(Object? e) =>
+    e is PrinterBluetoothOff ? e.off : _has(_text(e).toLowerCase(), ['bluetooth is off', 'bluetooth must be turned on']);
+
+/// PROD-163: why the search for a nearby printer did not start.
+String printerSearchErrorMessage(Object? e, {required bool ar}) {
+  final raw = _text(e).toLowerCase();
+  if (_has(raw, ['permission'])) {
+    return ar
+        ? 'التطبيق غير مسموح له بالبحث عن الأجهزة المجاورة. اسمح له ثم جرّب مرة ثانية.'
+        : 'Inteshar Point is not allowed to look for nearby devices. Allow it, then try again.';
+  }
+  if (_has(raw, ['location services'])) {
+    return ar
+        ? 'شغّل «الموقع» في الجهاز ثم جرّب مرة ثانية. أندرويد يحتاجه للبحث عن أجهزة البلوتوث.'
+        : 'Turn on «Location» on this device, then try again. Android needs it to look for Bluetooth devices.';
+  }
+  return ar ? 'تعذّر البحث عن الطابعة. جرّب مرة ثانية.' : 'The search for a printer failed. Try again.';
+}
+
 String printerErrorMessage(Object? e, {required bool ar}) {
   if (e is PrinterBluetoothOff) {
     return e.off
@@ -38,6 +59,13 @@ String printerErrorMessage(Object? e, {required bool ar}) {
         : (ar
             ? 'اسمح للتطبيق بـ«الأجهزة القريبة» من إعدادات الطابعة — الطابعة الداخلية تشتغل عن طريقها. بعدين أعد الطباعة.'
             : 'Allow «Nearby devices» for the app in printer setup (the built-in printer works through it), then reprint.');
+  }
+  // PROD-163: the shop's own Bluetooth printer. About 20 shops in three days read «the connection was lost, check that the
+  // printer is on» instead.
+  if (saysBluetoothIsOff(e)) {
+    return ar
+        ? 'البلوتوث مطفي — شغّله من إعدادات الجهاز. بعدين أعد الطباعة.'
+        : 'Bluetooth is off — switch it on in the device settings, then reprint.';
   }
   final code = e is PlatformException ? e.code.toUpperCase() : '';
   final raw = _text(e).toLowerCase();

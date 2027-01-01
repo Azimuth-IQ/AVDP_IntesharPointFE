@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_blue_plus/flutter_blue_plus.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:inteshar/core/api/api_client.dart';
+import 'package:inteshar/core/logging/client_log_reporter.dart';
 import 'package:inteshar/core/utils/hand_off.dart';
 import 'package:inteshar/features/inventory/data/product_repository.dart';
 import 'package:inteshar/features/pos/application/print_check.dart';
@@ -10,6 +13,7 @@ import 'package:inteshar/features/pos/presentation/not_printed_action.dart';
 import 'package:inteshar/features/pos/presentation/print_check_page.dart';
 import 'package:inteshar/app/theme.dart';
 import 'package:inteshar/core/printing/escpos_builder.dart';
+import 'package:inteshar/core/printing/printer_errors.dart';
 import 'package:inteshar/core/printing/printer_service.dart';
 import 'package:inteshar/core/printing/printer_target.dart';
 import 'package:inteshar/core/printing/transports/network_printer.dart';
@@ -79,7 +83,8 @@ class _PrinterPickerPageState extends ConsumerState<PrinterPickerPage>
   /// back must show the printer that just became visible, not the stale list.
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed && !_loading) _refresh();
+    // PROD-168: the website has nothing to look for, on coming back either.
+    if (state == AppLifecycleState.resumed && !_loading && PrinterService.printingSupported) _refresh();
   }
 
   @override
@@ -165,7 +170,7 @@ class _PrinterPickerPageState extends ConsumerState<PrinterPickerPage>
     // Nothing paired, nothing built in: the LE scan is the last thing worth
     // trying, and now it is the app asking for it rather than the operator
     // having to know that "LE" is a thing.
-    _startScan();
+    if (!await _startScan()) return;
     messenger.showSnackBar(SnackBar(
       content: Text(ar
           ? 'لم يتم العثور على طابعة مقترنة — جارٍ البحث عن أجهزة قريبة.'
@@ -176,7 +181,22 @@ class _PrinterPickerPageState extends ConsumerState<PrinterPickerPage>
   /// A BLE scan is opt-in: thermal printers are almost never BLE, the scan
   /// takes eight seconds, and running the radio while opening a Classic socket
   /// is a good way to make the socket fail.
-  void _startScan() {
+  ///
+  /// PROD-163: false, with the reason and the way out, when Bluetooth is off: the search can only fail then.
+  Future<bool> _startScan() async {
+    final off = await SppPrinter.access() == BluetoothAccess.off;
+    if (!mounted) return false;
+    if (off) {
+      unawaited(ClientLogReporter.report(
+        level: 'INFO',
+        errorType: 'PrinterSearch',
+        action: 'printerSearch',
+        message: 'Bluetooth is off, so the search for a printer was not started',
+      ));
+      _sayBluetoothIsOff();
+      await _refresh(); // the card on top says it too
+      return false;
+    }
     setState(() {
       _scanning = true;
       _scanResults = [];
@@ -185,10 +205,42 @@ class _PrinterPickerPageState extends ConsumerState<PrinterPickerPage>
       (results) {
         if (mounted) setState(() => _scanResults = results);
       },
+      onError: _searchFailed,
       onDone: () {
         if (mounted) setState(() => _scanning = false);
       },
     );
+    return true;
+  }
+
+  Future<void> _searchFailed(Object e) async {
+    unawaited(ClientLogReporter.report(
+        errorType: 'PrinterSearch', action: 'printerSearch', message: 'The search for a printer failed: $e'));
+    if (!mounted) return;
+    if (saysBluetoothIsOff(e)) {
+      _sayBluetoothIsOff();
+    } else {
+      final ar = Localizations.localeOf(context).languageCode == 'ar';
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(printerSearchErrorMessage(e, ar: ar))));
+    }
+    await _refresh(); // what is missing (Bluetooth, the permission) gets its card with the button that fixes it
+  }
+
+  void _sayBluetoothIsOff() {
+    final ar = Localizations.localeOf(context).languageCode == 'ar';
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(
+        content: Text(ar
+            ? 'البلوتوث متوقف. شغّله ثم جرّب مرة ثانية.'
+            : 'Bluetooth is off. Turn it on, then try again.'),
+        action: SnackBarAction(
+          label: ar ? 'إعدادات البلوتوث' : 'Bluetooth settings',
+          onPressed: SppPrinter.openBluetoothSettings,
+        ),
+      ));
   }
 
   Future<void> _use(PrinterTarget target) async {
@@ -206,6 +258,7 @@ class _PrinterPickerPageState extends ConsumerState<PrinterPickerPage>
         SnackBar(content: Text(l.printerPickerConnectedTo(target.label))),
       );
     } catch (e) {
+      if (mounted && saysBluetoothIsOff(e)) return _sayBluetoothIsOff();
       messenger.showSnackBar(
         SnackBar(
           content: Text(l.printerPickerConnectionFailed(e.toString())),
@@ -245,6 +298,7 @@ class _PrinterPickerPageState extends ConsumerState<PrinterPickerPage>
         SnackBar(content: Text(l.printerPickerConnectedManual)),
       );
     } catch (e) {
+      if (mounted && saysBluetoothIsOff(e)) return _sayBluetoothIsOff();
       messenger.showSnackBar(
         SnackBar(
           content: Text(l.printerPickerConnectionFailed(e.toString())),
@@ -273,6 +327,7 @@ class _PrinterPickerPageState extends ConsumerState<PrinterPickerPage>
         SnackBar(content: Text(l.printerPickerTestPrintSent)),
       );
     } catch (e) {
+      if (mounted && saysBluetoothIsOff(e)) return _sayBluetoothIsOff();
       messenger.showSnackBar(
         SnackBar(content: Text(l.printerPickerPrintError(e.toString()))),
       );
@@ -458,7 +513,7 @@ class _PrinterPickerPageState extends ConsumerState<PrinterPickerPage>
 
           SectionLabel(ar ? 'الطابعات المتاحة' : 'Available printers'),
           const SizedBox(height: 4),
-          if (found.isEmpty && !_loading)
+          if (found.isEmpty && !_loading && !_scanning)
             _emptyLine(
               context,
               ar

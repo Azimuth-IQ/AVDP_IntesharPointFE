@@ -148,7 +148,7 @@ class PrinterService extends Notifier<PrinterState> {
     final centerm = await _safeBool(CentermPrinter.isAvailable);
     final intent = await _safeBool(RovoPrinter.isAvailable);
     final bluetooth = await SppPrinter.access();
-    final classic = await SppPrinter.bondedDevices();
+    final classic = [...await SppPrinter.bondedDevices()]; // off Android the list is fixed and can't be sorted (PROD-168)
     final usb = await UsbPrinter.list();
     classic.sort((a, b) {
       final ap = PrinterInventory.isLikelyPrinter(a) ? 0 : 1;
@@ -186,6 +186,7 @@ class PrinterService extends Notifier<PrinterState> {
   /// policy; the short version is *Sunmi → remembered → one obvious candidate →
   /// otherwise ask*.
   Future<void> autoConnect() async {
+    if (!printingSupported) return; // PROD-168: the website and an iPhone have no printer to look for
     try {
       var inv = await discover();
       // Detection is slow enough that an impatient operator can open the picker
@@ -930,6 +931,7 @@ class PrinterService extends Notifier<PrinterState> {
 
   // ------------------------------------------------------------------ BLE scan
 
+  /// Nearby Bluetooth LE devices. Ends with the search ([timeout], or [stopScan]); a search that fails is its error.
   Stream<List<ScanResult>> scan({
     Duration timeout = const Duration(seconds: 8),
   }) {
@@ -937,8 +939,32 @@ class PrinterService extends Notifier<PrinterState> {
     // and its results stream never closes, so the screen spun forever and reported an error: answer "nothing
     // found" at once instead — the same guard every other transport already has.
     if (!printingSupported) return Stream.value(const <ScanResult>[]);
-    FlutterBluePlus.startScan(timeout: timeout);
-    return FlutterBluePlus.scanResults;
+    // PROD-163: the package's own list of results never ends, so the wheel on the printer page turned until the page was
+    // left. `isScanning` says when the search is over.
+    final subs = <StreamSubscription<Object?>>[];
+    late final StreamController<List<ScanResult>> out;
+    out = StreamController(
+      onListen: () async {
+        try {
+          await FlutterBluePlus.startScan(timeout: timeout);
+        } catch (e, s) {
+          out.addError(e, s);
+          unawaited(out.close());
+          return;
+        }
+        subs
+          ..add(FlutterBluePlus.scanResults.listen(out.add, onError: out.addError))
+          ..add(FlutterBluePlus.isScanning.listen((on) {
+            if (!on) out.close();
+          }));
+      },
+      onCancel: () {
+        for (final s in subs) {
+          unawaited(s.cancel());
+        }
+      },
+    );
+    return out.stream;
   }
 
   void stopScan() {

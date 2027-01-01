@@ -600,7 +600,7 @@ class _PrintCheckPageState extends ConsumerState<PrintCheckPage> {
   Widget _result(bool ar, ColorScheme cs, TextTheme tt) {
     final ok = _okAttempt != null;
     final t = _printer.target;
-    final bluetoothOff = _lastError is PrinterBluetoothOff;
+    final bluetoothOff = _lastError is PrinterBluetoothOff || saysBluetoothIsOff(_lastError);
     final ble = t?.transport == PrinterTransport.ble;
     final nearbyRefused = _nearby == 'refused';
     final String message;

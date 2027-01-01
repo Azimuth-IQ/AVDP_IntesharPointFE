@@ -507,6 +507,7 @@ class _PosNetworkViewState extends ConsumerState<PosNetworkView> {
         if (c.stopped > 0)
           TextButton.icon(
             key: const ValueKey('show-stopped'),
+            style: TextButton.styleFrom(padding: EdgeInsets.zero),
             onPressed: () => _findShop(stopped: true),
             icon: const Icon(Icons.storefront_outlined, size: 16),
             label: Text(s.showStopped),

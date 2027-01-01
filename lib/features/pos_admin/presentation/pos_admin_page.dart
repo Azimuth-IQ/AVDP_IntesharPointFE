@@ -774,7 +774,8 @@ class _PosAdminPageState extends ConsumerState<PosAdminPage> {
               ),
             )
           else
-            for (final st in _stores) _posCard(s, st, loc, cs),
+            for (final st in _stores)
+              Padding(padding: const EdgeInsets.only(bottom: IntesharSpacing.sm2), child: _posCard(s, st, loc, cs)),
           if (_hasMore)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: IntesharSpacing.md),

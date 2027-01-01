@@ -141,12 +141,13 @@ class _ShopFinderDialogState extends ConsumerState<_ShopFinderDialog> {
                         ListTile(
                           dense: true,
                           leading: const Icon(Icons.storefront_outlined),
-                          title: Text(e.meta.name.isNotEmpty ? e.meta.name : _phone(e)),
+                          title: Text(e.meta.name.isNotEmpty ? e.meta.name : _phone(e),
+                              style: IntesharType.sans(14, color: cs.onSurface, w: FontWeight.w700)),
                           subtitle: Text([
                             if ((e.profile?.ownerName ?? '').isNotEmpty) e.profile!.ownerName,
                             if (_phone(e).isNotEmpty) _phone(e),
                             if (e.hostName.isNotEmpty) _t('Under ${e.hostName}', 'تحت ${e.hostName}'),
-                          ].join(' · ')),
+                          ].join(' · '), style: IntesharType.sans(12, color: cs.onSurfaceVariant)),
                           onTap: () => Navigator.of(context).pop(e),
                         ),
                       if (_hasMore)

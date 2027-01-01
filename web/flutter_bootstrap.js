@@ -46,4 +46,20 @@
   } catch (e) { /* as before: the menu comes only in an empty field */ }
 })();
 
+// PROD-209 — an iPhone gives back the phone number AND the password.
+//
+// Of the sign-in form Flutter puts only the field that is being typed in on the page; the other one stays there without
+// a size. Safari does not count a field without a size: it kept the pair but offered «Fill User Name» only, and the
+// password stayed empty. With a size (it stays invisible and no tap reaches it) Safari sees both and fills both. On a Mac
+// Flutter does the same by itself. Only an iPhone or iPad knows `-webkit-touch-callout`.
+(function () {
+  try {
+    var look = document.createElement('style');
+    look.textContent = '@supports (-webkit-touch-callout: none) {' +
+      ' flt-text-editing-host form > input[autocomplete]:not(.flt-text-editing) {' +
+      ' width: 60px !important; height: 20px !important; pointer-events: none; } }';
+    document.head.appendChild(look);
+  } catch (e) { /* the iPhone fills the phone number only, as before */ }
+})();
+
 _flutter.loader.load();

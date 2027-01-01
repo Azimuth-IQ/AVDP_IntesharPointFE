@@ -109,6 +109,8 @@ class _LoginPageState extends ConsumerState<LoginPage> {
   }
 
   void _resetToCredentials() {
+    // PROD-209: what was typed before is not to be kept: another account comes, or the password was just changed.
+    TextInput.finishAutofillContext(shouldSave: false);
     setState(() {
       _totpStep = _TotpStep.credentials;
       _totpCtrl.clear();
@@ -417,7 +419,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
       _ => null,
     };
 
-    final Widget formCard = _totpStep == _TotpStep.changePassword
+    final Widget step = _totpStep == _TotpStep.changePassword
         ? _ChangePasswordForm(
             newPassCtrl: _newPassCtrl,
             confirmPassCtrl: _confirmPassCtrl,
@@ -454,6 +456,12 @@ class _LoginPageState extends ConsumerState<LoginPage> {
             onSignIn: _signIn,
             onShowUrlSheet: _showUrlSheet,
           );
+    // PROD-080: one autofill group, so a browser or the phone's password manager can save and fill the phone and the
+    // password as a pair. PROD-209: it stands around the six digits too, so the pair is handed over when the sign-in is
+    // complete (`finishAutofillContext` in `_signIn`). Around the first step alone it was handed over before the digits
+    // were typed, and an iPhone forgets it as soon as something is typed into another field: agents and HQ were never
+    // asked. Not around the change of password: the phone number would be filled into one of its two fields.
+    final Widget formCard = _totpStep == _TotpStep.changePassword ? step : AutofillGroup(child: step);
 
     // Intercept the system/browser back button while on enroll or code step so
     // that pressing device-back resets to the credentials view (clearing any
@@ -657,6 +665,9 @@ class _TotpChallenge extends StatelessWidget {
             keyboardType: TextInputType.number,
             maxLength: 6,
             autofocus: true,
+            // PROD-209: nothing for a browser to keep or to suggest. With hints it is a form of its own, and that one
+            // would be handed over after the phone and password.
+            autofillHints: null,
             textAlign: TextAlign.center,
             // UX-125: `letterSpacing: 10` only reads as six evenly-spaced digit
             // cells if the face actually has fixed advance widths — and the old
@@ -876,10 +887,7 @@ class _LoginForm extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final cs = Theme.of(context).colorScheme;
     final ar = Localizations.localeOf(context).languageCode == 'ar';
-    // PROD-080: one autofill group, so a browser or the phone's password manager can save and fill the
-    // phone + password pair.
-    return AutofillGroup(
-      child: Form(
+    return Form(
       key: formKey,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1053,7 +1061,6 @@ class _LoginForm extends ConsumerWidget {
             ),
           ),
         ],
-      ),
       ),
     );
   }

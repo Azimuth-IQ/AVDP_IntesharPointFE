@@ -150,13 +150,37 @@ MongoDB dev URI: `mongodb://admin:password@localhost:27017/avdp?authSource=admin
   only the icons it uses, under the same name; browsers kept the old one for 7 days and drew new icons blank. The
   `Dockerfile` runs `tool/stamp_web_fonts.sh`, and `/assets/` is served `no-cache`.
 - **A picture from another site** is read first and, when that site refuses, shown as a web element
-  (`net_picture_provider_web.dart`). Flutter places web elements from the left edge, so `web/index.html` keeps
-  `flt-glass-pane` left-to-right although the page is `dir="rtl"`.
+  (`net_picture_provider_web.dart`). Flutter places web elements from the left edge and expects a left-to-right page, so
+  `web/index.html` says no `dir` and has no rule about Flutter's layers: one such rule left the page white on every
+  iPhone (PROD-180).
 - **Every website build is stamped** by CI (`uat.yml`, `prod.yml`): `--dart-define=WEB_BUILD=<run number>` and the
   same number in `build/web/build.json`. `lib/features/update/` (`web_release_controller.dart`, `web_release_gate.dart`)
   compares the two: at the sign-in page the site reloads by itself; on any other page it shows a strip with «تحديث»
   and never reloads on its own. A build that is not stamped (local run, tests, the Android app) does none of this.
 - The request log names the build: `X-App-Version: 1.0.0+1 web.<run number>`.
+
+## Text fields on an iPhone (PROD-185, PROD-209)
+
+- `web/flutter_bootstrap.js` repairs two things of Flutter's engine, in an iPhone or iPad only: a tap on the cursor
+  brings the phone's menu (Paste, Select), and the field of the sign-in form that is not being typed in gets a size.
+  Safari does not count a field without one and then fills the phone number only. After a Flutter update look at both
+  in an iPhone (simulated or real); the tests only see that the lines are there and that the engine still names its
+  parts that way.
+- The sign-in hands phone and password over ONCE, when it is complete (`finishAutofillContext` on `LoginDone`), and one
+  `AutofillGroup` stands around the six digits too. Safari forgets a pair as soon as something is typed into another
+  field: handed over before the digits, agents and HQ were never asked to keep it.
+- The website never stores a password itself; only the Android app does, encrypted (PROD-080).
+- Arabic letters in `IntesharType.mono` come from our own `CodecPro` (PROD-210). Without it «د.ع» beside a price is
+  empty squares until Google's font server answers.
+
+## How a session ends, and where the shop's notices come from
+
+- A session that ends by itself (401, two hours unused, closed elsewhere) is announced with `endSession` and the
+  server's reason once the stored session is erased (`lib/core/api/session_invalidation.dart`); the sign-in page opens
+  and says why (PROD-182). Do not announce it another way: a page was left standing without an account.
+- The number on the shop's bell rides on the balance the home page already reads once a minute (`unreadNotices`,
+  PROD-208). No page may add a call per shop per minute of its own (PROD-186).
+- An app update is saved in the app's own folder and its obstacles are named (`UpdateObstacle`, PROD-143).
 
 ---
 

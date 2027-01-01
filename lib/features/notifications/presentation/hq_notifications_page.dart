@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:inteshar/features/auth/application/auth_controller.dart';
 import 'package:inteshar/features/notifications/application/notification_provider.dart';
 import 'package:inteshar/features/notifications/presentation/notifications_compose_page.dart';
 import 'package:inteshar/features/notifications/presentation/notifications_inbox_page.dart';
@@ -18,7 +19,9 @@ class HqNotificationsPage extends ConsumerStatefulWidget {
 }
 
 class _HqNotificationsPageState extends ConsumerState<HqNotificationsPage> with SingleTickerProviderStateMixin {
-  late final _tabs = TabController(length: 2, vsync: this);
+  /// PROD-204: without «إرسال إشعار» a user of HQ only reads what arrives.
+  late final bool _sends = ref.shows('hq.notifications.send');
+  late final _tabs = TabController(length: _sends ? 2 : 1, vsync: this);
   final _inbox = GlobalKey<NotificationsInboxState>();
 
   @override
@@ -39,7 +42,9 @@ class _HqNotificationsPageState extends ConsumerState<HqNotificationsPage> with 
           PageHeader(
             eyebrow: ar ? 'الرسائل' : 'Messages',
             title: ar ? 'الإشعارات' : 'Notifications',
-            subtitle: ar ? 'ما يصل الإدارة وما ترسله' : 'What reaches headquarters, and what it sends',
+            subtitle: !_sends
+                ? (ar ? 'ما يصل الإدارة' : 'What reaches headquarters')
+                : (ar ? 'ما يصل الإدارة وما ترسله' : 'What reaches headquarters, and what it sends'),
             trailing: AnimatedBuilder(
               animation: _tabs,
               builder: (_, _) => _tabs.index != 0
@@ -51,14 +56,15 @@ class _HqNotificationsPageState extends ConsumerState<HqNotificationsPage> with 
                     ),
             ),
           ),
-          PillTabs(controller: _tabs, labels: [
-            unread == 0 ? received : '$received ($unread)',
-            ar ? 'إرسال' : 'Send',
-          ]),
+          if (_sends)
+            PillTabs(controller: _tabs, labels: [
+              unread == 0 ? received : '$received ($unread)',
+              ar ? 'إرسال' : 'Send',
+            ]),
           Expanded(
             child: TabBarView(
               controller: _tabs,
-              children: [NotificationsInbox(key: _inbox), const SendNotificationTab()],
+              children: [NotificationsInbox(key: _inbox), if (_sends) const SendNotificationTab()],
             ),
           ),
         ],

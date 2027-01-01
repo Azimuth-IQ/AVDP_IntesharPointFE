@@ -507,6 +507,9 @@ class _PricingPageState extends ConsumerState<PricingPage> {
 
   PricingRepository get _repo => PricingRepository(ref.read(apiClientProvider));
 
+  /// PROD-204: a user of HQ may have been given the prices to read only.
+  bool get _mayEdit => ref.shows('hq.prices.edit');
+
   @override
   void initState() {
     super.initState();
@@ -1532,21 +1535,22 @@ class _PricingPageState extends ConsumerState<PricingPage> {
           spacing: IntesharSpacing.sm,
           runSpacing: 4,
           children: [
-            Row(mainAxisSize: MainAxisSize.min, children: [
-              Icon(Icons.table_chart_outlined, size: 16, color: context.tones.brandInk),
-              const SizedBox(width: 6),
-              Flexible(
-                child: Tooltip(
-                  message: s.bulkHint,
-                  child: Text(
-                    s.bulkTitle,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: IntesharType.sans(13, color: cs.onSurface, w: FontWeight.w800),
+            if (_mayEdit)
+              Row(mainAxisSize: MainAxisSize.min, children: [
+                Icon(Icons.table_chart_outlined, size: 16, color: context.tones.brandInk),
+                const SizedBox(width: 6),
+                Flexible(
+                  child: Tooltip(
+                    message: s.bulkHint,
+                    child: Text(
+                      s.bulkTitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: IntesharType.sans(13, color: cs.onSurface, w: FontWeight.w800),
+                    ),
                   ),
                 ),
-              ),
-            ]),
+              ]),
             Wrap(spacing: IntesharSpacing.sm, runSpacing: 4, children: [
               OutlinedButton.icon(
                 style: OutlinedButton.styleFrom(
@@ -1568,13 +1572,14 @@ class _PricingPageState extends ConsumerState<PricingPage> {
                     label: Text(s.exportAll),
                   ),
                 ),
-              FilledButton.tonalIcon(
-                style: FilledButton.styleFrom(
-                    visualDensity: VisualDensity.compact, padding: const EdgeInsets.symmetric(horizontal: 12)),
-                onPressed: _saving ? null : () => _uploadXlsx(s),
-                icon: const Icon(Icons.upload_file, size: 16),
-                label: Text(s.uploadXlsx),
-              ),
+              if (_mayEdit)
+                FilledButton.tonalIcon(
+                  style: FilledButton.styleFrom(
+                      visualDensity: VisualDensity.compact, padding: const EdgeInsets.symmetric(horizontal: 12)),
+                  onPressed: _saving ? null : () => _uploadXlsx(s),
+                  icon: const Icon(Icons.upload_file, size: 16),
+                  label: Text(s.uploadXlsx),
+                ),
               // PROD-130: what the page is doing while a sheet is applied.
               if (_applyingText != null)
                 Row(key: const Key('prices-applying'), mainAxisSize: MainAxisSize.min, children: [
@@ -1946,6 +1951,7 @@ class _PricingPageState extends ConsumerState<PricingPage> {
                             wording: _PriceWording.of(s,
                                 forSelf: _targetId == null, hq: _callerIsHq),
                             enforceFloor: !_callerIsHq,
+                            mayEdit: _mayEdit,
                           ),
                         ),
                       ),
@@ -1954,32 +1960,33 @@ class _PricingPageState extends ConsumerState<PricingPage> {
                   ],
                 ),
         ),
-        SafeArea(
-          top: false,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 6, 16, 12),
-            child: SizedBox(
-              width: double.infinity,
-              // UX-69: the one Save writes every edited field, so it says how many
-              // it is about to write. "Save prices" over 60 rows told the operator
-              // nothing about what they had actually changed.
-              child: ValueListenableBuilder<int>(
-                valueListenable: _dirtyCount,
-                builder: (context, dirty, _) => FilledButton.icon(
-                  onPressed: _saving ? null : _save,
-                  icon: _saving
-                      ? const SizedBox(
-                          width: 16,
-                          height: 16,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Icon(Icons.save_outlined, size: 18),
-                  label: Text(dirty > 0 ? s.saveN(dirty) : s.save),
+        if (_mayEdit)
+          SafeArea(
+            top: false,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 6, 16, 12),
+              child: SizedBox(
+                width: double.infinity,
+                // UX-69: the one Save writes every edited field, so it says how many
+                // it is about to write. "Save prices" over 60 rows told the operator
+                // nothing about what they had actually changed.
+                child: ValueListenableBuilder<int>(
+                  valueListenable: _dirtyCount,
+                  builder: (context, dirty, _) => FilledButton.icon(
+                    onPressed: _saving ? null : _save,
+                    icon: _saving
+                        ? const SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.save_outlined, size: 18),
+                    label: Text(dirty > 0 ? s.saveN(dirty) : s.save),
+                  ),
                 ),
               ),
             ),
           ),
-        ),
       ],
     );
   }
@@ -2129,6 +2136,9 @@ class _PriceRow extends StatelessWidget {
 
   /// PROD-038: show (and hold to) the Asiacell / Zain floor — every caller but HQ.
   final bool enforceFloor;
+
+  /// PROD-204: false = the prices are only read.
+  final bool mayEdit;
   const _PriceRow({
     required this.row,
     required this.ctrls,
@@ -2137,6 +2147,7 @@ class _PriceRow extends StatelessWidget {
     required this.priceLabel,
     required this.wording,
     this.enforceFloor = false,
+    required this.mayEdit,
   });
 
   /// The field keys this card actually RENDERS (a regional row shows only its
@@ -2221,6 +2232,7 @@ class _PriceRow extends StatelessWidget {
               priceLabel: priceLabel,
               wording: wording,
               s: s,
+              mayEdit: mayEdit,
             ),
             // PROD-038: Asiacell / Zain may not go below the price from above. Said on the card,
             // and red as soon as the typed price is under it — Save refuses it too.
@@ -2260,6 +2272,7 @@ class _PriceRow extends StatelessWidget {
                   priceLabel: priceLabel,
                   wording: wording,
                   s: s,
+                  mayEdit: mayEdit,
                 ),
               );
             }),
@@ -2297,6 +2310,7 @@ class _PriceField extends StatelessWidget {
   /// the below-the-line warning for this caller/target pair.
   final _PriceWording wording;
   final _S s;
+  final bool mayEdit;
   const _PriceField({
     this.region,
     required this.ctrl,
@@ -2307,6 +2321,7 @@ class _PriceField extends StatelessWidget {
     required this.priceLabel,
     required this.wording,
     required this.s,
+    required this.mayEdit,
   });
 
   @override
@@ -2424,6 +2439,7 @@ class _PriceField extends StatelessWidget {
               width: 152,
               child: TextField(
                 controller: ctrl,
+                enabled: mayEdit,
                 keyboardType: TextInputType.number,
                 inputFormatters: const [ThousandsInputFormatter()],
                 style: IntesharType.mono(14, color: cs.onSurface),

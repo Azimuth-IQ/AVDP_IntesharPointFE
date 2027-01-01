@@ -6,6 +6,7 @@ import 'package:inteshar/core/api/api_client.dart';
 import 'package:inteshar/core/geo/governorates.dart';
 import 'package:inteshar/core/utils/formatters.dart';
 import 'package:inteshar/features/agents/presentation/agent_strings.dart';
+import 'package:inteshar/features/auth/application/auth_controller.dart';
 import 'package:inteshar/features/entities/data/entity_repository.dart';
 import 'package:inteshar/features/entities/domain/entity.dart';
 import 'package:inteshar/features/entities/domain/entity_summary_row.dart';
@@ -336,7 +337,7 @@ class _AgentDetailPageState extends ConsumerState<AgentDetailPage> {
               value: cards > 0 ? s.setupCardsSome(cards) : s.setupCardsNone,
               state: cards > 0 ? _StepState.done : _StepState.todo,
               actionLabel: ar ? 'إضافة كروت' : 'Add cards',
-              onAction: viewerCanManageEntities(ref) ? () => context.push('/hq/batch') : null,
+              onAction: viewerIsHq(ref) && ref.shows('hq.batch') ? () => context.push('/hq/batch') : null,
             ),
           _StepRow(
             icon: Icons.point_of_sale_outlined,
@@ -352,7 +353,7 @@ class _AgentDetailPageState extends ConsumerState<AgentDetailPage> {
                     ? _StepState.done
                     : _StepState.todo,
             actionLabel: ar ? 'نقاط البيع' : 'POS points',
-            onAction: viewerCanManageEntities(ref) ? () => context.push('/hq/pos-users') : null,
+            onAction: viewerIsHq(ref) && ref.shows('hq.pos') ? () => context.push('/hq/pos-users') : null,
           ),
           if (main)
             _StepRow(
@@ -375,7 +376,7 @@ class _AgentDetailPageState extends ConsumerState<AgentDetailPage> {
               // (`lib/features/pricing/presentation/pricing_page.dart` +
               // `lib/app/router.dart`), neither of which is reachable from here.
               actionLabel: ar ? 'الأسعار' : 'Pricing',
-              onAction: viewerIsHq(ref) ? () => context.push('/hq/pricing') : null,
+              onAction: viewerIsHq(ref) && ref.shows('hq.prices') ? () => context.push('/hq/pricing') : null,
             ),
           _StepRow(
             icon: Icons.inventory_2_outlined,
@@ -385,7 +386,7 @@ class _AgentDetailPageState extends ConsumerState<AgentDetailPage> {
             value: s.setupProductsAction,
             state: _StepState.unknown,
             actionLabel: s.setupProductsAction,
-            onAction: viewerCanManageEntities(ref)
+            onAction: viewerMay(ref, 'hq.agents.cards')
                 ? () => runEntityRowAction(
                       context,
                       ref,
@@ -475,7 +476,7 @@ class _AgentDetailPageState extends ConsumerState<AgentDetailPage> {
       subtitle: p.unpricedCount > 0
           ? (ar ? '${p.unpricedCount} صنف بدون سعر' : '${p.unpricedCount} unpriced')
           : null,
-      trailing: viewerIsHq(ref)
+      trailing: viewerIsHq(ref) && ref.shows('hq.prices.edit')
           ? TextButton(
               onPressed: () => context.push('/hq/pricing'),
               child: Text(ar ? 'تعديل' : 'Edit'),
@@ -533,7 +534,7 @@ class _AgentDetailPageState extends ConsumerState<AgentDetailPage> {
     final cs = Theme.of(context).colorScheme;
     return _Section(
       title: ar ? 'المستخدمون' : 'Users',
-      trailing: viewerCanManageEntities(ref)
+      trailing: viewerMay(ref, 'hq.agents.users')
           ? TextButton(
               onPressed: () => runEntityRowAction(
                 context,

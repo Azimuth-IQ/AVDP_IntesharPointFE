@@ -138,7 +138,7 @@ class _InventoryPageState extends ConsumerState<InventoryPage> {
   /// PROD-133, PROD-057: what stands behind the cards and top-ups bought at the sale — HQ's wallet at each supplier, or a
   /// main agent's amount. HQ sees both; a main agent only its own.
   List<Supplier> get _suppliers => _viewerIsHq || (_viewerType == EntityType.AGENT1 && _entityId == _selfId)
-      ? suppliersOf(ref.read(authStateProvider).signedIn?.entity)
+      ? [for (final x in suppliersOf(ref.read(authStateProvider).signedIn?.entity)) if (ref.shows(x.hqSection)) x]
       : const [];
 
   @override
@@ -187,7 +187,7 @@ class _InventoryPageState extends ConsumerState<InventoryPage> {
   /// warehouse it can see — its own or an agent's, reached through the picker or
   /// through the tree. Every other tier browses: a Main Agent's stock is fed and
   /// recalled by HQ, and a sub-agent/shop holds no cards at all (draw-on-print).
-  bool get _canEditProducts => !widget.readOnly && _viewerIsHq;
+  bool get _canEditProducts => !widget.readOnly && _viewerIsHq && ref.shows('hq.inventory.change');
 
   /// May this viewer move stock out of the warehouse currently on screen?
   ///

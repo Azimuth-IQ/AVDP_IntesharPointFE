@@ -2,16 +2,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:inteshar/app/theme.dart';
 import 'package:inteshar/core/api/api_client.dart';
-import 'package:inteshar/core/auth/capabilities.dart';
 import 'package:inteshar/core/utils/arabic_search.dart';
 import 'package:inteshar/core/utils/formatters.dart';
-import 'package:inteshar/features/auth/application/auth_controller.dart';
 import 'package:inteshar/features/suppliers/data/nojoom_repository.dart';
 import 'package:inteshar/features/suppliers/domain/nojoom_models.dart';
 import 'package:inteshar/features/suppliers/domain/supplier.dart';
 import 'package:inteshar/features/suppliers/presentation/asiacell_strings.dart';
 import 'package:inteshar/features/suppliers/presentation/nojoom_prices_editor.dart';
 import 'package:inteshar/features/suppliers/presentation/nojoom_strings.dart';
+import 'package:inteshar/features/suppliers/presentation/supplier_rights.dart';
 import 'package:inteshar/shared/widgets/app_search_field.dart';
 import 'package:inteshar/shared/widgets/design_system.dart';
 import 'package:inteshar/shared/widgets/empty_state.dart';
@@ -44,7 +43,7 @@ class _NojoomPricesViewState extends ConsumerState<NojoomPricesView> {
   final Set<String> _open = {};
 
   NojoomRepository get _repo => NojoomRepository(ref.read(apiClientProvider), widget.supplier);
-  bool get _mayEdit => ref.read(authStateProvider).signedIn?.can({Capability.MANAGE_PRICING}) ?? false;
+  bool get _mayEdit => ref.mayChange(widget.supplier, SupplierPart.prices);
 
   @override
   void initState() {

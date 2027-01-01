@@ -6,6 +6,8 @@ import 'package:inteshar/core/api/error_mapper.dart';
 import 'package:inteshar/core/files/report_export.dart';
 import 'package:inteshar/core/geo/governorates.dart';
 import 'package:inteshar/core/utils/formatters.dart';
+import 'package:inteshar/features/auth/application/auth_controller.dart';
+import 'package:inteshar/features/entities/domain/entity_type.dart';
 import 'package:inteshar/features/entities/presentation/confirm_code_dialog.dart';
 import 'package:inteshar/features/pricing/data/pricing_repository.dart';
 import 'package:inteshar/features/pos_admin/data/pos_admin_repository.dart';
@@ -503,31 +505,36 @@ class _PosArchiveViewState extends ConsumerState<PosArchiveView> {
         onAction: _load,
       );
     }
+    // PROD-204: what HQ opened to a user of its own. For an agent the archive is one option (PROD-090), and whoever
+    // archives or deletes a shop may also keep its records.
+    final hq = ref.read(authStateProvider).signedIn?.entity.type == EntityType.INTESHAR;
+    final archives = ref.shows('pos.archive');
+    final deletes = hq ? ref.shows('hq.pos.delete') : archives;
     return PosArchiveList(
       rows: rows,
       busyIds: _busy,
-      onDownload: _download,
-      onPurge: _purge,
-      onRestore: _restore,
+      onDownload: archives || deletes || ref.shows('hq.pos.export') ? _download : null,
+      onPurge: deletes ? _purge : null,
+      onRestore: archives ? _restore : null,
     );
   }
 }
 
-/// The archive rows with no I/O, so the states can be previewed and pumped.
+/// The archive rows with no I/O, so the states can be previewed and pumped. A button without its action isn't there.
 class PosArchiveList extends StatelessWidget {
   final List<ArchivedPos> rows;
   final Set<String> busyIds;
-  final ValueChanged<ArchivedPos> onDownload;
-  final ValueChanged<ArchivedPos> onPurge;
-  final ValueChanged<ArchivedPos> onRestore;
+  final ValueChanged<ArchivedPos>? onDownload;
+  final ValueChanged<ArchivedPos>? onPurge;
+  final ValueChanged<ArchivedPos>? onRestore;
 
   const PosArchiveList({
     super.key,
     required this.rows,
     required this.busyIds,
-    required this.onDownload,
-    required this.onPurge,
-    required this.onRestore,
+    this.onDownload,
+    this.onPurge,
+    this.onRestore,
   });
 
   @override
@@ -597,33 +604,36 @@ class PosArchiveList extends StatelessWidget {
           // Restore leads: it is the reason most people open this screen, and it
           // is available for the whole retention window — the countdown is a
           // deadline for deletion, not for changing your mind.
-          FilledButton.icon(
-            key: Key('restore-${row.id}'),
-            onPressed: busy ? null : () => onRestore(row),
-            icon: const Icon(Icons.restore_outlined, size: 16),
-            label: Text(_t(context, 'إعادة تفعيل', 'Restore')),
-          ),
-          OutlinedButton.icon(
-            onPressed: busy ? null : () => onDownload(row),
-            icon: busy
-                ? const SizedBox(
-                    width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2))
-                : const Icon(Icons.download_outlined, size: 16),
-            label: Text(_t(context, 'تنزيل البيانات', 'Download data')),
-          ),
-          FilledButton.icon(
-            key: Key('purge-${row.id}'),
-            style: FilledButton.styleFrom(
-              backgroundColor: row.purgeable && !row.hasBalance ? cs.error : cs.surfaceContainerHighest,
-              foregroundColor: row.purgeable && !row.hasBalance ? cs.onError : cs.onSurfaceVariant,
+          if (onRestore case final restore?)
+            FilledButton.icon(
+              key: Key('restore-${row.id}'),
+              onPressed: busy ? null : () => restore(row),
+              icon: const Icon(Icons.restore_outlined, size: 16),
+              label: Text(_t(context, 'إعادة تفعيل', 'Restore')),
             ),
-            // Disabled with the countdown visible above, rather than hidden: the
-            // operator can see the action exists and when it becomes available.
-            // PROD-191: and shut while there is balance on it, with the reason in the line above.
-            onPressed: (!row.purgeable || row.hasBalance || busy) ? null : () => onPurge(row),
-            icon: const Icon(Icons.delete_forever_outlined, size: 16),
-            label: Text(_t(context, 'حذف نهائي', 'Delete permanently')),
-          ),
+          if (onDownload case final download?)
+            OutlinedButton.icon(
+              onPressed: busy ? null : () => download(row),
+              icon: busy
+                  ? const SizedBox(
+                      width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2))
+                  : const Icon(Icons.download_outlined, size: 16),
+              label: Text(_t(context, 'تنزيل البيانات', 'Download data')),
+            ),
+          if (onPurge case final purge?)
+            FilledButton.icon(
+              key: Key('purge-${row.id}'),
+              style: FilledButton.styleFrom(
+                backgroundColor: row.purgeable && !row.hasBalance ? cs.error : cs.surfaceContainerHighest,
+                foregroundColor: row.purgeable && !row.hasBalance ? cs.onError : cs.onSurfaceVariant,
+              ),
+              // Disabled with the countdown visible above, rather than hidden: the
+              // operator can see the action exists and when it becomes available.
+              // PROD-191: and shut while there is balance on it, with the reason in the line above.
+              onPressed: (!row.purgeable || row.hasBalance || busy) ? null : () => purge(row),
+              icon: const Icon(Icons.delete_forever_outlined, size: 16),
+              label: Text(_t(context, 'حذف نهائي', 'Delete permanently')),
+            ),
         ]),
       ]),
     );

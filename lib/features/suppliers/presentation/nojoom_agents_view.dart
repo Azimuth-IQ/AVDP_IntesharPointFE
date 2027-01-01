@@ -2,9 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:inteshar/app/theme.dart';
 import 'package:inteshar/core/api/api_client.dart';
-import 'package:inteshar/core/auth/capabilities.dart';
 import 'package:inteshar/core/utils/formatters.dart';
-import 'package:inteshar/features/auth/application/auth_controller.dart';
 import 'package:inteshar/features/suppliers/data/nojoom_repository.dart';
 import 'package:inteshar/features/suppliers/domain/nojoom_models.dart';
 import 'package:inteshar/features/suppliers/domain/supplier.dart';
@@ -13,6 +11,7 @@ import 'package:inteshar/features/suppliers/presentation/nojoom_prices_editor.da
 import 'package:inteshar/features/suppliers/presentation/nojoom_report_view.dart';
 import 'package:inteshar/features/suppliers/presentation/nojoom_strings.dart';
 import 'package:inteshar/features/suppliers/presentation/nojoom_widgets.dart';
+import 'package:inteshar/features/suppliers/presentation/supplier_rights.dart';
 import 'package:inteshar/shared/widgets/app_snackbar.dart';
 import 'package:inteshar/shared/widgets/confirm_dialog.dart';
 import 'package:inteshar/shared/widgets/design_system.dart';
@@ -38,7 +37,7 @@ class _NojoomAgentsViewState extends ConsumerState<NojoomAgentsView> {
   bool _busy = false;
 
   NojoomRepository get _repo => NojoomRepository(ref.read(apiClientProvider), widget.supplier);
-  bool get _mayGive => ref.read(authStateProvider).signedIn?.can({Capability.CREATE_TRANSACTIONS}) ?? false;
+  bool get _mayGive => ref.mayChange(widget.supplier, SupplierPart.amounts);
 
   @override
   void initState() {

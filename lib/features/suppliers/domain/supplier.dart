@@ -26,6 +26,9 @@ enum Supplier {
   String get hqPage => '/hq/$page';
   String get agentPage => '/agent1/$page';
 
+  /// Its line among the sections HQ opens to its users (`kHqSections`).
+  String get hqSection => 'hq.${id.toLowerCase()}';
+
   /// The one the server calls [id]; null = none we know.
   static Supplier? byId(String? id) => values.where((s) => s.id == id).firstOrNull;
 

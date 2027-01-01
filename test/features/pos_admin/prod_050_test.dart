@@ -72,7 +72,7 @@ void main() {
     expect(page, contains("ValueKey('pos-host-filter')"));
     expect(page, contains('String? get _effectiveId => widget.targetEntityId ?? _subAgentId ?? _myId;'));
     expect(page, contains('if (_isDrill || _signedInType != EntityType.AGENT1 || _subPosLocked) return;'));
-    expect(page, contains('if (_isDrill && _signedInType == EntityType.INTESHAR) ...['));
+    expect(page, contains("if (_isDrill && _signedInType == EntityType.INTESHAR && _shown('hq.pos.points'))"));
     // No balance action anywhere on this page: money still goes only to a direct child (server rule).
     expect(page.contains('/api/balance/grant') || page.contains('balanceGrant'), isFalse);
   });

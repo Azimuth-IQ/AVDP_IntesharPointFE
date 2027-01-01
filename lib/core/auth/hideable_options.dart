@@ -27,5 +27,10 @@ const List<HideableOption> kHideableOptions = [
   HideableOption('pos.archive', 'أرشفة', 'Archive'),
 ];
 
-/// Whether [key] is shown to the signed-in account [me] (HQ and accounts with nothing hidden see everything).
-bool optionVisible(Entity? me, String key) => !(me?.effectiveHiddenFeatures.contains(key) ?? false);
+/// Whether [key] is shown to the signed-in account [me]. An agent sees everything HQ didn't hide; one of HQ's own users
+/// with chosen sections only what was chosen for it (PROD-204, keys of `kHqSections`); everybody else everything.
+bool optionVisible(Entity? me, String key) {
+  final open = me?.effectiveHqOptions;
+  if (open != null) return open.contains(key);
+  return !(me?.effectiveHiddenFeatures.contains(key) ?? false);
+}

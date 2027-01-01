@@ -38,6 +38,7 @@ import 'package:inteshar/features/pos_admin/presentation/pos_admin_page.dart';
 import 'package:inteshar/features/reports/presentation/reports_page.dart';
 import 'package:inteshar/features/inventory/presentation/agent_batches_page.dart';
 import 'package:inteshar/features/system_activity/presentation/system_activity_page.dart';
+import 'package:inteshar/core/auth/hq_sections.dart';
 import 'package:inteshar/shared/widgets/app_scaffold.dart';
 
 /// The app's root Navigator key. Shared so widgets that live in `MaterialApp.builder`
@@ -87,6 +88,8 @@ final routerProvider = Provider<GoRouter>((ref) {
         if (locPrefix != null && homePrefix != null && locPrefix != homePrefix) {
           return authState.homeRoute;
         }
+        // PROD-204: a page that isn't open to this user of HQ leads to its first one.
+        if (!hqPageOpen(authState.entity, loc) && loc != authState.homeRoute) return authState.homeRoute;
       }
 
       return null;

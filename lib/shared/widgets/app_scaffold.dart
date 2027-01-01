@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show HardwareKeyboard;
 import 'package:inteshar/core/web/open_tab.dart';
 import 'package:inteshar/core/auth/hideable_options.dart';
+import 'package:inteshar/core/auth/hq_sections.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -33,28 +34,6 @@ import 'package:inteshar/shared/widgets/role_badge.dart';
 /// destinations on a phone. Roles with more spill the overflow into a sheet.
 const int _kMaxBottomTabs = 5;
 
-/// Group key → (Arabic label, English label).
-/// Used by [_GroupHeader] to render bilingual section dividers in the desktop
-/// sidebar. Keys must match the [_NavItem.group] values assigned in [_navFor].
-const Map<String, (String, String)> _kGroupLabels = {
-  // UX-100: the pinned prefix — the same destinations, in the same order, as the
-  // phone's bottom-bar primaries. See [_buildSidebarEntries].
-  'primary': ('الأساسية', 'Essentials'),
-  'oversight': ('الإشراف', 'Oversight'),
-  'inventory_stock': ('المخزون', 'Inventory & Stock'),
-  'distribution': ('التوزيع', 'Distribution'),
-  'network': ('الشبكة', 'Network'),
-  'pos': ('منافذ البيع', 'Points of Sale'),
-  'catalog': ('الكتالوج', 'Catalog'),
-  // UX-102: Messages and Broadcast were buried in a six-item "Administration"
-  // junk drawer at the tail of a 14-item More sheet — so the one REAL-TIME
-  // destination in the product was among the least reachable things on a phone,
-  // which flatly contradicts the unread-badge work that points at it.
-  'comms': ('التواصل', 'Communication'),
-  'administration': ('الإدارة', 'Administration'),
-  'operations': ('العمليات', 'Operations'),
-};
-
 class _NavItem {
   final IconData icon;
   final IconData selectedIcon;
@@ -74,7 +53,7 @@ class _NavItem {
   /// one section they exist to work in.
   final Set<Capability> orAny;
 
-  /// Desktop-sidebar group key — matches a key in [_kGroupLabels].
+  /// Desktop-sidebar group key — matches a key in [kNavGroups].
   /// Null means the item renders without a group header (agents' Notifications,
   /// Store items, action rows). Ignored by the bottom-bar and NavigationRail.
   final String? group;
@@ -222,7 +201,7 @@ class _GroupHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final isAr = Localizations.localeOf(context).languageCode == 'ar';
-    final labels = _kGroupLabels[groupKey];
+    final labels = kNavGroups[groupKey];
     final label = labels != null ? (isAr ? labels.$1 : labels.$2) : groupKey;
     return Padding(
       padding: const EdgeInsets.fromLTRB(
@@ -289,7 +268,8 @@ class AppShell extends ConsumerWidget {
         // opens Reports daily; Print Ops is an investigation tool reached when
         // something looks wrong, so it belongs one tap deeper.
         // Oversight is the HQ landing (index 0). Desktop sidebar overlays group
-        // headers on top of this flat order (see _kGroupLabels / _buildSidebarEntries).
+        // headers on top of this flat order (see kNavGroups / _buildSidebarEntries).
+        // A new page here needs its line in `kHqSections` and on the server (PROD-204).
         //
         // Groups: Oversight · Inventory & Stock · Distribution · Network (agents) ·
         // Points of Sale · Catalog · Administration. Group SECTIONING on desktop is
@@ -770,6 +750,7 @@ class AppShell extends ConsumerWidget {
     // so a section HQ hid for an agent disappears for its whole subtree. Never
     // produce an empty nav.
     final suppliersOn = suppliersOf(entity);
+    final chosen = entity?.effectiveHqOptions != null; // PROD-204: one of HQ's users with chosen sections
     final filtered = base.where((it) {
       // PROD-090: HQ hid this section for this agent (or one above it).
       final hide = _hiddenKeyFor(it.route);
@@ -777,11 +758,12 @@ class AppShell extends ConsumerWidget {
         return false;
       }
       if (it.supplier != null && !suppliersOn.contains(it.supplier)) return false;
+      if (chosen) return hqPageOpen(entity, it.route);
       if (it.required == null) return true;
       if (auth is! AuthAuthenticated) return false;
       return auth.can(it.unlockedBy);
     }).toList();
-    final items = filtered.isEmpty ? base : filtered;
+    final items = filtered.isNotEmpty ? filtered : (chosen ? [base.first] : base);
 
     final location = GoRouterState.of(context).matchedLocation;
     final activeIndex = _activeIndex(items, location);
@@ -789,10 +771,12 @@ class AppShell extends ConsumerWidget {
     // Unread badge counts — both fail silently (0 on any error), because a badge
     // is an ambient hint and a failed count must never break the navigation it
     // decorates. B-133 adds chat, which had no indicator anywhere.
+    // PROD-204: neither is asked for while its page is closed to this user of HQ.
+    final notices = !chosen || optionVisible(entity, 'hq.notifications');
+    final chats = !chosen || optionVisible(entity, 'hq.chat');
     final unreadCount = UnreadCounts(
-      notifications:
-          ref.watch(notificationsUnreadCountProvider).valueOrNull ?? 0,
-      chat: ref.watch(chatUnreadCountProvider).valueOrNull ?? 0,
+      notifications: notices ? ref.watch(notificationsUnreadCountProvider).valueOrNull ?? 0 : 0,
+      chat: chats ? ref.watch(chatUnreadCountProvider).valueOrNull ?? 0 : 0,
     );
 
     void go(int i) {
@@ -802,10 +786,12 @@ class AppShell extends ConsumerWidget {
 
     // B-060: an unread ALERT surfaces as a banner above the routed body, on every
     // signed-in screen (empty/no-op when there is nothing to alert).
-    final bodyWithAlert = NoticesRefresher(
-      location: location,
-      child: Column(children: [const AlertBanner(), Expanded(child: child)]),
-    );
+    final bodyWithAlert = !notices
+        ? child
+        : NoticesRefresher(
+            location: location,
+            child: Column(children: [const AlertBanner(), Expanded(child: child)]),
+          );
 
     return switch (context.screenSize) {
       ScreenSize.mobile => _MobileLayout(
@@ -903,7 +889,8 @@ class _MobileLayout extends StatelessWidget {
       ),
       drawer: const _AboutDrawer(),
       body: body,
-      bottomNavigationBar: _buildBottomBar(context),
+      // One page only (PROD-204): nothing to switch to, and the bar needs two.
+      bottomNavigationBar: items.length < 2 ? null : _buildBottomBar(context),
     );
   }
 

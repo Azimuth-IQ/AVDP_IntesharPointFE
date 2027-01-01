@@ -129,6 +129,10 @@ class _DefinitionsPageState extends ConsumerState<DefinitionsPage> {
   bool get _catalogAr =>
       Localizations.localeOf(context).languageCode == 'ar';
 
+  // PROD-204: a user of HQ may have been given the catalog to read, without changing or without deleting.
+  bool get _mayEdit => ref.shows('hq.catalog.edit');
+  bool get _mayDelete => ref.shows('hq.catalog.delete');
+
   Future<void> _showForm({ProductDefinition? existing}) async {
     final l = AppLocalizations.of(context)!;
     final api = ref.read(apiClientProvider);
@@ -377,11 +381,12 @@ class _DefinitionsPageState extends ConsumerState<DefinitionsPage> {
                         onChanged: (v) => setState(() => _search = v),
                       ),
                     ),
-                    SelectionModeButton(
-                      state: _selection,
-                      enabled: !_bulkBusy,
-                      onChanged: (v) => setState(() => _selection = v),
-                    ),
+                    if (_mayDelete)
+                      SelectionModeButton(
+                        state: _selection,
+                        enabled: !_bulkBusy,
+                        onChanged: (v) => setState(() => _selection = v),
+                      ),
                   ]),
                   if (choices.length > 1 || company != null) ...[
                     const SizedBox(height: IntesharSpacing.sm),
@@ -427,8 +432,8 @@ class _DefinitionsPageState extends ConsumerState<DefinitionsPage> {
                               ? l.defsEmptyFirst
                               : (_catalogAr ? 'لا توجد فئات لهذه الشركة بعد.' : 'This company has no cards yet.'))
                           : l.defsEmptySearch(_search),
-                      actionLabel: defs.isEmpty ? l.defsAddFirst : null,
-                      onAction: defs.isEmpty ? () => _showForm() : null,
+                      actionLabel: defs.isEmpty && _mayEdit ? l.defsAddFirst : null,
+                      onAction: defs.isEmpty && _mayEdit ? () => _showForm() : null,
                     )
                   : RefreshIndicator(
                       onRefresh: _load,
@@ -461,7 +466,7 @@ class _DefinitionsPageState extends ConsumerState<DefinitionsPage> {
                                             // selection mode — a horizontal drag
                                             // over a list being ticked is a
                                             // mis-swipe, not a delete.
-                                            direction: _selection.active
+                                            direction: _selection.active || !_mayDelete
                                                 ? DismissDirection.none
                                                 : DismissDirection.endToStart,
                                             background: Container(
@@ -498,9 +503,8 @@ class _DefinitionsPageState extends ConsumerState<DefinitionsPage> {
                                               onSelect: () => setState(() =>
                                                   _selection =
                                                       _selection.toggle(def.id)),
-                                              onEdit: () =>
-                                                  _showForm(existing: def),
-                                              onDelete: () => _delete(def),
+                                              onEdit: _mayEdit ? () => _showForm(existing: def) : null,
+                                              onDelete: _mayDelete ? () => _delete(def) : null,
                                             ),
                                           ),
                                           if (i < filtered.length - 1)
@@ -520,11 +524,13 @@ class _DefinitionsPageState extends ConsumerState<DefinitionsPage> {
           ],
         ),
       ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => _showForm(),
-        icon: const Icon(Icons.add),
-        label: Text(l.defsNewDenomination),
-      ),
+      floatingActionButton: !_mayEdit
+          ? null
+          : FloatingActionButton.extended(
+              onPressed: () => _showForm(),
+              icon: const Icon(Icons.add),
+              label: Text(l.defsNewDenomination),
+            ),
     );
   }
 }
@@ -567,16 +573,18 @@ class _DefinitionRow extends StatefulWidget {
   final bool selecting;
   final bool selected;
   final VoidCallback onSelect;
-  final VoidCallback onEdit;
-  final VoidCallback onDelete;
+
+  /// Null = not open to this user of HQ (PROD-204).
+  final VoidCallback? onEdit;
+  final VoidCallback? onDelete;
   const _DefinitionRow(
       {required this.def,
       this.busy = false,
       this.selecting = false,
       this.selected = false,
       required this.onSelect,
-      required this.onEdit,
-      required this.onDelete});
+      this.onEdit,
+      this.onDelete});
 
   @override
   State<_DefinitionRow> createState() => _DefinitionRowState();
@@ -719,35 +727,40 @@ class _DefinitionRowState extends State<_DefinitionRow> {
               // Edit / Delete menu — an explicit delete control so the action is
               // discoverable on web (HQ's main surface), where swipe-to-delete is
               // invisible (B-072). Swipe still works as a shortcut on touch.
-              PopupMenuButton<String>(
-                enabled: !widget.busy,
-                icon: widget.busy
-                    ? const SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2))
-                    : Icon(Icons.more_vert, size: 18, color: cs.onSurfaceVariant),
-                tooltip: l.defsEdit,
-                onSelected: (v) => v == 'edit' ? widget.onEdit() : widget.onDelete(),
-                itemBuilder: (_) => [
-                  PopupMenuItem(
-                    value: 'edit',
-                    child: ListTile(
-                      leading: const Icon(Icons.edit_outlined),
-                      title: Text(l.defsEdit),
-                      contentPadding: EdgeInsets.zero,
-                    ),
-                  ),
-                  PopupMenuItem(
-                    value: 'delete',
-                    child: ListTile(
-                      leading: Icon(Icons.delete_outline, color: cs.error),
-                      title: Text(l.defsDelete, style: TextStyle(color: cs.error)),
-                      contentPadding: EdgeInsets.zero,
-                    ),
-                  ),
-                ],
-              ),
+              if (widget.onEdit == null && widget.onDelete == null)
+                const SizedBox(width: 40)
+              else
+                PopupMenuButton<String>(
+                  enabled: !widget.busy,
+                  icon: widget.busy
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2))
+                      : Icon(Icons.more_vert, size: 18, color: cs.onSurfaceVariant),
+                  tooltip: l.defsEdit,
+                  onSelected: (v) => (v == 'edit' ? widget.onEdit : widget.onDelete)?.call(),
+                  itemBuilder: (_) => [
+                    if (widget.onEdit != null)
+                      PopupMenuItem(
+                        value: 'edit',
+                        child: ListTile(
+                          leading: const Icon(Icons.edit_outlined),
+                          title: Text(l.defsEdit),
+                          contentPadding: EdgeInsets.zero,
+                        ),
+                      ),
+                    if (widget.onDelete != null)
+                      PopupMenuItem(
+                        value: 'delete',
+                        child: ListTile(
+                          leading: Icon(Icons.delete_outline, color: cs.error),
+                          title: Text(l.defsDelete, style: TextStyle(color: cs.error)),
+                          contentPadding: EdgeInsets.zero,
+                        ),
+                      ),
+                  ],
+                ),
             ],
           ),
         ),

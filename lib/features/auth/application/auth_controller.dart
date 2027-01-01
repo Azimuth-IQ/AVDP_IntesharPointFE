@@ -6,6 +6,8 @@ import 'package:inteshar/core/api/api_client.dart';
 import 'package:inteshar/core/api/api_exception.dart';
 import 'package:inteshar/core/api/session_invalidation.dart';
 import 'package:inteshar/core/auth/capabilities.dart';
+import 'package:inteshar/core/auth/hideable_options.dart';
+import 'package:inteshar/core/auth/hq_sections.dart';
 import 'package:inteshar/core/storage/session_storage.dart';
 import 'package:inteshar/features/auth/data/auth_repository.dart';
 import 'package:inteshar/features/entities/data/entity_repository.dart';
@@ -50,7 +52,7 @@ class AuthAuthenticated extends AuthState {
 
   String get homeRoute {
     if (isPosUser) return '/pos/home';
-    return entity.type.homeRoute;
+    return hqStartPage(entity) ?? entity.type.homeRoute; // PROD-204: the first page open to this user of HQ
   }
 
   /// Whether the signed-in user may perform an action requiring any of [required].
@@ -125,6 +127,12 @@ extension SignedInSession on AsyncValue<AuthState> {
     final s = valueOrNull;
     return s is AuthAuthenticated ? s : null;
   }
+}
+
+/// PROD-204: whether the section or the button [key] is open to whoever is signed in (`kHqSections`, `kHideableOptions`).
+/// Everybody HQ hasn't limited gets yes; the server asks the same before it does anything.
+extension OpenOptions on WidgetRef {
+  bool shows(String key) => optionVisible(read(authStateProvider).signedIn?.entity, key);
 }
 
 class AuthController extends AsyncNotifier<AuthState> {

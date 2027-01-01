@@ -510,29 +510,18 @@ class _AgentFormState extends ConsumerState<AgentForm> {
                           ? _kLimits
                           : null;
 
-  Future<void> _submit() async {
-    final s = AgentStrings.of(context, tier);
-    if (!_validateStep1(s, scroll: false)) {
-      // Being thrown back a step is disorienting on its own; say why, then land
-      // the operator ON the field rather than at the top of a 14-field form.
-      setState(() {
-        _step = 0;
-        _error = _t(
-          'راجع الحقول المحددة في خطوة البيانات.',
-          'Check the highlighted fields on the Details step.',
-        );
-      });
-      _scrollTo(_firstBadDetailsKey());
-      return;
-    }
-    setState(() => _error = null);
+  /// PROD-204: a user of HQ may have «تعديل الحساب» without «إدارة المستخدمين»: editing then has the one step.
+  bool get _usersStep => !_isEdit || ref.shows('hq.agents.users');
+
+  /// The users as they were typed, or null once it has said what is missing.
+  List<EntityUser>? _checkedUsers(AgentStrings s) {
     if (_users.isEmpty) {
       setState(() => _error = s.errUsersRequired);
-      return;
+      return null;
     }
     if (_users.length > _userCeiling) {
       setState(() => _error = s.errMaxUsers);
-      return;
+      return null;
     }
 
     // Check every user in one pass so the second bad card is not a surprise
@@ -558,7 +547,7 @@ class _AgentFormState extends ConsumerState<AgentForm> {
       _scrollTo(_users
           .firstWhere((d) => d.phoneError != null || d.passwordError != null)
           .anchor);
-      return;
+      return null;
     }
 
     final users = <EntityUser>[];
@@ -578,8 +567,30 @@ class _AgentFormState extends ConsumerState<AgentForm> {
     final adminCount = users.where((u) => u.role == UserRole.ADMIN).length;
     if (adminCount != 1) {
       setState(() => _error = s.errOneAdmin);
+      return null;
+    }
+    return users;
+  }
+
+  Future<void> _submit() async {
+    final s = AgentStrings.of(context, tier);
+    if (!_validateStep1(s, scroll: false)) {
+      // Being thrown back a step is disorienting on its own; say why, then land
+      // the operator ON the field rather than at the top of a 14-field form.
+      setState(() {
+        _step = 0;
+        _error = _t(
+          'راجع الحقول المحددة في خطوة البيانات.',
+          'Check the highlighted fields on the Details step.',
+        );
+      });
+      _scrollTo(_firstBadDetailsKey());
       return;
     }
+    setState(() => _error = null);
+    // PROD-204: without the users' step they stay as they are stored.
+    final users = _usersStep ? _checkedUsers(s) : widget.existing!.users;
+    if (users == null) return;
 
     // Resolve parent: HQ for a Main Agent, the chosen Main Agent for a Sub Agent.
     String parentId;
@@ -684,8 +695,10 @@ class _AgentFormState extends ConsumerState<AgentForm> {
       appBar: AppBar(title: Text(_isEdit ? s.editTitle : s.createTitle)),
       body: Column(
         children: [
-          _StepHeader(step: _step, s: s),
-          const Hairline(),
+          if (_usersStep) ...[
+            _StepHeader(step: _step, s: s),
+            const Hairline(),
+          ],
           Expanded(
             child: SingleChildScrollView(
               padding: const EdgeInsets.fromLTRB(20, 18, 20, 24),
@@ -719,7 +732,7 @@ class _AgentFormState extends ConsumerState<AgentForm> {
                     label: Text(s.back),
                   ),
                 const Spacer(),
-                if (_step == 0)
+                if (_step == 0 && _usersStep)
                   FilledButton.icon(
                     onPressed: () {
                       if (_validateStep1(s)) {
@@ -962,20 +975,22 @@ class _AgentFormState extends ConsumerState<AgentForm> {
                               'so this window will be saved but not enforced.',
                       style: IntesharText.body(color: cs.onSurface),
                     ),
-                    const SizedBox(height: IntesharSpacing.sm),
                     // The fix is one screen away; make it one tap away too.
-                    InkWell(
-                      onTap: () => context.push('/hq/working-hours'),
-                      child: Text(
-                        Localizations.localeOf(context).languageCode == 'ar'
-                            ? 'فتح إعدادات ساعات الدخول'
-                            : 'Open login-hours settings',
-                        style: IntesharText.body(
-                          color: context.tones.brandInk,
-                          w: IntesharWeight.semibold,
-                        ).copyWith(decoration: TextDecoration.underline),
+                    if (ref.shows('hq.workingHours')) ...[
+                      const SizedBox(height: IntesharSpacing.sm),
+                      InkWell(
+                        onTap: () => context.push('/hq/working-hours'),
+                        child: Text(
+                          Localizations.localeOf(context).languageCode == 'ar'
+                              ? 'فتح إعدادات ساعات الدخول'
+                              : 'Open login-hours settings',
+                          style: IntesharText.body(
+                            color: context.tones.brandInk,
+                            w: IntesharWeight.semibold,
+                          ).copyWith(decoration: TextDecoration.underline),
+                        ),
                       ),
-                    ),
+                    ],
                   ],
                 ),
               ),

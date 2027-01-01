@@ -4,15 +4,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:inteshar/app/theme.dart';
 import 'package:inteshar/core/api/api_client.dart';
-import 'package:inteshar/core/auth/capabilities.dart';
 import 'package:inteshar/core/geo/governorates.dart';
 import 'package:inteshar/core/utils/formatters.dart';
-import 'package:inteshar/features/auth/application/auth_controller.dart';
 import 'package:inteshar/features/suppliers/data/supplier_repository.dart';
 import 'package:inteshar/features/suppliers/domain/supplier.dart';
 import 'package:inteshar/features/suppliers/domain/supplier_models.dart';
 import 'package:inteshar/features/suppliers/presentation/nojoom_strings.dart';
 import 'package:inteshar/features/suppliers/presentation/nojoom_widgets.dart';
+import 'package:inteshar/features/suppliers/presentation/supplier_rights.dart';
 import 'package:inteshar/shared/widgets/app_snackbar.dart';
 import 'package:inteshar/shared/widgets/confirm_dialog.dart';
 import 'package:inteshar/shared/widgets/design_system.dart';
@@ -240,11 +239,12 @@ class _SupplierStatementCardState extends ConsumerState<SupplierStatementCard> {
             ]),
             style: IntesharType.sans(12, color: cs.onSurfaceVariant),
           ),
-          TextButton.icon(
-            onPressed: _loading || st.syncing ? null : () => _load(refresh: true),
-            icon: const Icon(Icons.sync, size: 16),
-            label: Text(s.refresh),
-          ),
+          if (ref.mayChange(Supplier.rabiaa, SupplierPart.cards))
+            TextButton.icon(
+              onPressed: _loading || st.syncing ? null : () => _load(refresh: true),
+              icon: const Icon(Icons.sync, size: 16),
+              label: Text(s.refresh),
+            ),
         ]),
       ),
       const SizedBox(height: 8),
@@ -357,7 +357,7 @@ class _SupplierStatementCardState extends ConsumerState<SupplierStatementCard> {
             [if (d.at != null) Formatters.dateTime(d.at!), ...prices].join(' · '),
             style: IntesharType.sans(12, color: cs.onSurfaceVariant),
           ),
-        if (d.canPassRefundDown && (ref.read(authStateProvider).signedIn?.can({Capability.MANAGE_CATALOG}) ?? false))
+        if (d.canPassRefundDown && ref.mayChange(Supplier.rabiaa, SupplierPart.cards))
           Padding(
             padding: const EdgeInsets.only(top: 4),
             child: FilledButton.tonal(

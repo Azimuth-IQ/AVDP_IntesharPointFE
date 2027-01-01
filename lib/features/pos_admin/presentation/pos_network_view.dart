@@ -9,6 +9,7 @@ import 'package:inteshar/app/theme.dart';
 import 'package:inteshar/core/api/api_client.dart';
 import 'package:inteshar/core/api/error_mapper.dart';
 import 'package:inteshar/core/utils/formatters.dart';
+import 'package:inteshar/features/auth/application/auth_controller.dart';
 import 'package:inteshar/features/entities/data/entity_repository.dart';
 import 'package:inteshar/features/entities/domain/entity_type.dart';
 import 'package:inteshar/features/pos_admin/data/pos_admin_repository.dart';
@@ -356,29 +357,33 @@ class _PosNetworkViewState extends ConsumerState<PosNetworkView> {
           const SizedBox(height: IntesharSpacing.md),
           // B-043: HQ is the sole distributor of POS points — grant to ANY account
           // (agent or store), so a store isn't stranded now that agents can't grant.
-          SizedBox(
-            width: double.infinity,
-            child: FilledButton.icon(
-              onPressed: () => _grantAnyDialog(s),
-              icon: const Icon(Icons.card_giftcard, size: 18),
-              label: Text(s.grantAny),
+          if (ref.shows('hq.pos.points')) ...[
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton.icon(
+                onPressed: () => _grantAnyDialog(s),
+                icon: const Icon(Icons.card_giftcard, size: 18),
+                label: Text(s.grantAny),
+              ),
             ),
-          ),
-          const SizedBox(height: IntesharSpacing.sm),
+            const SizedBox(height: IntesharSpacing.sm),
+          ],
           // PROD-091: every shop with all its details, to Excel (one agent's from its row).
-          SizedBox(
-            width: double.infinity,
-            child: OutlinedButton.icon(
-              onPressed: _exporting ? null : () => _export(null, ''),
-              icon: _exporting
-                  ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
-                  : const Icon(Icons.table_view_outlined, size: 18),
-              label: Text(Localizations.localeOf(context).languageCode == 'ar'
-                  ? 'تصدير Excel — كل نقاط البيع'
-                  : 'Export Excel — every shop'),
+          if (ref.shows('hq.pos.export')) ...[
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                onPressed: _exporting ? null : () => _export(null, ''),
+                icon: _exporting
+                    ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                    : const Icon(Icons.table_view_outlined, size: 18),
+                label: Text(Localizations.localeOf(context).languageCode == 'ar'
+                    ? 'تصدير Excel — كل نقاط البيع'
+                    : 'Export Excel — every shop'),
+              ),
             ),
-          ),
-          const SizedBox(height: IntesharSpacing.sm),
+            const SizedBox(height: IntesharSpacing.sm),
+          ],
           // PROD-107: a shop by any part of its name, owner or phone, under any agent.
           SizedBox(
             width: double.infinity,
@@ -403,11 +408,13 @@ class _PosNetworkViewState extends ConsumerState<PosNetworkView> {
                 onChanged: _onSearch,
               ),
             ),
-            SelectionModeButton(
-              state: _selection,
-              enabled: !_bulkBusy,
-              onChanged: (v) => setState(() => _selection = v),
-            ),
+            // All a selection is for here is granting points.
+            if (ref.shows('hq.pos.points'))
+              SelectionModeButton(
+                state: _selection,
+                enabled: !_bulkBusy,
+                onChanged: (v) => setState(() => _selection = v),
+              ),
           ]),
           const SizedBox(height: IntesharSpacing.sm2),
           SegmentedButton<String>(
@@ -580,7 +587,7 @@ class _PosNetworkViewState extends ConsumerState<PosNetworkView> {
             Text(s.points, style: IntesharType.overline(color: cs.onSurfaceVariant)),
           ]),
           // PROD-091: this agent's shops (with its sub-agents') to Excel.
-          if (!selecting)
+          if (!selecting && ref.shows('hq.pos.export'))
             IconButton(
               tooltip: Localizations.localeOf(context).languageCode == 'ar'
                   ? 'تصدير Excel لنقاط هذا الوكيل'

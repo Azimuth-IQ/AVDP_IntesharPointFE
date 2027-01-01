@@ -14,6 +14,7 @@ import 'package:inteshar/core/files/web_download.dart';
 import 'package:inteshar/core/utils/formatters.dart';
 import 'package:inteshar/core/geo/governorate_picker.dart';
 import 'package:inteshar/core/geo/governorates.dart';
+import 'package:inteshar/features/auth/application/auth_controller.dart';
 import 'package:inteshar/features/companies/data/company_repository.dart';
 import 'package:inteshar/features/companies/domain/company.dart';
 import 'package:inteshar/features/entities/data/entity_repository.dart';
@@ -195,13 +196,9 @@ class BatchAddPage extends ConsumerStatefulWidget {
 
 class _BatchAddPageState extends ConsumerState<BatchAddPage>
     with SingleTickerProviderStateMixin {
-  late TabController _tabs;
-
-  @override
-  void initState() {
-    super.initState();
-    _tabs = TabController(length: _batchTabs.length, vsync: this);
-  }
+  /// PROD-204: without «رفع الكروت» a user of HQ sees the batches only.
+  late final List<_TabSpec> _parts = ref.shows('hq.batch.upload') ? _batchTabs : _batchTabs.sublist(1);
+  late final TabController _tabs = TabController(length: _parts.length, vsync: this);
 
   @override
   void dispose() {
@@ -214,7 +211,7 @@ class _BatchAddPageState extends ConsumerState<BatchAddPage>
     final l = AppLocalizations.of(context)!;
     // "Open this batch" on the import result lands on the Batches tab.
     ref.listen<_BatchFocus?>(_batchFocusProvider, (_, next) {
-      if (next != null && next.open && next.batchIds.isNotEmpty) _tabs.animateTo(1);
+      if (next != null && next.open && next.batchIds.isNotEmpty) _tabs.animateTo(_parts.length - 1);
     });
     return MaxWidthBox(
       child: Column(
@@ -224,11 +221,12 @@ class _BatchAddPageState extends ConsumerState<BatchAddPage>
             title: l.batchAddTitle,
             subtitle: l.batchAddSubtitle,
           ),
-          PillTabs(controller: _tabs, labels: [for (final t in _batchTabs) _tr(context, t.ar, t.en)]),
+          if (_parts.length > 1)
+            PillTabs(controller: _tabs, labels: [for (final t in _parts) _tr(context, t.ar, t.en)]),
           Expanded(
             child: TabBarView(
               controller: _tabs,
-              children: [for (final t in _batchTabs) t.view],
+              children: [for (final t in _parts) t.view],
             ),
           ),
         ],
@@ -1810,42 +1808,45 @@ class _BatchesTabState extends ConsumerState<_BatchesTab> {
   List<BulkAction> _bulkActions() {
     final repo = ProductRepository(ref.read(apiClientProvider));
     return [
-      BulkAction(
-        label: _tr(context, 'إيقاف مؤقت', 'Pause'),
-        icon: Icons.pause_outlined,
-        severity: BulkSeverity.danger,
-        title: (n) => _tr(context, 'إيقاف $n دفعة؟', 'Pause $n batches?'),
-        body: (_) => _tr(
-            context,
-            'لن تُباع أي قسيمة من هذه الدفعات حتى الاستئناف.',
-            'No voucher from these batches can be sold until they are resumed.'),
-        run: (id) => repo.pauseBatch(id, pause: true),
-      ),
-      BulkAction(
-        label: _tr(context, 'استئناف', 'Resume'),
-        icon: Icons.play_arrow_outlined,
-        title: (n) => _tr(context, 'استئناف $n دفعة؟', 'Resume $n batches?'),
-        body: (_) => _tr(context, 'ستعود هذه الدفعات قابلة للبيع.',
-            'These batches become sellable again.'),
-        run: (id) => repo.pauseBatch(id, pause: false),
-      ),
-      BulkAction(
-        label: _tr(context, 'سحب', 'Withdraw'),
-        icon: Icons.undo_outlined,
-        // Reversible in principle (the codes go back to HQ and can be sent out
-        // again), so it stops short of the type-the-count gate — but it strands
-        // every shop holding this stock, so it is never the nearest button.
-        severity: BulkSeverity.danger,
-        title: (n) => _tr(context, 'سحب $n دفعة؟', 'Withdraw $n batches?'),
-        body: (_) => _tr(
-          context,
-          'سيتم سحب جميع القسائم غير المستخدمة في هذه الدفعات إلى المقر. '
-              'القسائم المستخدمة لا يمكن استرجاعها.',
-          'All UNUSED vouchers in these batches will be reclaimed to HQ. '
-              'Used vouchers cannot be recovered.',
+      if (ref.shows('hq.batch.pause'))
+        BulkAction(
+          label: _tr(context, 'إيقاف مؤقت', 'Pause'),
+          icon: Icons.pause_outlined,
+          severity: BulkSeverity.danger,
+          title: (n) => _tr(context, 'إيقاف $n دفعة؟', 'Pause $n batches?'),
+          body: (_) => _tr(
+              context,
+              'لن تُباع أي قسيمة من هذه الدفعات حتى الاستئناف.',
+              'No voucher from these batches can be sold until they are resumed.'),
+          run: (id) => repo.pauseBatch(id, pause: true),
         ),
-        run: (id) => repo.withdrawBatch(id),
-      ),
+      if (ref.shows('hq.batch.pause'))
+        BulkAction(
+          label: _tr(context, 'استئناف', 'Resume'),
+          icon: Icons.play_arrow_outlined,
+          title: (n) => _tr(context, 'استئناف $n دفعة؟', 'Resume $n batches?'),
+          body: (_) => _tr(context, 'ستعود هذه الدفعات قابلة للبيع.',
+              'These batches become sellable again.'),
+          run: (id) => repo.pauseBatch(id, pause: false),
+        ),
+      if (ref.shows('hq.batch.withdraw'))
+        BulkAction(
+          label: _tr(context, 'سحب', 'Withdraw'),
+          icon: Icons.undo_outlined,
+          // Reversible in principle (the codes go back to HQ and can be sent out
+          // again), so it stops short of the type-the-count gate — but it strands
+          // every shop holding this stock, so it is never the nearest button.
+          severity: BulkSeverity.danger,
+          title: (n) => _tr(context, 'سحب $n دفعة؟', 'Withdraw $n batches?'),
+          body: (_) => _tr(
+            context,
+            'سيتم سحب جميع القسائم غير المستخدمة في هذه الدفعات إلى المقر. '
+                'القسائم المستخدمة لا يمكن استرجاعها.',
+            'All UNUSED vouchers in these batches will be reclaimed to HQ. '
+                'Used vouchers cannot be recovered.',
+          ),
+          run: (id) => repo.withdrawBatch(id),
+        ),
     ];
   }
 
@@ -1924,10 +1925,10 @@ class _BatchesTabState extends ConsumerState<_BatchesTab> {
                         selected: _selection.contains(b.id),
                         onSelect: () =>
                             setState(() => _selection = _selection.toggle(b.id)),
-                        onTogglePause: () => _togglePause(b),
-                        onDelete: () => _confirmDelete(b),
-                        onExport: () => _export(b),
-                        onWithdraw: () => _withdraw(b),
+                        onTogglePause: ref.shows('hq.batch.pause') ? () => _togglePause(b) : null,
+                        onDelete: ref.shows('hq.batch.withdraw') ? () => _confirmDelete(b) : null,
+                        onExport: ref.shows('hq.batch.export') ? () => _export(b) : null,
+                        onWithdraw: ref.shows('hq.batch.withdraw') ? () => _withdraw(b) : null,
                       );
                     },
                   ),
@@ -2005,11 +2006,12 @@ class _BatchesTabState extends ConsumerState<_BatchesTab> {
                     child: Text(_tr(context, 'حسب الفئة', 'By product'))),
               ],
             ),
-            SelectionModeButton(
-              state: _selection,
-              enabled: !busy,
-              onChanged: (s) => setState(() => _selection = s),
-            ),
+            if (_bulkActions().isNotEmpty)
+              SelectionModeButton(
+                state: _selection,
+                enabled: !busy,
+                onChanged: (s) => setState(() => _selection = s),
+              ),
           ]),
           const SizedBox(height: IntesharSpacing.sm),
           Wrap(
@@ -2066,11 +2068,12 @@ class _BatchesTabState extends ConsumerState<_BatchesTab> {
                     : batchRangeLabel(_range!)),
                 onPressed: busy ? null : _pickRange,
               ),
-              ActionChip(
-                avatar: const Icon(Icons.table_view_outlined, size: 16),
-                label: Text(_tr(context, 'تصدير Excel', 'Export Excel')),
-                onPressed: busy ? null : () => _exportExcel(visible),
-              ),
+              if (ref.shows('hq.batch.export'))
+                ActionChip(
+                  avatar: const Icon(Icons.table_view_outlined, size: 16),
+                  label: Text(_tr(context, 'تصدير Excel', 'Export Excel')),
+                  onPressed: busy ? null : () => _exportExcel(visible),
+                ),
               if (_filtered)
                 TextButton.icon(
                   onPressed: busy ? null : _clearFilters,
@@ -2113,10 +2116,12 @@ class _BatchCard extends StatelessWidget {
   final bool selecting;
   final bool selected;
   final VoidCallback onSelect;
-  final VoidCallback onTogglePause;
-  final VoidCallback onDelete;
-  final VoidCallback onExport;
-  final VoidCallback onWithdraw;
+
+  /// Null = not open to this user of HQ (PROD-204): the button isn't there.
+  final VoidCallback? onTogglePause;
+  final VoidCallback? onDelete;
+  final VoidCallback? onExport;
+  final VoidCallback? onWithdraw;
 
   const _BatchCard({
     required this.batch,
@@ -2267,47 +2272,51 @@ class _BatchCard extends StatelessWidget {
               runSpacing: 6,
               children: [
                 // PROD-167: the server's file lists the unsold cards without their PINs.
-                Tooltip(
-                  message: _tr(context, 'قائمة البطاقات غير المباعة (بدون الرموز)', 'The unsold cards, without their codes'),
-                  child: OutlinedButton.icon(
-                    onPressed: onExport,
-                    icon: const Icon(Icons.file_download_outlined, size: 16),
-                    label: Text(_tr(context, 'تصدير TXT', 'Export TXT')),
+                if (onExport != null)
+                  Tooltip(
+                    message: _tr(context, 'قائمة البطاقات غير المباعة (بدون الرموز)', 'The unsold cards, without their codes'),
+                    child: OutlinedButton.icon(
+                      onPressed: onExport,
+                      icon: const Icon(Icons.file_download_outlined, size: 16),
+                      label: Text(_tr(context, 'تصدير TXT', 'Export TXT')),
+                    ),
                   ),
-                ),
                 // Withdraw: always enabled — reclaims AVAILABLE vouchers to HQ even if
                 // some are already PRINTED (used). Result snackbar reports both counts.
-                OutlinedButton.icon(
-                  onPressed: onWithdraw,
-                  icon: const Icon(Icons.undo_outlined, size: 16),
-                  label: Text(_tr(context, 'سحب', 'Withdraw')),
-                ),
+                if (onWithdraw != null)
+                  OutlinedButton.icon(
+                    onPressed: onWithdraw,
+                    icon: const Icon(Icons.undo_outlined, size: 16),
+                    label: Text(_tr(context, 'سحب', 'Withdraw')),
+                  ),
                 // "والزر خلي يتغير لونة عند الضغط" — a paused batch is a state
                 // somebody has to notice from across the room, so the button
                 // carries the colour rather than only swapping its icon.
-                paused
-                    ? FilledButton.icon(
-                        onPressed: onTogglePause,
-                        style: FilledButton.styleFrom(
-                          backgroundColor: cs.error,
-                          foregroundColor: cs.onError,
+                if (onTogglePause != null)
+                  paused
+                      ? FilledButton.icon(
+                          onPressed: onTogglePause,
+                          style: FilledButton.styleFrom(
+                            backgroundColor: cs.error,
+                            foregroundColor: cs.onError,
+                          ),
+                          icon: const Icon(Icons.play_arrow_outlined, size: 16),
+                          label: Text(_tr(context, 'استئناف', 'Resume')),
+                        )
+                      : OutlinedButton.icon(
+                          onPressed: onTogglePause,
+                          icon: const Icon(Icons.pause_outlined, size: 16),
+                          label: Text(_tr(context, 'إيقاف مؤقت', 'Pause')),
                         ),
-                        icon: const Icon(Icons.play_arrow_outlined, size: 16),
-                        label: Text(_tr(context, 'استئناف', 'Resume')),
-                      )
-                    : OutlinedButton.icon(
-                        onPressed: onTogglePause,
-                        icon: const Icon(Icons.pause_outlined, size: 16),
-                        label: Text(_tr(context, 'إيقاف مؤقت', 'Pause')),
-                      ),
-                OutlinedButton.icon(
-                  onPressed: batch.canDelete ? onDelete : null,
-                  icon: const Icon(Icons.delete_outline, size: 16),
-                  label: Text(_tr(context, 'حذف', 'Delete')),
-                  style: batch.canDelete
-                      ? OutlinedButton.styleFrom(foregroundColor: cs.error)
-                      : null,
-                ),
+                if (onDelete != null)
+                  OutlinedButton.icon(
+                    onPressed: batch.canDelete ? onDelete : null,
+                    icon: const Icon(Icons.delete_outline, size: 16),
+                    label: Text(_tr(context, 'حذف', 'Delete')),
+                    style: batch.canDelete
+                        ? OutlinedButton.styleFrom(foregroundColor: cs.error)
+                        : null,
+                  ),
               ],
             ),
         ],

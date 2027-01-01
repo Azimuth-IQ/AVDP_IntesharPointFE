@@ -431,7 +431,9 @@ class _SystemActivityPageState extends ConsumerState<SystemActivityPage> {
     }
     for (final MapEntry(key: supplier, value: now) in _suppliers.entries) {
       final s = NojoomStrings.forLanguage(supplier, ar: ar);
-      void toItsPage() => context.go(supplier.hqPage);
+      // PROD-204: the line stands here either way; it leads on only when that page is open to this user.
+      final open = ref.shows(supplier.hqSection);
+      final VoidCallback? toItsPage = open ? () => context.go(supplier.hqPage) : null;
       if (now.connected && now.down) {
         out.add(_Exception(
           icon: supplier.icon,
@@ -482,7 +484,7 @@ class _SystemActivityPageState extends ConsumerState<SystemActivityPage> {
           color: context.status.warn,
           title: s.homeLosing(now.losses),
           subtitle: s.seePrices,
-          onTap: () => context.go('${supplier.hqPage}?tab=prices'),
+          onTap: open ? () => context.go('${supplier.hqPage}?tab=prices') : null,
         ));
       }
     }
@@ -564,6 +566,7 @@ class _SystemActivityPageState extends ConsumerState<SystemActivityPage> {
             l: l,
             onFocus: _focusKpi,
             suppliers: _suppliers,
+            toSupplier: (x) => ref.shows(x.hqSection) ? () => context.go(x.hqPage) : null,
           ),
           const SizedBox(height: IntesharSpacing.md),
           _TabBar(
@@ -663,17 +666,19 @@ class _SystemActivityPageState extends ConsumerState<SystemActivityPage> {
           ],
           const SizedBox(height: IntesharSpacing.md),
           _HealthHint(ar: ar),
-          const SizedBox(height: IntesharSpacing.lg),
           // UX-105: the other half of the Oversight pair, named and linked
           // rather than left to be discovered by opening both and comparing.
-          _SiblingSectionLink(
-            icon: Icons.summarize_outlined,
-            title: ar ? 'التقارير' : 'Reports',
-            body: ar
-                ? 'المجاميع على مدة زمنية — الأرصدة والتحويلات والمبيعات والمخزون، قابلة للتصدير. هذه الشاشة تعرض الأحداث المفردة؛ التقارير تجمعها.'
-                : 'Totals over a period — balances, transfers, sales and stock, exportable. This screen shows individual events; Reports adds them up.',
-            onTap: () => context.go('/hq/reports'),
-          ),
+          if (ref.shows('hq.reports')) ...[
+            const SizedBox(height: IntesharSpacing.lg),
+            _SiblingSectionLink(
+              icon: Icons.summarize_outlined,
+              title: ar ? 'التقارير' : 'Reports',
+              body: ar
+                  ? 'المجاميع على مدة زمنية — الأرصدة والتحويلات والمبيعات والمخزون، قابلة للتصدير. هذه الشاشة تعرض الأحداث المفردة؛ التقارير تجمعها.'
+                  : 'Totals over a period — balances, transfers, sales and stock, exportable. This screen shows individual events; Reports adds them up.',
+              onTap: () => context.go('/hq/reports'),
+            ),
+          ],
         ],
       ),
     );
@@ -1002,17 +1007,18 @@ class _SystemActivityPageState extends ConsumerState<SystemActivityPage> {
         // whole reason "where do I change X?" now has one answer. Oversight
         // answers "what is this account and what has it been doing"; the
         // directory is where it is administered.
-        Padding(
-          padding: const EdgeInsetsDirectional.fromSTEB(_hPad, 0, _hPad, 10),
-          child: _SiblingSectionLink(
-            icon: Icons.account_tree_outlined,
-            title: l.navHierarchy,
-            body: Localizations.localeOf(context).languageCode == 'ar'
-                ? 'دليل الشبكة — نفس الحسابات كقائمة أو شجرة، مع الإنشاء والتعديل والحذف. هذه الشاشة للمتابعة؛ الإدارة تتم هناك.'
-                : 'The network directory — the same accounts as a list or a tree, with create, edit and delete. This screen is for watching; that is where accounts are administered.',
-            onTap: () => context.go('/hq/entities'),
+        if (ref.shows('hq.hierarchy'))
+          Padding(
+            padding: const EdgeInsetsDirectional.fromSTEB(_hPad, 0, _hPad, 10),
+            child: _SiblingSectionLink(
+              icon: Icons.account_tree_outlined,
+              title: l.navHierarchy,
+              body: Localizations.localeOf(context).languageCode == 'ar'
+                  ? 'دليل الشبكة — نفس الحسابات كقائمة أو شجرة، مع الإنشاء والتعديل والحذف. هذه الشاشة للمتابعة؛ الإدارة تتم هناك.'
+                  : 'The network directory — the same accounts as a list or a tree, with create, edit and delete. This screen is for watching; that is where accounts are administered.',
+              onTap: () => context.go('/hq/entities'),
+            ),
           ),
-        ),
         Expanded(
           child: _feedList<EntitySummaryRow>(
             feed: _entityFeed,
@@ -1049,7 +1055,7 @@ class _SystemActivityPageState extends ConsumerState<SystemActivityPage> {
         },
         // UX-93: and this leaves oversight for the one place that account is
         // actually administered, instead of naming a screen and stopping.
-        onOpenAgent: entityHasDetailPage(row.type)
+        onOpenAgent: entityHasDetailPage(row.type) && ref.shows('hq.hierarchy')
             ? () {
                 Navigator.pop(sheetCtx);
                 openAgentDetail(context, row.id, row.label,
@@ -1353,11 +1359,15 @@ class _StatStrip extends StatelessWidget {
   final AppLocalizations l;
   final void Function(_Kpi) onFocus;
   final Map<Supplier, SupplierStatus> suppliers;
+
+  /// What a supplier's tile does; null = its page isn't open to this user.
+  final VoidCallback? Function(Supplier) toSupplier;
   const _StatStrip({
     required this.overview,
     required this.loading,
     required this.l,
     required this.onFocus,
+    required this.toSupplier,
     this.suppliers = const {},
   });
 
@@ -1383,7 +1393,7 @@ class _StatStrip extends StatelessWidget {
             : wallet.walletUnreadable
                 ? (wallet.walletGone ? s.homeGone : s.homeUnread)
                 : s.homeNow,
-        onTap: () => context.go(supplier.hqPage),
+        onTap: toSupplier(supplier),
       );
     }
 

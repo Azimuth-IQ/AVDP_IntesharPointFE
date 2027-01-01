@@ -124,6 +124,19 @@ MongoDB dev URI: `mongodb://admin:password@localhost:27017/avdp?authSource=admin
 
 ---
 
+## HQ's users: sections and buttons (PROD-204)
+
+- HQ chooses for each of its users which sections of the menu and which buttons inside them are open («المستخدمون /
+  المشرفون»). `lib/core/auth/hq_sections.dart` lists them; the server's `Auth/Services/HqSections.java` holds the same
+  list, same keys, same order, with the requests behind each line, and it decides: what isn't open answers 403 with
+  `HQ_SECTION`.
+- **A new HQ page or button needs its line on both sides** and asks `ref.shows('<key>')` before it is drawn
+  (`mayChange(supplier, part)` on the suppliers' pages). `prod_204_hq_sections_test.dart` compares the two lists,
+  `prod_204_hq_buttons_test.dart` opens every page with and without each button.
+- `effectiveHqOptions == null` = everything (full access, agents, shops).
+
+---
+
 ## Website builds reach the browser by themselves (PROD-139)
 
 - **No service worker.** `web/flutter_bootstrap.js` is our own start-up file and registers none; the build files are

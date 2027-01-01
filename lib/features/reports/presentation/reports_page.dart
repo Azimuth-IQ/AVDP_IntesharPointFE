@@ -23,6 +23,7 @@ import 'package:inteshar/features/reports/domain/catalog_order.dart';
 import 'package:inteshar/features/reports/domain/report_filters.dart';
 import 'package:inteshar/features/reports/domain/report_rows.dart';
 import 'package:inteshar/shared/widgets/design_system.dart';
+import 'package:inteshar/shared/widgets/empty_state.dart';
 import 'package:inteshar/shared/widgets/entity_search_picker.dart';
 import 'package:inteshar/shared/widgets/error_state.dart';
 import 'package:inteshar/shared/widgets/own_direction_text.dart';
@@ -374,7 +375,10 @@ class _ReportsPageState extends ConsumerState<ReportsPage> {
     return stock;
   }
 
-  List<_Tab> _tabsFor(_RS s) => [
+  /// PROD-204: of HQ's three groups, those open to this user.
+  List<_Tab> _tabsFor(_RS s) => [for (final t in _everyTab(s)) if (ref.shows('hq.reports.${t.family.name}')) t];
+
+  List<_Tab> _everyTab(_RS s) => [
         // Money — what each account is worth and what moved between them.
         _Tab('posBalances', s.tabPosBalances, _Family.money),
         // #2 agent balances: admin + main agent only.
@@ -1145,6 +1149,9 @@ class _ReportsPageState extends ConsumerState<ReportsPage> {
   Widget build(BuildContext context) {
     final s = _RS.of(context);
     final tabs = _tabsFor(s);
+    if (tabs.isEmpty) {
+      return EmptyState(message: s.p('None of the reports is open to your account.', 'لا يوجد تقرير مفتوح لحسابك.'));
+    }
     if (_tab >= tabs.length) _tab = 0;
     final key = tabs[_tab].key;
     // UX-121: `.wide` (1600), not the prose cap (1280). Every tab on this page
@@ -1163,7 +1170,7 @@ class _ReportsPageState extends ConsumerState<ReportsPage> {
             // than a card: this page already carries a picker, a family bar, a
             // tab row and a filter row before the first data row (B-103).
             trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-              if (_isHq)
+              if (_isHq && ref.shows('hq.home'))
                 IconButton(
                   icon: const Icon(Icons.bolt_outlined, size: 20),
                   tooltip: '${s.goActivity} — ${s.goActivityHint}',

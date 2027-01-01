@@ -5,6 +5,7 @@ import 'package:inteshar/app/theme.dart';
 import 'package:inteshar/core/api/error_mapper.dart';
 import 'package:inteshar/features/entities/domain/entity.dart';
 import 'package:inteshar/features/entities/domain/entity_type.dart';
+import 'package:inteshar/features/entities/presentation/new_password_dialog.dart';
 import 'package:inteshar/features/entities/presentation/user_access_dialog.dart';
 import 'package:inteshar/l10n/app_localizations.dart';
 import 'package:inteshar/shared/widgets/design_system.dart';
@@ -178,44 +179,8 @@ class _ManageUsersSheetState extends State<ManageUsersSheet> {
   }
 
   Future<void> _resetPassword(EntityUser u) async {
-    final ctrl = TextEditingController();
-    final formKey = GlobalKey<FormState>();
-    final pass = await showDialog<String>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(
-          _ar ? 'كلمة مرور جديدة لـ ${u.phone}' : 'New password for ${u.phone}',
-        ),
-        // PROD-008: the strong rule, with its checklist; Save stays in the dialog until
-        // every point is met.
-        content: Form(
-          key: formKey,
-          child: NewPasswordField(allowGenerate: true, 
-            controller: ctrl,
-            autofocus: true,
-            label: _ar ? 'كلمة المرور' : 'Password',
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: Text(_ar ? 'إلغاء' : 'Cancel'),
-          ),
-          FilledButton(
-            onPressed: () {
-              if (formKey.currentState?.validate() ?? false) {
-                Navigator.pop(ctx, ctrl.text.trim());
-              }
-            },
-            child: Text(_ar ? 'حفظ' : 'Save'),
-          ),
-        ],
-      ),
-    );
+    final pass = await askNewPassword(context, u.phone);
     if (pass == null) return;
-    if (!PasswordRule.isStrong(pass)) {
-      return;
-    }
     try {
       await widget.onResetPassword(u.phone, pass);
       if (mounted) {

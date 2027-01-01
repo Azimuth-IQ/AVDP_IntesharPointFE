@@ -67,19 +67,22 @@ Matcher sent(String path, Map<String, dynamic> body) => isA<({String path, Map<S
     .having((r) => r.path, 'path', path)
     .having((r) => r.body, 'body', body);
 
-/// An account of [type] whose user holds [only] these permissions (null = a full admin).
+/// An account of [type] whose user holds [only] these permissions (null = a full admin). [lines]: a user of HQ with these
+/// sections and buttons open and no others (PROD-204).
 class FakeSession extends AuthController {
-  FakeSession({this.type = 'INTESHAR', this.only, this.on = true, this.topUps = false});
+  FakeSession({this.type = 'INTESHAR', this.only, this.on = true, this.topUps = false, this.lines});
   final String type;
   final Set<Capability>? only;
   final bool on; // Al-Rabiaa's cards
   final bool topUps; // Asiacell's top-ups and bundles (PROD-057)
+  final List<String>? lines;
 
   @override
   Future<AuthState> build() async => AuthAuthenticated(
         entity: Entity.fromJson({
           'id': 'me', 'type': type, 'meta': {'name': 'انتشار'}, 'suppliersEnabled': on, 'topUpsEnabled': topUps,
           'profile': {'locationConfirmedAt': '2026-12-01T08:00:00Z'}, // a shop sells only once this is set
+          'effectiveHqOptions': lines,
         }),
         role: UserRole.ADMIN,
         effectiveCapabilities: only,

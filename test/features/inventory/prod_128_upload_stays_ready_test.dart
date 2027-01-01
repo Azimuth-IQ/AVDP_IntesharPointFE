@@ -61,7 +61,7 @@ void main() {
   test('the page wires it: the Batches tab opens only when asked, a clean upload clears the paste box', () {
     final src = File('lib/features/inventory/presentation/batch_add_page.dart').readAsStringSync();
     expect(src, contains('bool? _regionLockedScope = initialSaleScopeRegionLocked;'));
-    expect(src, contains('if (next != null && next.open && next.batchIds.isNotEmpty) _tabs.animateTo(1);'));
+    expect(src, contains('if (next != null && next.open && next.batchIds.isNotEmpty) _tabs.animateTo(_parts.length - 1);'));
     expect(src, contains('open: needsReview);'));
     expect(src, contains('if (!needsReview) _pasteCtrl.clear();'));
     expect(src, contains('if (!focus.open) {'), reason: 'the Batches tab reloads without pinning');

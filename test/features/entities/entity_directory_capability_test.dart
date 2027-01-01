@@ -131,6 +131,16 @@ Future<_Matrix> _actionsFor(WidgetTester tester, AuthAuthenticated session) asyn
 
 void main() {
   group('Part A — one action set, whichever door you came in through', () {
+    testWidgets('a full admin of HQ reaches HQ\'s own users from its row (PROD-204)', (tester) async {
+      final a = (await _actionsFor(tester, _session(EntityType.INTESHAR, {Capability.AGENT_ADMIN}))).withOpen;
+      expect(a[EntityType.INTESHAR], [
+        EntityRowAction.edit,
+        EntityRowAction.manageUsers,
+        EntityRowAction.viewInventory,
+        EntityRowAction.addChild,
+      ]);
+    });
+
     testWidgets('HQ with MANAGE_AGENTS keeps every power the tier pages had',
         (tester) async {
       final a = (await _actionsFor(
@@ -140,9 +150,9 @@ void main() {
       // The platform root: editable and expandable, never deletable (an operator
       // cleared the tree bottom-up onto the root once and locked everyone out),
       // and "visible products" is meaningless on the account that owns them all.
+      // PROD-204: HQ's own users are not part of «إدارة الوكلاء»: whoever had that one could make itself a full admin.
       expect(a[EntityType.INTESHAR], [
         EntityRowAction.edit,
-        EntityRowAction.manageUsers,
         EntityRowAction.viewInventory,
         EntityRowAction.addChild,
       ]);

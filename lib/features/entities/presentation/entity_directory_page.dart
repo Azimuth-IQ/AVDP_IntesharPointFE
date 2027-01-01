@@ -601,7 +601,7 @@ class _EntityDirectoryPageState extends ConsumerState<EntityDirectoryPage> {
   /// needs MANAGE_AGENTS — the same gate the row menu's mutating items use, and
   /// the one `CallerService` enforces server-side.
   PageActions? _headerActions() {
-    if (!viewerCanManageEntities(ref)) return null;
+    if (!viewerMay(ref, 'hq.agents.add')) return null;
     // With a tier already selected there is only one sensible thing to create,
     // so the button says which — exactly what `/hq/main-agents` used to offer.
     final tiers = switch (_typeFilter) {
@@ -1452,7 +1452,7 @@ class _EntityRowTile extends ConsumerWidget {
               ? s.setupCardsSome(entity.productsCount)
               : s.setupCardsNone,
           done: entity.productsCount > 0,
-          onTap: () => context.push('/hq/batch'),
+          onTap: ref.shows('hq.batch') ? () => context.push('/hq/batch') : null,
         ),
       if (readiness.slotsReady)
         _ReadyChip(
@@ -1461,14 +1461,14 @@ class _EntityRowTile extends ConsumerWidget {
               ? s.setupSlotsSome(slots?.available ?? 0, slots?.total ?? 0)
               : s.setupSlotsNone,
           done: (slots?.total ?? 0) > 0,
-          onTap: () => context.push('/hq/pos-users'),
+          onTap: ref.shows('hq.pos') ? () => context.push('/hq/pos-users') : null,
         ),
       if (main && readiness.pricingReady)
         _ReadyChip(
           label: s.setupPrices,
           value: unpriced > 0 ? s.setupPricesMissing(unpriced) : s.setupPricesOk,
           done: unpriced == 0,
-          onTap: () => context.push('/hq/pricing'),
+          onTap: ref.shows('hq.prices') ? () => context.push('/hq/pricing') : null,
         ),
     ];
     if (chips.isEmpty) return const SizedBox.shrink();
@@ -1501,12 +1501,12 @@ class _EntityRowTile extends ConsumerWidget {
 }
 
 /// One onboarding signal: what it is, where it stands, and a tap that goes to
-/// the screen that fixes it.
+/// the screen that fixes it (null: that one isn't open to this user).
 class _ReadyChip extends StatelessWidget {
   final String label;
   final String value;
   final bool done;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
 
   const _ReadyChip({
     required this.label,

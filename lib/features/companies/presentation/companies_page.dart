@@ -249,6 +249,7 @@ class _CompaniesPageState extends ConsumerState<CompaniesPage> {
     final s = _S.of(context);
     final authState = ref.watch(authStateProvider).valueOrNull;
     final canManage = authState is AuthAuthenticated && authState.can({Capability.MANAGE_COMPANIES});
+    final mayEdit = canManage && ref.shows('hq.companies.edit');
     return MaxWidthBox(
       child: Column(
         children: [
@@ -256,7 +257,7 @@ class _CompaniesPageState extends ConsumerState<CompaniesPage> {
             eyebrow: s.eyebrow,
             title: s.title,
             subtitle: s.subtitle,
-            trailing: canManage
+            trailing: mayEdit
                 ? FilledButton.icon(
                     onPressed: () => _openForm(),
                     icon: const Icon(Icons.add, size: 18),
@@ -264,29 +265,29 @@ class _CompaniesPageState extends ConsumerState<CompaniesPage> {
                   )
                 : null,
           ),
-          Expanded(child: _body(s, canManage: canManage)),
+          Expanded(child: _body(s, mayEdit: mayEdit, mayDelete: canManage && ref.shows('hq.companies.delete'))),
         ],
       ),
     );
   }
 
   /// PROD-199 (the client, 31 Dec: «عند الضغط على الشركات يجب ان يضهر الكتلوج المرتبط به»). Somebody who may not open the
-  /// catalog gets the settings, as before.
-  void _openCompany(Company c) {
-    final auth = ref.read(authStateProvider).valueOrNull;
-    if (auth is AuthAuthenticated && auth.can({Capability.MANAGE_CATALOG})) {
-      context.go(Uri(path: '/hq/definitions', queryParameters: {'company': c.id}).toString());
-    } else {
-      _openForm(existing: c);
+  /// catalog gets the settings, as before; without either (PROD-204) the line is only read.
+  VoidCallback? _opens(Company c, {required bool mayEdit}) {
+    final catalog = (ref.read(authStateProvider).signedIn?.can({Capability.MANAGE_CATALOG}) ?? false) && ref.shows('hq.catalog');
+    if (catalog) {
+      return () => context.go(Uri(path: '/hq/definitions', queryParameters: {'company': c.id}).toString());
     }
+    return mayEdit ? () => _openForm(existing: c) : null;
   }
 
-  Widget _body(_S s, {required bool canManage}) {
+  Widget _body(_S s, {required bool mayEdit, required bool mayDelete}) {
     if (_loading) {
       return LoadingState(message: s.p('Loading companies…', 'جارٍ تحميل الشركات…'));
     }
     if (_error != null) return ErrorState(error: _error!, onRetry: _load);
     if (_items.isEmpty) {
+      if (!mayEdit) return EmptyState(message: s.empty);
       return EmptyState(message: '${s.empty}\n${s.emptyHint}', actionLabel: s.newCompany, onAction: () => _openForm());
     }
     return RefreshIndicator(
@@ -302,7 +303,7 @@ class _CompaniesPageState extends ConsumerState<CompaniesPage> {
             ruleColor: context.tones.brand,
             // UX-135: `normal` IS the 16 this card was typing by hand.
             density: CardDensity.normal,
-            onTap: _deleting.contains(c.id) ? null : () => _openCompany(c),
+            onTap: _deleting.contains(c.id) ? null : _opens(c, mayEdit: mayEdit),
             child: Row(
               children: [
                 Container(
@@ -370,14 +371,14 @@ class _CompaniesPageState extends ConsumerState<CompaniesPage> {
                   icon: c.active ? Icons.check_circle_outline : Icons.cancel_outlined,
                   filled: false,
                 ),
-                if (canManage)
+                if (mayEdit)
                   IconButton(
                     key: ValueKey('company-settings-${c.id}'),
                     tooltip: s.settings,
                     icon: const Icon(Icons.edit_outlined, size: 20),
                     onPressed: _deleting.contains(c.id) ? null : () => _openForm(existing: c),
                   ),
-                if (canManage)
+                if (mayEdit || mayDelete)
                   PopupMenuButton<String>(
                     enabled: !_deleting.contains(c.id),
                     tooltip: s.rowMenu,
@@ -389,8 +390,8 @@ class _CompaniesPageState extends ConsumerState<CompaniesPage> {
                         : null,
                     onSelected: (v) => v == 'edit' ? _openForm(existing: c) : _confirmDelete(c),
                     itemBuilder: (_) => [
-                      PopupMenuItem(value: 'edit', child: Text(s.edit)),
-                      PopupMenuItem(value: 'delete', child: Text(s.delete)),
+                      if (mayEdit) PopupMenuItem(value: 'edit', child: Text(s.edit)),
+                      if (mayDelete) PopupMenuItem(value: 'delete', child: Text(s.delete)),
                     ],
                   ),
               ],

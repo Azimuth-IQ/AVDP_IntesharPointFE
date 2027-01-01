@@ -2,10 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:inteshar/app/theme.dart';
 import 'package:inteshar/core/api/api_client.dart';
-import 'package:inteshar/core/auth/capabilities.dart';
 import 'package:inteshar/core/geo/governorates.dart';
 import 'package:inteshar/core/utils/formatters.dart';
-import 'package:inteshar/features/auth/application/auth_controller.dart';
 import 'package:inteshar/features/suppliers/data/nojoom_repository.dart';
 import 'package:inteshar/features/suppliers/data/supplier_repository.dart';
 import 'package:inteshar/features/suppliers/domain/nojoom_models.dart';
@@ -15,6 +13,7 @@ import 'package:inteshar/features/suppliers/presentation/asiacell_strings.dart';
 import 'package:inteshar/features/suppliers/presentation/nojoom_moves_sheet.dart';
 import 'package:inteshar/features/suppliers/presentation/nojoom_strings.dart';
 import 'package:inteshar/features/suppliers/presentation/nojoom_widgets.dart';
+import 'package:inteshar/features/suppliers/presentation/supplier_rights.dart';
 import 'package:inteshar/features/suppliers/presentation/supplier_sales_strings.dart';
 import 'package:inteshar/shared/widgets/app_snackbar.dart';
 import 'package:inteshar/shared/widgets/confirm_dialog.dart';
@@ -50,8 +49,8 @@ class _NojoomOverviewViewState extends ConsumerState<NojoomOverviewView> {
 
   SupplierRepository get _repo => SupplierRepository(ref.read(apiClientProvider), widget.supplier);
 
-  /// Every HQ admin reads this page; each button is for those who hold its section.
-  bool _can(Capability section) => ref.read(authStateProvider).signedIn?.can({section}) ?? false;
+  /// Whoever may open this page reads it; each button is for those who hold its part.
+  bool _may(SupplierPart part) => ref.mayChange(widget.supplier, part);
 
   @override
   void initState() {
@@ -178,7 +177,7 @@ class _NojoomOverviewViewState extends ConsumerState<NojoomOverviewView> {
           if (_bein.isNotEmpty) ...[const SizedBox(height: 16), _beinCard(s)],
           const SizedBox(height: 16),
           _recentCard(s),
-          if (_sim != null) ...[const SizedBox(height: 16), _simulatorCard(s)],
+          if (_sim != null && _may(SupplierPart.cards)) ...[const SizedBox(height: 16), _simulatorCard(s)],
         ],
       ),
     );
@@ -196,7 +195,7 @@ class _NojoomOverviewViewState extends ConsumerState<NojoomOverviewView> {
     final refusedAt = st.walletEmptyAt;
     final refusedLately = refusedAt != null && DateTime.now().difference(refusedAt) < const Duration(hours: 24);
     String money(double v) => Formatters.iqdOf(context, v);
-    final mayGive = _can(Capability.CREATE_TRANSACTIONS);
+    final mayGive = _may(SupplierPart.amounts);
     return InkCard(
       key: const ValueKey('nojoom-inventory'),
       ruleColor: trouble ? context.status.danger : (st.walletLow ? context.status.warn : null),
@@ -416,17 +415,18 @@ class _NojoomOverviewViewState extends ConsumerState<NojoomOverviewView> {
         ],
         const SizedBox(height: 12),
         Wrap(spacing: 8, runSpacing: 8, children: [
-          FilledButton.tonal(
-            key: const ValueKey('nojoom-test'),
-            onPressed: _busy ? null : () => _testNow(s),
-            child: Text(s.test),
-          ),
-          if (_can(Capability.MANAGE_CATALOG))
+          if (_may(SupplierPart.cards)) ...[
+            FilledButton.tonal(
+              key: const ValueKey('nojoom-test'),
+              onPressed: _busy ? null : () => _testNow(s),
+              child: Text(s.test),
+            ),
             OutlinedButton(
               key: const ValueKey('nojoom-connect'),
               onPressed: _busy ? null : () => _connect(s, !st.connected),
               child: Text(st.connected ? s.disconnect : s.connect),
             ),
+          ],
         ]),
       ]),
     );
@@ -478,7 +478,7 @@ class _NojoomOverviewViewState extends ConsumerState<NojoomOverviewView> {
           Text(s.unconfirmedNone, style: IntesharType.sans(14, color: cs.onSurface, w: FontWeight.w700)),
         for (final o in _review) _orderTile(s, o, settle: true),
         // The button is here only while a sale is waiting: with none, there is nothing to ask about.
-        if (waiting) ...[
+        if (waiting && _may(SupplierPart.cards)) ...[
           const SizedBox(height: 8),
           FilledButton.tonal(
             key: const ValueKey('supplier-ask-now'),
@@ -575,7 +575,7 @@ class _NojoomOverviewViewState extends ConsumerState<NojoomOverviewView> {
             padding: const EdgeInsets.only(top: 4),
             child: SelectableText(a.reference(o.transactionId ?? o.id), style: small),
           ),
-        if (settle && o.needsHq && _can(Capability.MANAGE_CATALOG))
+        if (settle && o.needsHq && _may(SupplierPart.cards))
           Padding(
             padding: const EdgeInsets.only(top: 6),
             // A waiting sale settles itself, so its two buttons stay quiet.

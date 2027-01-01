@@ -265,7 +265,15 @@ class EntityUser {
   /// PROD-193: the shop switched its PIN off. Read-only here, like the PIN itself: only the shop's own app changes it.
   final bool posLockOff;
 
+  /// PROD-204, one of HQ's own users: the sections and buttons open to it (keys of `kHqSections`); null = everything.
+  /// Comes with the list of HQ's users and is saved through [EntityRepository.addUser] / `updateUser` only.
+  final List<String>? hqOptions;
+
   bool get isArchived => archivedAt != null;
+
+  /// One of HQ's own users to whom everything is open: no chosen sections, and the full permission or none ticked.
+  bool get opensEverything =>
+      hqOptions == null && (capabilities.isEmpty || capabilities.contains(Capability.AGENT_ADMIN));
 
   const EntityUser({
     this.id = '',
@@ -282,6 +290,7 @@ class EntityUser {
     this.archivedBy = '',
     this.hiddenFeatures,
     this.posLockOff = false,
+    this.hqOptions,
   });
 
   factory EntityUser.fromJson(Map<String, dynamic> j) => EntityUser(
@@ -299,6 +308,7 @@ class EntityUser {
     archivedBy: j['archivedBy'] as String? ?? '',
     hiddenFeatures: (j['hiddenFeatures'] as List<dynamic>?)?.map((e) => e.toString()).toList(),
     posLockOff: j['posLockOff'] as bool? ?? false,
+    hqOptions: (j['hqOptions'] as List<dynamic>?)?.map((e) => e.toString()).toList(),
   );
 
   Map<String, dynamic> toJson() {
@@ -328,6 +338,7 @@ class EntityUser {
     archivedBy: archivedBy,
     hiddenFeatures: hiddenFeatures ?? this.hiddenFeatures,
     posLockOff: posLockOff,
+    hqOptions: hqOptions,
   );
 }
 
@@ -353,6 +364,9 @@ class Entity {
   final List<String>? hiddenFeatures;
   /// PROD-090: from `/entity/me` — the hidden options resolved over the chain (this account and every agent above it).
   final List<String> effectiveHiddenFeatures;
+  /// PROD-204: from `/entity/me`, for a user of HQ with chosen sections: the sections and buttons open to it (keys of
+  /// `kHqSections`). Null = everything: a full admin, every other account, and a server from before.
+  final List<String>? effectiveHqOptions;
 
   /// B-061: the caller's own ntfy push topic + base URL, returned only by
   /// `/entity/me` (empty when push is disabled server-side).
@@ -369,7 +383,7 @@ class Entity {
   /// From `/entity/me`: Asiacell's top-ups and bundles are switched on server-side (MASAL_ENABLED, PROD-057).
   final bool topUpsEnabled;
 
-  const Entity({required this.id, required this.meta, this.profile, this.parent = '', required this.type, this.childrenIds = const [], this.productsIds = const [], this.users = const [], this.active = true, this.allowedCapabilities, this.effectiveCapabilities, this.hiddenFeatures, this.effectiveHiddenFeatures = const [], this.pushToken = '', this.pushBaseUrl = '', this.hostName = '', this.suppliersEnabled = false, this.topUpsEnabled = false});
+  const Entity({required this.id, required this.meta, this.profile, this.parent = '', required this.type, this.childrenIds = const [], this.productsIds = const [], this.users = const [], this.active = true, this.allowedCapabilities, this.effectiveCapabilities, this.hiddenFeatures, this.effectiveHiddenFeatures = const [], this.effectiveHqOptions, this.pushToken = '', this.pushBaseUrl = '', this.hostName = '', this.suppliersEnabled = false, this.topUpsEnabled = false});
 
   /// The users still in service — [users] minus the archived ones (UX-156).
   ///
@@ -406,6 +420,7 @@ class Entity {
     effectiveCapabilities: j['effectiveCapabilities'] == null ? null : capabilitiesFromJson(j['effectiveCapabilities']),
     hiddenFeatures: (j['hiddenFeatures'] as List<dynamic>?)?.map((e) => e.toString()).toList(),
     effectiveHiddenFeatures: (j['effectiveHiddenFeatures'] as List<dynamic>?)?.map((e) => e.toString()).toList() ?? const [],
+    effectiveHqOptions: (j['effectiveHqOptions'] as List<dynamic>?)?.map((e) => e.toString()).toList(),
     pushToken: j['pushToken'] as String? ?? '',
     pushBaseUrl: j['pushBaseUrl'] as String? ?? '',
     hostName: j['hostName'] as String? ?? '',
@@ -449,6 +464,7 @@ class Entity {
     effectiveCapabilities: effectiveCapabilities,
     hiddenFeatures: hiddenFeatures ?? this.hiddenFeatures,
     effectiveHiddenFeatures: effectiveHiddenFeatures,
+    effectiveHqOptions: effectiveHqOptions,
     hostName: hostName,
   );
 }

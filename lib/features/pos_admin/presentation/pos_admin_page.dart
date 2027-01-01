@@ -370,7 +370,7 @@ class _PosAdminPageState extends ConsumerState<PosAdminPage> {
   String get _searchRootId => widget.targetEntityId ?? _myId ?? '';
 
   /// PROD-109: only HQ moves a shop to another agent.
-  bool get _canMove => _signedInType == EntityType.INTESHAR;
+  bool get _canMove => _signedInType == EntityType.INTESHAR && _shown('hq.pos.move');
 
   /// HQ on its own screen shows the network oversight, not a self-management body.
   bool get _showNetwork => !_isDrill && _signedInType == EntityType.INTESHAR;
@@ -622,23 +622,24 @@ class _PosAdminPageState extends ConsumerState<PosAdminPage> {
             PosArchiveView(
                 entityId: _effectiveId, onChanged: () => _load(silent: true)),
           ] else ...[
-          Row(children: [
-            Expanded(
-              child: FilledButton.icon(
-                onPressed: (_pageBusy || !_canAdd(q) || _addLocked)
-                    ? null
-                    : () => _onboardDialog(s),
-                icon: _isBusy('page:onboard')
-                    ? const SizedBox(
-                        width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
-                    : const Icon(Icons.point_of_sale_outlined, size: 18),
-                label: Text(s.onboard),
+          // PROD-204: of these two, what is open to this user of HQ.
+          Row(spacing: IntesharSpacing.md, children: [
+            if (_shown('hq.pos.add'))
+              Expanded(
+                child: FilledButton.icon(
+                  onPressed: (_pageBusy || !_canAdd(q) || _addLocked)
+                      ? null
+                      : () => _onboardDialog(s),
+                  icon: _isBusy('page:onboard')
+                      ? const SizedBox(
+                          width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                      : const Icon(Icons.point_of_sale_outlined, size: 18),
+                  label: Text(s.onboard),
+                ),
               ),
-            ),
             // Only HQ drilling into an agent may grant points (B-043). PROD-050: a main agent now opens this view
             // too (from a POS in الهيكل التنظيمي) — no grant button for it; the server refuses it anyway.
-            if (_isDrill && _signedInType == EntityType.INTESHAR) ...[
-              const SizedBox(width: IntesharSpacing.md),
+            if (_isDrill && _signedInType == EntityType.INTESHAR && _shown('hq.pos.points'))
               Expanded(
                 child: OutlinedButton.icon(
                   onPressed: _pageBusy ? null : () => _grantToTargetDialog(s),
@@ -649,7 +650,6 @@ class _PosAdminPageState extends ConsumerState<PosAdminPage> {
                   label: Text(s.grant),
                 ),
               ),
-            ],
           ]),
           if (_addLocked) ...[
             const SizedBox(height: IntesharSpacing.sm),
@@ -728,11 +728,12 @@ class _PosAdminPageState extends ConsumerState<PosAdminPage> {
               ),
             ),
             // UX-11: the same switch, in the same place, as the Batches tab.
-            SelectionModeButton(
-              state: _selection,
-              enabled: !_bulkBusy && !_pageBusy,
-              onChanged: (v) => setState(() => _selection = v),
-            ),
+            if (_bulkActions(s).isNotEmpty)
+              SelectionModeButton(
+                state: _selection,
+                enabled: !_bulkBusy && !_pageBusy,
+                onChanged: (v) => setState(() => _selection = v),
+              ),
           ]),
           const SizedBox(height: IntesharSpacing.sm),
           Align(

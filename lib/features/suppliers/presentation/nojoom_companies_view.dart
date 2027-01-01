@@ -2,10 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:inteshar/app/theme.dart';
 import 'package:inteshar/core/api/api_client.dart';
-import 'package:inteshar/core/auth/capabilities.dart';
 import 'package:inteshar/core/geo/governorates.dart';
 import 'package:inteshar/core/utils/formatters.dart';
-import 'package:inteshar/features/auth/application/auth_controller.dart';
 import 'package:inteshar/features/companies/data/company_repository.dart';
 import 'package:inteshar/features/inventory/data/definition_repository.dart';
 import 'package:inteshar/features/suppliers/data/nojoom_repository.dart';
@@ -17,6 +15,7 @@ import 'package:inteshar/features/suppliers/presentation/asiacell_strings.dart';
 import 'package:inteshar/features/suppliers/presentation/nojoom_company_dialogs.dart';
 import 'package:inteshar/features/suppliers/presentation/nojoom_strings.dart';
 import 'package:inteshar/features/suppliers/presentation/nojoom_widgets.dart';
+import 'package:inteshar/features/suppliers/presentation/supplier_rights.dart';
 import 'package:inteshar/shared/widgets/app_snackbar.dart';
 import 'package:inteshar/shared/widgets/confirm_dialog.dart';
 import 'package:inteshar/shared/widgets/design_system.dart';
@@ -66,7 +65,7 @@ class _NojoomCompaniesViewState extends ConsumerState<NojoomCompaniesView> {
 
   NojoomRepository get _repo => NojoomRepository(ref.read(apiClientProvider), widget.supplier);
   SupplierRepository get _supplier => SupplierRepository(ref.read(apiClientProvider), widget.supplier);
-  bool _can(Capability section) => ref.read(authStateProvider).signedIn?.can({section}) ?? false;
+  bool _may(SupplierPart part) => ref.mayChange(widget.supplier, part);
 
   @override
   void initState() {
@@ -275,7 +274,7 @@ class _NojoomCompaniesViewState extends ConsumerState<NojoomCompaniesView> {
                       : '${s.lastSync(Formatters.dateTime(data.lastSyncedAt!))}. ${s.everyQuarter}',
                   style: help),
             ),
-            if (_can(Capability.MANAGE_CATALOG))
+            if (_may(SupplierPart.cards))
               TextButton.icon(
                 key: const ValueKey('nojoom-sync-now'),
                 onPressed: _busy ? null : () => _run(() async => s.synced(await _supplier.sync())),
@@ -299,8 +298,8 @@ class _NojoomCompaniesViewState extends ConsumerState<NojoomCompaniesView> {
               groups: _groups,
               prices: _prices,
               open: companies.any((c) => c.isOpen),
-              onPublish: _busy || !_can(Capability.MANAGE_CATALOG) ? null : (c, on) => _switch(s, c, on),
-              onEditGroup: _busy || !_can(Capability.MANAGE_CATALOG) ? null : (g) => _family(asiacell, g),
+              onPublish: _busy || !_may(SupplierPart.cards) ? null : (c, on) => _switch(s, c, on),
+              onEditGroup: _busy || !_may(SupplierPart.cards) ? null : (g) => _family(asiacell, g),
               onSeePrices: () => widget.onOpenTab('prices'),
             ),
           if (asiacell == null && homeless.isNotEmpty) ...[
@@ -351,7 +350,7 @@ class _NojoomCompaniesViewState extends ConsumerState<NojoomCompaniesView> {
         ]),
         const SizedBox(height: 8),
         Wrap(spacing: 8, runSpacing: 8, children: [
-          if (_can(Capability.MANAGE_COMPANIES)) ...[
+          if (_may(SupplierPart.companies)) ...[
             if (c.isOpen)
               OutlinedButton(
                 key: ValueKey('nojoom-company-change-${c.key}'),
@@ -415,7 +414,7 @@ class _NojoomCompaniesViewState extends ConsumerState<NojoomCompaniesView> {
             else if (companyOpen == true)
               Wrap(spacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
                 StampPill(label: s.notOnSale, color: context.status.warn),
-                if (_can(Capability.MANAGE_CATALOG))
+                if (_may(SupplierPart.cards))
                   TextButton(
                     key: ValueKey('nojoom-card-publish-${c.sku}'),
                     onPressed: _busy ? null : () => _publish(s, c, true),
@@ -430,7 +429,7 @@ class _NojoomCompaniesViewState extends ConsumerState<NojoomCompaniesView> {
             ],
           ]),
         ),
-        if (_can(Capability.MANAGE_CATALOG))
+        if (_may(SupplierPart.cards))
           PopupMenuButton<VoidCallback>(
             key: ValueKey('nojoom-card-options-${c.sku}'),
             tooltip: s.options,
@@ -484,7 +483,7 @@ class _NojoomCompaniesViewState extends ConsumerState<NojoomCompaniesView> {
         Text(data.cards.isEmpty ? s.noCardToSellAs : s.unfiledHelp, style: help),
         const SizedBox(height: 4),
         for (final u in shown)
-          _unsoldLine(s, u, canSell: _can(Capability.MANAGE_CATALOG) && data.cards.isNotEmpty && !u.isReceiver),
+          _unsoldLine(s, u, canSell: _may(SupplierPart.cards) && data.cards.isNotEmpty && !u.isReceiver),
         if (data.unfiled.length > shown.length)
           TextButton(onPressed: () => setState(() => _allUnsold = true), child: Text(s.showAll(data.unfiled.length))),
       ]),

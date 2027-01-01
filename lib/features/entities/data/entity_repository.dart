@@ -216,6 +216,8 @@ class EntityRepository {
     required String password,
     required UserRole role,
     required Set<Capability> capabilities,
+    // PROD-204, one of HQ's own users: the sections and buttons open to it (null = its permissions decide).
+    List<String>? hqOptions,
   }) async {
     await _api.post(Endpoints.entityUserAdd, data: {
       'entityId': entityId,
@@ -223,6 +225,7 @@ class EntityRepository {
       'password': password,
       'role': role.name,
       'capabilities': capabilitiesToJson(capabilities),
+      'hqOptions': ?hqOptions,
     });
   }
 
@@ -232,12 +235,15 @@ class EntityRepository {
     required Set<Capability> capabilities,
     // PROD-111: the options HQ hides for this one user (null = leave them as they are).
     List<String>? hiddenFeatures,
+    // PROD-204, one of HQ's own users: the sections and buttons open to it (null = its permissions decide).
+    List<String>? hqOptions,
   }) async {
     await _api.put(Endpoints.entityUserUpdate, data: {
       'phone': phone,
       'role': role.name,
       'capabilities': capabilitiesToJson(capabilities),
       'hiddenFeatures': ?hiddenFeatures,
+      'hqOptions': ?hqOptions,
     });
   }
 
@@ -285,10 +291,10 @@ class EntityRepository {
   }
 
   /// Reset a user's password to [newPassword] (the backend hashes it + forces a change
-  /// on next login). Used from the hierarchy's Manage-Users sheet.
+  /// on next login). In the body, never in the address: an address stays in the load balancer's log (PROD-211).
   Future<void> resetPassword(String entityId, String phone, String newPassword) async {
     await _api.post(Endpoints.entityResetPassword,
-        params: {'id': entityId, 'phone': phone, 'newPassword': newPassword});
+        params: {'id': entityId, 'phone': phone}, data: {'password': newPassword});
   }
 
 }

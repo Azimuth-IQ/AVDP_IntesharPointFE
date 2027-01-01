@@ -5,6 +5,7 @@ import 'package:inteshar/app/theme.dart';
 import 'package:inteshar/core/api/api_client.dart';
 import 'package:inteshar/core/api/error_mapper.dart';
 import 'package:inteshar/core/auth/capabilities.dart';
+import 'package:inteshar/core/auth/hideable_options.dart';
 import 'package:inteshar/features/agents/domain/agent_tier.dart';
 import 'package:inteshar/features/agents/presentation/agent_detail_page.dart';
 import 'package:inteshar/features/agents/presentation/agent_form.dart';
@@ -85,6 +86,17 @@ bool viewerCanManageEntities(WidgetRef ref) {
   return viewer is AuthAuthenticated &&
       viewer.entity.type == EntityType.INTESHAR &&
       viewer.can({Capability.MANAGE_AGENTS});
+}
+
+/// PROD-204: [viewerCanManageEntities], and the button [key] on an account (`hq.agents.…`) is open to this user of HQ.
+bool viewerMay(WidgetRef ref, String key) => viewerCanManageEntities(ref) && ref.shows(key);
+
+/// PROD-204: HQ's own users have one place, their page («المستخدمون / المشرفون»): for a full admin, or whoever was given
+/// that section.
+bool viewerManagesHqUsers(WidgetRef ref) {
+  final me = ref.read(authStateProvider).signedIn;
+  if (me == null || me.entity.type != EntityType.INTESHAR) return false;
+  return me.entity.effectiveHqOptions?.contains('hq.users') ?? me.can({Capability.AGENT_ADMIN});
 }
 
 /// Whether [type] has an agent detail page to open.
@@ -175,27 +187,29 @@ List<EntityRowAction> availableActions(
   EntitySummaryRow row, {
   bool showOpen = true,
 }) {
-  final canManage = viewerCanManageEntities(ref);
+  final root = row.type == EntityType.INTESHAR;
+  // PROD-204: an agent's page and its stock belong to the hierarchy; System Activity lists the same accounts without it.
+  final network = ref.shows('hq.hierarchy');
   // Only HQ and Main Agents ever own a `Product` under draw-on-print, so the
   // drill-in below that tier would always land on an empty warehouse (B-068).
-  final canDrillIn = inventoryRoutePrefix(ref) != null && row.type.inventoryBacked;
+  final canDrillIn = network && inventoryRoutePrefix(ref) != null && row.type.inventoryBacked;
 
   return [
-    if (showOpen && entityHasDetailPage(row.type)) EntityRowAction.open,
-    if (canManage) EntityRowAction.edit,
-    if (canManage) EntityRowAction.manageUsers,
+    if (showOpen && network && entityHasDetailPage(row.type)) EntityRowAction.open,
+    if (viewerMay(ref, 'hq.agents.edit')) EntityRowAction.edit,
+    if (root ? viewerManagesHqUsers(ref) : viewerMay(ref, 'hq.agents.users')) EntityRowAction.manageUsers,
     if (canManagePosRow(ref, row)) EntityRowAction.managePos,
     // B-081: which voucher definitions this account (and its whole subtree) may
     // see and sell. Meaningless on the root itself.
-    if (canManage && row.type != EntityType.INTESHAR) EntityRowAction.visibleProducts,
+    if (!root && viewerMay(ref, 'hq.agents.cards')) EntityRowAction.visibleProducts,
     if (canDrillIn) EntityRowAction.viewInventory,
-    if (canManage && childTypeOf(row.type) != null) EntityRowAction.addChild,
+    if (childTypeOf(row.type) != null && viewerMay(ref, 'hq.agents.add')) EntityRowAction.addChild,
     // The platform root is never deletable. On 2026-08-25 an operator cleared the
     // tree bottom-up and finished on `inteshar-root`; the server accepted it, and
     // with no entity left holding anyone's phone, nobody could authenticate and
     // no account existed that could create one — recovery needed database access.
     // The server refuses this now; the menu should not offer it either.
-    if (canManage && row.type != EntityType.INTESHAR) EntityRowAction.delete,
+    if (!root && viewerMay(ref, 'hq.agents.delete')) EntityRowAction.delete,
   ];
 }
 
@@ -209,7 +223,7 @@ bool canManagePosRowFor(AuthAuthenticated? me, EntitySummaryRow row) {
   if (row.type != EntityType.STORE || row.parentId.isEmpty) return false;
   if (me == null || !me.can({Capability.MANAGE_POS})) return false;
   return switch (me.entity.type) {
-    EntityType.INTESHAR => true,
+    EntityType.INTESHAR => optionVisible(me.entity, 'hq.pos'),
     EntityType.AGENT1 => row.parentId == me.entity.id || !me.entity.meta.subPosManagementLocked,
     _ => false,
   };
@@ -258,6 +272,8 @@ Future<void> runEntityRowAction(
       await openAgentDetail(context, row.id, row.label, onChanged: onChanged);
     case EntityRowAction.edit:
       await showEntityEditor(context, ref, row, onChanged: onChanged);
+    case EntityRowAction.manageUsers when row.type == EntityType.INTESHAR:
+      context.go('/hq/users');
     case EntityRowAction.manageUsers:
       await showEntityUsersSheet(context, ref, row, onChanged: onChanged);
     case EntityRowAction.managePos:

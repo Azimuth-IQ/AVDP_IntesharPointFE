@@ -256,6 +256,7 @@ class Endpoints {
   static const reportsUploads = '/api/reports/uploads';
   static const reportsUploadBatches = '/api/reports/uploads/batches'; // PROD-045 one row per upload
   static const reportsPrices = '/api/reports/prices'; // PROD-053 prices for the reports, no pricing code
+  static const reportsAgentPrices = '/api/reports/prices/agents'; // PROD-205 every agent's prices, for one file
 
   // Object storage
   static const storageUpload = '/api/storage/upload';

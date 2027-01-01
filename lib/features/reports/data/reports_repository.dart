@@ -6,6 +6,7 @@ import 'package:inteshar/features/inventory/data/product_repository.dart';
 import 'package:inteshar/features/inventory/domain/sku_summary.dart';
 import 'package:inteshar/features/pricing/data/pricing_repository.dart';
 import 'package:inteshar/features/pricing/domain/pricing_models.dart';
+import 'package:inteshar/features/reports/domain/agent_price_sheet.dart';
 import 'package:inteshar/features/reports/domain/report_rows.dart';
 
 /// Read-only aggregator for the Reports section.
@@ -35,6 +36,12 @@ class ReportsRepository {
       if (ApiException.from(e)?.statusCode != 404) rethrow;
     }
     return PricingRepository(_api).catalog(entityId: entityId);
+  }
+
+  /// PROD-205: every card's price for [entityId] and for each agent right under it.
+  Future<AgentPriceSheet> agentPrices(String entityId) async {
+    final r = await _api.get(Endpoints.reportsAgentPrices, params: {'entityId': entityId});
+    return _api.unwrap(r, (d) => AgentPriceSheet.fromJson(d as Map<String, dynamic>));
   }
 
   /// #8 Card stock: per-SKU counts by status, broken down per governorate bucket.

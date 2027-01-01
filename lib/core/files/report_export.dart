@@ -20,12 +20,13 @@ import 'package:inteshar/core/files/web_download.dart';
 typedef XlsxCell = Object;
 
 /// The cell value + the number format that makes an integer render grouped
-/// (`25,876,000`) rather than as a bare `25876000`.
-(CellValue, CellStyle?) _cellOf(Object v) {
+/// (`25,876,000`) rather than as a bare `25876000`, unless [plain].
+(CellValue, CellStyle?) _cellOf(Object v, {bool plain = false}) {
   if (v is num) {
     // NaN/Infinity would encode as a corrupt numeric cell — degrade to text.
     if (v is double && !v.isFinite) return (TextCellValue(v.toString()), null);
     final whole = v is int || v == v.roundToDouble();
+    if (plain) return (whole ? IntCellValue(v.round()) : DoubleCellValue(v.toDouble()), null);
     return whole
         ? (
             IntCellValue(v.round()),
@@ -49,11 +50,16 @@ typedef XlsxCell = Object;
 ///
 /// Returns null when there are no data rows: a provenance-only sheet would be a
 /// file that looks like a report and contains none.
+///
+/// [plainNumbers]: no thousands separator, for a sheet of prices. The client's Excel writes 1,375 as «1.375», and it was
+/// read as one dinar (PROD-058). [widths] of the first columns, and the last of them for all after it.
 Uint8List? buildReportXlsx({
   required String sheetName,
   required List<String> headers,
   required List<List<XlsxCell>> rows,
   List<(String, String)> provenance = const [],
+  bool plainNumbers = false,
+  List<double> widths = const [],
 }) {
   if (rows.isEmpty) return null;
   final excel = Excel.createExcel();
@@ -68,7 +74,7 @@ Uint8List? buildReportXlsx({
   // rows are written by index rather than appended.
   var r = 0;
   void put(int col, Object value) {
-    final (cell, style) = _cellOf(value);
+    final (cell, style) = _cellOf(value, plain: plainNumbers);
     sheet.updateCell(
       CellIndex.indexByColumnRow(columnIndex: col, rowIndex: r),
       cell,
@@ -88,6 +94,7 @@ Uint8List? buildReportXlsx({
 
   for (var c = 0; c < headers.length; c++) {
     put(c, headers[c]);
+    if (widths.isNotEmpty) sheet.setColumnWidth(c, widths[c < widths.length ? c : widths.length - 1]);
   }
   r++;
   for (final row in rows) {
@@ -115,9 +122,16 @@ Future<String?> exportRowsToXlsx({
   required List<String> headers,
   required List<List<XlsxCell>> rows,
   List<(String, String)> provenance = const [],
+  bool plainNumbers = false,
+  List<double> widths = const [],
 }) async {
   final bytes = buildReportXlsx(
-      sheetName: sheetName, headers: headers, rows: rows, provenance: provenance);
+      sheetName: sheetName,
+      headers: headers,
+      rows: rows,
+      provenance: provenance,
+      plainNumbers: plainNumbers,
+      widths: widths);
   if (bytes == null) return null;
   return saveXlsxBytes(fileName, bytes);
 }

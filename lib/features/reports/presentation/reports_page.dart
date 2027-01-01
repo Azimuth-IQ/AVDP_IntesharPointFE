@@ -125,6 +125,12 @@ class _RS {
   String get export => p('Export', 'تصدير');
   String get exported => p('Report exported', 'تم تصدير التقرير');
   String get nothingToExport => p('Nothing to export', 'لا توجد بيانات للتصدير');
+  // PROD-205: one file for a main agent, a column for each of its sub-agents.
+  String get exportAllAgents => p('Export all agents', 'تصدير كل الوكلاء');
+  String get price => p('Price', 'السعر');
+  String get priceMeaning => p("What each agent's shops pay", 'ما تدفعه متاجر كل وكيل');
+  String get hiddenCard => p('Hidden', 'مخفية');
+  String get noPrice => p('No price', 'بدون سعر');
   // UX-81: an export walks EVERY page of a paged feed — up to 200 sequential
   // requests — and used to change nothing on screen while it did.
   String get exporting => p('Exporting…', 'جارٍ التصدير…');
@@ -356,6 +362,14 @@ class _ReportsPageState extends ConsumerState<ReportsPage> {
   String? _stockHolder;
   bool _holderSought = false;
   bool _opensOnHolder(String src) => _isHq && _targetId == null && (src == 'stock' || src == 'detailed');
+
+  /// PROD-205: whose agents' prices go into one file: a main agent's own, whichever account it is reading; for HQ the
+  /// account it reads. Null when that one has no agents.
+  String? get _agentsOf {
+    if (_splitsMe) return _me?.id;
+    final id = _effectiveId;
+    return _isHq && (id == _me?.id || _mainAgentIds.contains(id)) ? id : null;
+  }
 
   /// The account the report [src] is about.
   String _idFor(String src) => _opensOnHolder(src) ? (_stockHolder ?? _effectiveId) : _effectiveId;
@@ -923,17 +937,84 @@ class _ReportsPageState extends ConsumerState<ReportsPage> {
     final rangeLabel = _isDated(key)
         ? (_allDates ? s.allDates : _rangeText(_ymd(_from), _ymd(_to)))
         : '—';
-    final now = DateTime.now();
-    final stamp = '${_ymd(now)}_${now.hour.toString().padLeft(2, '0')}'
-        '${now.minute.toString().padLeft(2, '0')}';
     final about = _agentLabelFor(src);
     final scope = about.isEmpty ? s.self : about;
-    final fileName = [
-      built.file,
-      _slug(scope),
-      if (_isDated(key)) (_allDates ? 'all' : _rangeText(_ymd(_from), _ymd(_to)).replaceFirst(' → ', '_')),
-      stamp,
-    ].where((p) => p.isNotEmpty).join('-');
+    await _save(
+      built,
+      s,
+      scope: scope,
+      range: _isDated(key) ? (_allDates ? 'all' : _rangeText(_ymd(_from), _ymd(_to)).replaceFirst(' → ', '_')) : '',
+      capped: capped,
+      about: [
+        (s.title, _tabsFor(s).firstWhere((t) => t.key == key).label),
+        (s.viewFor, scope),
+        (s.pickRange, rangeLabel),
+        if (_sourceKey(key) == 'sales' && _soldCompany != null) (s.company, _soldCompany!),
+        if (_sourceKey(key) == 'sales' && _soldCard != null) (s.category, _soldCard!),
+      ],
+      // B-100: whoever opens the sheet sees the same headline figure the
+      // screen showed, without re-summing a column to check.
+      total: _exportTotal(key, data, s),
+    );
+  }
+
+  /// PROD-205: one file with every card's price for each agent under [_agentsOf].
+  static const _agentPrices = 'agentPrices';
+  Future<void> _exportAgentPrices(_RS s) async {
+    final of = _agentsOf;
+    if (_exporting != null || of == null) return;
+    final messenger = ScaffoldMessenger.of(context);
+    setState(() {
+      _exporting = _agentPrices;
+      _exportedRows = 0;
+    });
+    try {
+      final sheet = await _repo.agentPrices(of);
+      if (!mounted) return;
+      if (sheet.cards.isEmpty) {
+        setState(() => _exporting = null);
+        messenger.showSnackBar(SnackBar(content: Text(s.nothingToExport)));
+        return;
+      }
+      final account = sheet.accounts.isEmpty ? '' : sheet.accounts.first.name;
+      await _save(
+        _Export(
+          // HQ's own price is the one on the card, the report's «Base».
+          [s.company, s.category, for (final a in sheet.accounts) _isHq && a.id == _me?.id ? s.base : a.name],
+          sheet.lines(_order, noCompany: s.uncategorized, hidden: s.hiddenCard, noPrice: s.noPrice),
+          'prices-all-agents',
+        ),
+        s,
+        scope: account,
+        about: [(s.title, s.exportAllAgents), (s.viewFor, account), (s.price, s.priceMeaning)],
+        plainNumbers: true,
+        widths: const [18, 28, 18],
+      );
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _exporting = null);
+      messenger.showSnackBar(SnackBar(content: Text(friendlyError(e, context))));
+    }
+  }
+
+  /// Saves [built] as a file whose name and first lines say what it is ([about], then when it was made), and tells the
+  /// person how it went. Ends [_exporting].
+  Future<void> _save(
+    _Export built,
+    _RS s, {
+    required String scope,
+    required List<(String, String)> about,
+    String range = '',
+    (String, String)? total,
+    bool capped = false,
+    bool plainNumbers = false,
+    List<double> widths = const [],
+  }) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final now = DateTime.now();
+    final time = '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}';
+    final stamp = '${_ymd(now)}_${time.replaceFirst(':', '')}';
+    final fileName = [built.file, _slug(scope), range, stamp].where((p) => p.isNotEmpty).join('-');
 
     try {
       final path = await exportRowsToXlsx(
@@ -941,17 +1022,12 @@ class _ReportsPageState extends ConsumerState<ReportsPage> {
           sheetName: built.file,
           headers: built.headers,
           rows: built.rows,
+          plainNumbers: plainNumbers,
+          widths: widths,
           provenance: [
-            (s.title, _tabsFor(s).firstWhere((t) => t.key == key).label),
-            (s.viewFor, scope),
-            (s.pickRange, rangeLabel),
-            if (_sourceKey(key) == 'sales' && _soldCompany != null) (s.company, _soldCompany!),
-            if (_sourceKey(key) == 'sales' && _soldCard != null) (s.category, _soldCard!),
-            (s.generatedAt, '${_ymd(now)} ${now.hour.toString().padLeft(2, '0')}:'
-                '${now.minute.toString().padLeft(2, '0')}'),
-            // B-100: whoever opens the sheet sees the same headline figure the
-            // screen showed, without re-summing a column to check.
-            ?_exportTotal(key, data, s),
+            ...about,
+            (s.generatedAt, '${_ymd(now)} $time'),
+            ?total,
             if (capped) (s.export, s.exportTruncated),
           ]);
       if (mounted) {
@@ -1341,26 +1417,21 @@ class _ReportsPageState extends ConsumerState<ReportsPage> {
             Expanded(child: _dateBar(s))
           else if (key == 'stock')
             Expanded(child: _stockGovBar(s))
+          else if (key == 'prices' && _agentsOf != null)
+            Expanded(
+              child: Align(
+                alignment: AlignmentDirectional.centerEnd,
+                child: _exportButton(s, s.exportAllAgents,
+                    key: const Key('export-all-agents'),
+                    busy: _exporting == _agentPrices,
+                    onPressed: () => _exportAgentPrices(s)),
+              ),
+            )
           else
             const Spacer(),
           const SizedBox(width: IntesharSpacing.sm),
-          // UX-81: while an export is walking the feed the button spins, counts
-          // the rows it has pulled, and refuses further taps — a second tap used
-          // to start a whole parallel pull of the same 200 pages.
-          OutlinedButton.icon(
-            icon: _exporting != null
-                ? const SizedBox(
-                    width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
-                : const Icon(Icons.download_outlined, size: 16),
-            label: Text(
-              _exporting == null
-                  ? s.export
-                  : (_exportedRows > 0 ? s.exportingRows(_exportedRows) : s.exporting),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-            onPressed: (_booting || _exporting != null) ? null : () => _export(key, s),
-          ),
+          _exportButton(s, s.export,
+              busy: _exporting != null && _exporting != _agentPrices, onPressed: () => _export(key, s)),
         ]),
         if (_isDated(key))
           Align(
@@ -1394,6 +1465,22 @@ class _ReportsPageState extends ConsumerState<ReportsPage> {
       ]),
     );
   }
+
+  /// UX-81: while an export is walking the feed the button spins, counts the rows it has pulled, and refuses further taps —
+  /// a second tap used to start a whole parallel pull of the same 200 pages.
+  Widget _exportButton(_RS s, String label, {Key? key, required bool busy, required VoidCallback onPressed}) =>
+      OutlinedButton.icon(
+        key: key,
+        icon: busy
+            ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+            : const Icon(Icons.download_outlined, size: 16),
+        label: Text(
+          !busy ? label : (_exportedRows > 0 ? s.exportingRows(_exportedRows) : s.exporting),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
+        onPressed: _booting || _exporting != null ? null : onPressed,
+      );
 
   /// What the export for [key] will cover, or null when nothing narrows it and
   /// the sheet is simply the whole report.

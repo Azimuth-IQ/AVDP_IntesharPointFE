@@ -80,6 +80,18 @@ class _S {
   // into the dialog of every company to find which one is capped.
   String capRow(int n, int h) => p('$n / $h h per shop', '$n لكل نقطة / $h س');
   String get capRowNone => p('No selling limit', 'بلا حد بيع');
+  // PROD-166: the most cards in one sale, next to the limit of the day.
+  String get perSaleLead => p('One sale: at most', 'العملية الواحدة: بحد أقصى');
+  String get perSaleTail => p('cards', 'كرت');
+  String get perSaleOpen => p('No limit: up to $kMostPerSale cards in one sale.', 'بلا حد: حتى $kMostPerSale كرت بالعملية الواحدة.');
+  String perSaleReadout(int n) => n == 1
+      ? p('This company’s cards are sold one at a time.', 'تُباع كروت هذه الشركة واحداً واحداً.')
+      : p('A shop sells at most $n cards of this company in one sale, and may start the next one at once.',
+          'يبيع المتجر $n كرت كحد أقصى من هذه الشركة بالعملية الواحدة، وله أن يبدأ عملية أخرى مباشرة.');
+  String get perSaleTooMany => p('At most $kMostPerSale cards in one sale', '$kMostPerSale كرت بالعملية الواحدة كحد أقصى');
+  String perSaleRow(int n) => p('$n a sale', '$n بالعملية');
+  String get cardLimitsHint => p('A card may have limits of its own: open the card in the catalogue.',
+      'ويمكن أن يكون للفئة حدودها الخاصة: افتح الفئة من الكتالوج.');
   String get restrictSection => p('Restrict for agents', 'تقييد لوكلاء');
   String get restrictHint => p('Hidden for the chosen agent and everything under it.', 'يُخفى عن الوكيل المحدد وكل ما تحته.');
   String get addAgent => p('Add agent', 'إضافة وكيل');
@@ -319,7 +331,7 @@ class _CompaniesPageState extends ConsumerState<CompaniesPage> {
                       const SizedBox(height: IntesharSpacing.xs),
                       Row(children: [
                         Icon(
-                          c.withdrawalCap > 0
+                          c.withdrawalCap > 0 || c.maxPerSale > 0
                               ? Icons.speed_outlined
                               : Icons.all_inclusive,
                           size: 13,
@@ -328,18 +340,18 @@ class _CompaniesPageState extends ConsumerState<CompaniesPage> {
                         const SizedBox(width: IntesharSpacing.xs),
                         Flexible(
                           child: Text(
-                            c.withdrawalCap > 0
-                                ? s.capRow(
-                                    c.withdrawalCap,
-                                    c.withdrawalWindowHours > 0
-                                        ? c.withdrawalWindowHours
-                                        : 24)
+                            c.withdrawalCap > 0 || c.maxPerSale > 0
+                                ? [
+                                    if (c.withdrawalCap > 0)
+                                      s.capRow(c.withdrawalCap, c.withdrawalWindowHours > 0 ? c.withdrawalWindowHours : 24),
+                                    if (c.maxPerSale > 0) s.perSaleRow(c.maxPerSale),
+                                  ].join(' · ')
                                 : s.capRowNone,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: IntesharType.sans(12,
                                 color: cs.onSurfaceVariant,
-                                w: c.withdrawalCap > 0
+                                w: c.withdrawalCap > 0 || c.maxPerSale > 0
                                     ? FontWeight.w700
                                     : FontWeight.w400),
                           ),
@@ -410,6 +422,9 @@ class _CompanyDialogState extends State<_CompanyDialog> {
       TextEditingController(text: (widget.existing?.withdrawalCap ?? 0).toString());
   late final TextEditingController _window =
       TextEditingController(text: (widget.existing?.withdrawalWindowHours ?? 24).toString());
+  // PROD-166: empty = open.
+  late final TextEditingController _perSale = TextEditingController(
+      text: (widget.existing?.maxPerSale ?? 0) > 0 ? '${widget.existing!.maxPerSale}' : '');
   late bool _active = widget.existing?.active ?? true;
   // PROD-038: agents may not price below the price from above (Asiacell, Zain).
   late bool _floor = widget.existing?.parentPriceFloor ?? false;
@@ -429,6 +444,7 @@ class _CompanyDialogState extends State<_CompanyDialog> {
     _order.dispose();
     _cap.dispose();
     _window.dispose();
+    _perSale.dispose();
     super.dispose();
   }
 
@@ -436,6 +452,10 @@ class _CompanyDialogState extends State<_CompanyDialog> {
     final s = _S.of(context);
     if (_name.text.trim().isEmpty) {
       setState(() => _error = s.errName);
+      return;
+    }
+    if ((int.tryParse(_perSale.text.trim()) ?? 0) > kMostPerSale) {
+      setState(() => _error = s.perSaleTooMany);
       return;
     }
     setState(() {
@@ -455,6 +475,7 @@ class _CompanyDialogState extends State<_CompanyDialog> {
       copyCodeOnly: _codeOnly,
       withdrawalCap: int.tryParse(_cap.text.trim()) ?? 0,
       withdrawalWindowHours: int.tryParse(_window.text.trim()) ?? 24,
+      maxPerSale: int.tryParse(_perSale.text.trim()) ?? 0,
     );
     try {
       if (widget.existing != null) {
@@ -488,10 +509,12 @@ class _CompanyDialogState extends State<_CompanyDialog> {
     final cs = Theme.of(context).colorScheme;
     final cap = int.tryParse(_cap.text.trim()) ?? 0;
     final hours = int.tryParse(_window.text.trim()) ?? 24;
-    Widget numberField(TextEditingController c, double width, String hint) =>
+    final perSale = int.tryParse(_perSale.text.trim()) ?? 0;
+    Widget numberField(TextEditingController c, double width, String hint, {String? name}) =>
         SizedBox(
           width: width,
           child: TextField(
+            key: name == null ? null : ValueKey(name),
             controller: c,
             keyboardType: TextInputType.number,
             textAlign: TextAlign.center,
@@ -505,6 +528,14 @@ class _CompanyDialogState extends State<_CompanyDialog> {
         );
     final labelStyle =
         IntesharType.sans(14, color: cs.onSurface, w: IntesharWeight.semibold);
+    Widget readout(bool open, String text) => Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(open ? Icons.all_inclusive : Icons.speed_outlined, size: 15, color: cs.onSurfaceVariant),
+            const SizedBox(width: 6),
+            Expanded(child: Text(text, style: IntesharType.sans(12, color: cs.onSurfaceVariant))),
+          ],
+        );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -522,22 +553,22 @@ class _CompanyDialogState extends State<_CompanyDialog> {
           ],
         ),
         const SizedBox(height: IntesharSpacing.sm),
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
+        readout(cap <= 0, cap <= 0 ? s.capUnlimited : s.capReadout(cap, hours <= 0 ? 24 : hours)),
+        const SizedBox(height: IntesharSpacing.sm2),
+        Wrap(
+          spacing: IntesharSpacing.sm,
+          runSpacing: 6,
+          crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            Icon(cap <= 0 ? Icons.all_inclusive : Icons.speed_outlined,
-                size: 15, color: cs.onSurfaceVariant),
-            const SizedBox(width: 6),
-            Expanded(
-              child: Text(
-                cap <= 0
-                    ? s.capUnlimited
-                    : s.capReadout(cap, hours <= 0 ? 24 : hours),
-                style: IntesharType.sans(12, color: cs.onSurfaceVariant),
-              ),
-            ),
+            Text(s.perSaleLead, style: labelStyle),
+            numberField(_perSale, 86, '$kMostPerSale', name: 'company-per-sale'),
+            Text(s.perSaleTail, style: labelStyle),
           ],
         ),
+        const SizedBox(height: IntesharSpacing.sm),
+        readout(perSale <= 0, perSale <= 0 ? s.perSaleOpen : s.perSaleReadout(perSale)),
+        const SizedBox(height: IntesharSpacing.xs),
+        Text(s.cardLimitsHint, style: IntesharType.sans(12, color: cs.onSurfaceVariant)),
       ],
     );
   }

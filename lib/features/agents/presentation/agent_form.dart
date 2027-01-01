@@ -17,6 +17,7 @@ import 'package:inteshar/features/agents/domain/agent_tier.dart';
 import 'package:inteshar/features/agents/presentation/agent_strings.dart';
 import 'package:inteshar/features/auth/application/auth_controller.dart';
 import 'package:inteshar/features/entities/data/entity_repository.dart';
+import 'package:inteshar/features/companies/domain/company.dart' show kMostPerSale;
 import 'package:inteshar/features/entities/domain/entity.dart';
 import 'package:inteshar/features/entities/domain/entity_type.dart';
 import 'package:inteshar/shared/widgets/color_hex_field.dart';
@@ -1021,7 +1022,7 @@ class _AgentFormState extends ConsumerState<AgentForm> {
           inputFormatters: [FilteringTextInputFormatter.digitsOnly],
           decoration: InputDecoration(
             labelText: s.fieldBulkLimit,
-            hintText: '10',
+            hintText: '$kMostPerSale',
             helperText: s.bulkLimitHint,
             helperMaxLines: 2,
             errorText: _bulkError,

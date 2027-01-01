@@ -173,6 +173,10 @@ class _DefinitionsPageState extends ConsumerState<DefinitionsPage> {
     // PROD-084: «الترتيب» — empty = unset (after the ordered categories).
     final orderCtrl = TextEditingController(
         text: (existing?.displayOrder ?? 0) > 0 ? '${existing!.displayOrder}' : '');
+    // PROD-157, PROD-166: empty = no limit of its own.
+    String limit(int? n) => (n ?? 0) > 0 ? '$n' : '';
+    final dayCtrl = TextEditingController(text: limit(existing?.dailyLimit));
+    final saleCtrl = TextEditingController(text: limit(existing?.maxPerSale));
 
     await showModalBottomSheet<void>(
       context: context,
@@ -184,6 +188,8 @@ class _DefinitionsPageState extends ConsumerState<DefinitionsPage> {
         priceCtrl: priceCtrl,
         descCtrl: descCtrl,
         orderCtrl: orderCtrl,
+        dayCtrl: dayCtrl,
+        saleCtrl: saleCtrl,
         isNew: existing == null,
         companies: companies,
         initialCompanyId: selectedCompanyId,
@@ -212,6 +218,8 @@ class _DefinitionsPageState extends ConsumerState<DefinitionsPage> {
             template: existing?.template ?? const VoucherTemplate(),
             displayOrder: int.tryParse(orderCtrl.text.trim()) ?? 0, // PROD-084
             copyAs: topUp ? null : copyAs, // PROD-177
+            dailyLimit: int.tryParse(dayCtrl.text.trim()) ?? 0,
+            maxPerSale: topUp || live ? null : int.tryParse(saleCtrl.text.trim()) ?? 0,
             // Sent only when it changes something: a body without it keeps what the
             // server has stored.
             fulfilment: topUp ? '' : live ? 'LIVE' : ((existing?.isLive ?? false) ? 'STOCK' : ''),
@@ -577,6 +585,16 @@ class _DefinitionRow extends StatefulWidget {
 class _DefinitionRowState extends State<_DefinitionRow> {
   bool _hover = false;
 
+  String? _limitsLine(bool ar) {
+    final day = widget.def.dailyLimit ?? 0, sale = widget.def.maxPerSale ?? 0;
+    if (day <= 0 && sale <= 0) return null;
+    final parts = [
+      if (day > 0) ar ? '$day باليوم' : '$day a day',
+      if (sale > 0) ar ? '$sale بالعملية' : '$sale a sale',
+    ].join(' · ');
+    return ar ? 'حد كل نقطة: $parts' : 'Limit per shop: $parts';
+  }
+
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
@@ -652,6 +670,11 @@ class _DefinitionRowState extends State<_DefinitionRow> {
                         overflow: TextOverflow.ellipsis,
                         style: IntesharType.sans(12, color: IntesharColors.lichen),
                       ),
+                    ],
+                    // PROD-157, PROD-166: a card with limits of its own says so here, like a company on its list.
+                    if (_limitsLine(Localizations.localeOf(context).languageCode == 'ar') case final line?) ...[
+                      const SizedBox(height: 2),
+                      Text(line, style: IntesharType.sans(12, color: cs.onSurfaceVariant, w: FontWeight.w700)),
                     ],
                   ],
                 ),
@@ -742,6 +765,8 @@ class _DefinitionFormSheet extends StatefulWidget {
   final TextEditingController priceCtrl;
   final TextEditingController descCtrl;
   final TextEditingController orderCtrl;
+  final TextEditingController dayCtrl;
+  final TextEditingController saleCtrl;
   final bool isNew;
   final List<Company> companies;
   final String? initialCompanyId;
@@ -765,6 +790,8 @@ class _DefinitionFormSheet extends StatefulWidget {
     required this.priceCtrl,
     required this.descCtrl,
     required this.orderCtrl,
+    required this.dayCtrl,
+    required this.saleCtrl,
     required this.isNew,
     required this.companies,
     required this.initialCompanyId,
@@ -796,6 +823,7 @@ class _DefinitionFormSheetState extends State<_DefinitionFormSheet> {
   /// on it stops tracking the name, so a deliberate code is never overwritten.
   bool _skuEdited = false;
   String? _priceError;
+  String? _saleError;
 
   // Validates the category (denomination) form before saving: requires a
   // non-empty name and SKU and a numeric default price > 0, and trims +
@@ -818,8 +846,11 @@ class _DefinitionFormSheetState extends State<_DefinitionFormSheet> {
       _priceError = !_live && (price == null || price <= 0)
           ? (ar ? 'أدخل سعراً أكبر من صفر' : 'Enter a price greater than 0')
           : null;
+      _saleError = (int.tryParse(widget.saleCtrl.text.trim()) ?? 0) > kMostPerSale
+          ? (ar ? '$kMostPerSale كرت كحد أقصى' : 'At most $kMostPerSale cards')
+          : null;
     });
-    return _nameError == null && _skuError == null && _priceError == null;
+    return _nameError == null && _skuError == null && _priceError == null && _saleError == null;
   }
 
   @override
@@ -937,6 +968,8 @@ class _DefinitionFormSheetState extends State<_DefinitionFormSheet> {
               ),
             ),
             const SizedBox(height: IntesharSpacing.md),
+            ..._limits(ar),
+            const SizedBox(height: IntesharSpacing.md),
             ImageUploadField(
               value: _imageUrl.isEmpty ? null : _imageUrl,
               kind: 'product-image',
@@ -998,6 +1031,56 @@ class _DefinitionFormSheetState extends State<_DefinitionFormSheet> {
           ],
         ),
     );
+  }
+
+  /// PROD-157, PROD-166: what one shop may sell of this card, a day and in one sale. Each says what an empty field means,
+  /// and that its company's limit of the day stays, so HQ needn't open the company to know.
+  List<Widget> _limits(bool ar) {
+    final company = widget.companies.where((c) => c.id == _companyId).firstOrNull;
+    final hours = (company?.withdrawalWindowHours ?? 0) > 0 ? company!.withdrawalWindowHours : 24;
+    final ofCompany = company?.withdrawalCap ?? 0;
+    final perSale = company?.maxPerSale ?? 0;
+    final day = [
+      ar ? 'فارغ = بلا حد خاص بها. يُحسب لهذه الفئة وحدها.' : 'Empty = no limit of its own. Counted for this card alone.',
+      if (ofCompany > 0)
+        ar
+            ? 'ويبقى حد الشركة: $ofCompany كرت كل $hours ساعة لكل فئاتها.'
+            : 'The company\'s limit stays: $ofCompany cards every $hours hours for all its cards.'
+      else if (hours != 24)
+        ar ? 'المدة $hours ساعة كما في الشركة.' : 'The day is $hours hours, as its company.',
+    ].join(' ');
+    return [
+      TextField(
+        key: const Key('defs-day-limit'),
+        controller: widget.dayCtrl,
+        keyboardType: TextInputType.number,
+        inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+        decoration: InputDecoration(
+          labelText: ar ? 'الحد اليومي لكل نقطة' : 'Daily limit per shop',
+          helperText: day,
+          helperMaxLines: 4,
+        ),
+      ),
+      // A supplier's card is sold one at a time.
+      if (!_live && !widget.topUp) ...[
+        const SizedBox(height: IntesharSpacing.md),
+        TextField(
+          key: const Key('defs-sale-limit'),
+          controller: widget.saleCtrl,
+          keyboardType: TextInputType.number,
+          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+          decoration: InputDecoration(
+            labelText: ar ? 'الحد الأقصى بالعملية الواحدة' : 'Most in one sale',
+            errorText: _saleError,
+            helperText: perSale > 0
+                ? (ar ? 'فارغ = مثل شركتها: $perSale كرت' : 'Empty = as its company: $perSale cards')
+                : (ar ? 'فارغ = بلا حد (حتى $kMostPerSale كرت)' : 'Empty = no limit (up to $kMostPerSale cards)'),
+            helperMaxLines: 2,
+          ),
+          onChanged: _saleError == null ? null : (_) => setState(() => _saleError = null),
+        ),
+      ],
+    ];
   }
 
   /// PROD-177: what a shop's «بيع ونسخ» copies of this card: as its company (named, so HQ needn't open the company to

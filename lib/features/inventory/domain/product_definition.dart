@@ -26,6 +26,12 @@ class ProductDefinition {
 
   /// PROD-177: what a shop's «بيع ونسخ» copies of this card; null = never set, so as its company. Sent only when known.
   final CopyAs? copyAs;
+
+  /// PROD-157: the most of this card one shop may sell a day, next to its company's limit; PROD-166: the most of it in
+  /// one sale, in place of its company's. 0 = none of its own. null = not known, so never sent: the server keeps its own.
+  final int? dailyLimit;
+  final int? maxPerSale;
+
   /// '' / STOCK = sold from uploaded cards; LIVE = bought from [supplierId] (NOJOOM, MASAL)
   /// at the moment of sale. Sent only when set: the server keeps its stored value
   /// for a body without it, so an edit elsewhere cannot flip a supplier card to stock.
@@ -49,6 +55,8 @@ class ProductDefinition {
     this.followsCompanyTemplate,
     this.displayOrder,
     this.copyAs,
+    this.dailyLimit,
+    this.maxPerSale,
     this.fulfilment = '',
     this.supplierId = '',
   });
@@ -68,6 +76,8 @@ class ProductDefinition {
         followsCompanyTemplate: j['followsCompanyTemplate'] as bool?,
         displayOrder: (j['displayOrder'] as num?)?.toInt(),
         copyAs: CopyAs.parse(j['copyAs']),
+        dailyLimit: (j['withdrawalCap'] as num?)?.toInt(),
+        maxPerSale: (j['maxPerSale'] as num?)?.toInt(),
         fulfilment: j['fulfilment'] as String? ?? '',
         supplierId: j['supplierId'] as String? ?? '',
       );
@@ -84,6 +94,8 @@ class ProductDefinition {
         if (followsCompanyTemplate != null) 'followsCompanyTemplate': followsCompanyTemplate,
         if (displayOrder != null) 'displayOrder': displayOrder,
         if (copyAs != null) 'copyAs': copyAs!.wire,
+        if (dailyLimit != null) 'withdrawalCap': dailyLimit,
+        if (maxPerSale != null) 'maxPerSale': maxPerSale,
         if (fulfilment.isNotEmpty) 'fulfilment': fulfilment,
         if (supplierId.isNotEmpty) 'supplierId': supplierId,
       };
@@ -100,6 +112,8 @@ class ProductDefinition {
     bool? followsCompanyTemplate,
     int? displayOrder,
     CopyAs? copyAs,
+    int? dailyLimit,
+    int? maxPerSale,
     String? fulfilment,
     String? supplierId,
   }) =>
@@ -115,6 +129,8 @@ class ProductDefinition {
         followsCompanyTemplate: followsCompanyTemplate ?? this.followsCompanyTemplate,
         displayOrder: displayOrder ?? this.displayOrder,
         copyAs: copyAs ?? this.copyAs,
+        dailyLimit: dailyLimit ?? this.dailyLimit,
+        maxPerSale: maxPerSale ?? this.maxPerSale,
         fulfilment: fulfilment ?? this.fulfilment,
         supplierId: supplierId ?? this.supplierId,
       );

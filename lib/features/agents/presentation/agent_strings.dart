@@ -117,8 +117,8 @@ class AgentStrings {
   String get fieldBulkLimit =>
       pick('Bulk sale limit (cards per sale)', 'حد البيع بالجملة (بطاقات/عملية)');
   String get bulkLimitHint => pick(
-      'Blank inherits from the parent. 1 disables bulk selling.',
-      'اتركه فارغًا للتوريث. 1 يعطّل البيع بالجملة.');
+      'Blank: no limit of its own. 1: one card at a time. It only ever lowers HQ\'s limits.',
+      'فارغ: بلا حد خاص به. 1: كرت واحد بالعملية. لا يرفع حدود الإدارة بل يخفضها فقط.');
   String get bulkUnlockLabel =>
       pick('Let this agent edit the limit', 'السماح للوكيل بتعديل الحد');
   String get bulkUnlockHint => pick(

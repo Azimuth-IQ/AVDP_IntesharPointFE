@@ -2217,7 +2217,7 @@ class _VoucherSheetState extends ConsumerState<_VoucherSheet> {
               alignment: WrapAlignment.center,
               children: [
                 // PROD-013: no chip for the exact maximum — it would print the stock.
-                for (final n in <int>{5, 10, 20, 50}.where((n) => n <= _maxQty).toList()..sort())
+                for (final n in const [5, 10, 20, 50, 100].where((n) => n <= _maxQty))
                   ActionChip(
                     label: Text('$n'),
                     onPressed: () => Navigator.pop(ctx, n),
@@ -2257,8 +2257,9 @@ class _VoucherSheetState extends ConsumerState<_VoucherSheet> {
         'BALANCE' => ar ? 'رصيدك يكفي $_maxQty' : 'Your balance covers $_maxQty',
         _ => _qty >= _maxQty ? (ar ? 'لا توجد كمية إضافية متاحة' : 'No more available') : null,
       };
-    } else {
-      hint = _qty >= _maxQty ? (ar ? 'لا توجد كمية إضافية متاحة' : 'No more available') : null;
+    } else if (q != null && _qty >= _maxQty) {
+      // PROD-166: here HQ's limit for one sale is what stops it, never the stock (PROD-013): name it.
+      hint = ar ? 'الحد الأقصى ${q.configuredLimit} كارت بالعملية الواحدة' : 'At most ${q.configuredLimit} cards in one sale';
     }
 
     return Padding(

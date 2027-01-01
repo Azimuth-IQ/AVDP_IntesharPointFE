@@ -1,6 +1,9 @@
 import 'package:inteshar/features/inventory/domain/copy_as.dart';
 import 'package:inteshar/features/inventory/domain/voucher_template.dart';
 
+/// PROD-166: nobody sells more cards than this in one go; also what "no limit" means (the server's `BulkLimitHelper`).
+const kMostPerSale = 100;
+
 /// A telecom provider (Asiacell, Zain, …) — the top of the catalog. Categories
 /// (ProductDefinitions) reference it by id. Mirrors backend `Pricing/Models/Company`.
 class Company {
@@ -16,6 +19,9 @@ class Company {
   // B-058 per-shop withdrawal cap (0 = unlimited) over a rolling window.
   final int withdrawalCap;
   final int withdrawalWindowHours;
+
+  /// PROD-166: the most of its cards in one sale (0 = open, [kMostPerSale]); a card may have its own number.
+  final int maxPerSale;
 
   /// PROD-023: the print template its categories follow unless they have their own.
   /// null = the built-in default. Read-only here: set with [CompanyRepository.setTemplate],
@@ -47,6 +53,7 @@ class Company {
     this.active = true,
     this.withdrawalCap = 0,
     this.withdrawalWindowHours = 24,
+    this.maxPerSale = 0,
     this.voucherTemplate,
     this.parentPriceFloor = false,
     this.newUploadFormat = false,
@@ -63,6 +70,7 @@ class Company {
         active: j['active'] as bool? ?? true,
         withdrawalCap: (j['withdrawalCap'] as num?)?.toInt() ?? 0,
         withdrawalWindowHours: (j['withdrawalWindowHours'] as num?)?.toInt() ?? 24,
+        maxPerSale: (j['maxPerSale'] as num?)?.toInt() ?? 0,
         voucherTemplate: j['voucherTemplate'] is Map<String, dynamic>
             ? VoucherTemplate.fromJson(j['voucherTemplate'] as Map<String, dynamic>)
             : null,
@@ -81,12 +89,13 @@ class Company {
         'active': active,
         'withdrawalCap': withdrawalCap,
         'withdrawalWindowHours': withdrawalWindowHours,
+        'maxPerSale': maxPerSale,
         'parentPriceFloor': parentPriceFloor,
         'newUploadFormat': newUploadFormat,
         'copyAs': (copyCodeOnly ? CopyAs.code : CopyAs.nameAndCode).wire,
       };
 
-  Company copyWith({String? id, String? name, String? logoUrl, String? receiptLogoUrl, String? description, int? displayOrder, bool? active, int? withdrawalCap, int? withdrawalWindowHours, bool? parentPriceFloor, bool? newUploadFormat, bool? copyCodeOnly}) =>
+  Company copyWith({String? id, String? name, String? logoUrl, String? receiptLogoUrl, String? description, int? displayOrder, bool? active, int? withdrawalCap, int? withdrawalWindowHours, int? maxPerSale, bool? parentPriceFloor, bool? newUploadFormat, bool? copyCodeOnly}) =>
       Company(
         id: id ?? this.id,
         name: name ?? this.name,
@@ -97,6 +106,7 @@ class Company {
         active: active ?? this.active,
         withdrawalCap: withdrawalCap ?? this.withdrawalCap,
         withdrawalWindowHours: withdrawalWindowHours ?? this.withdrawalWindowHours,
+        maxPerSale: maxPerSale ?? this.maxPerSale,
         voucherTemplate: voucherTemplate,
         parentPriceFloor: parentPriceFloor ?? this.parentPriceFloor,
         newUploadFormat: newUploadFormat ?? this.newUploadFormat,

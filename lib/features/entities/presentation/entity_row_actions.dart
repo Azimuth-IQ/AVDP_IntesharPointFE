@@ -10,6 +10,7 @@ import 'package:inteshar/features/agents/presentation/agent_detail_page.dart';
 import 'package:inteshar/features/agents/presentation/agent_form.dart';
 import 'package:inteshar/features/auth/application/auth_controller.dart';
 import 'package:inteshar/features/entities/data/entity_repository.dart';
+import 'package:inteshar/features/companies/domain/company.dart' show kMostPerSale;
 import 'package:inteshar/features/entities/domain/entity.dart';
 import 'package:inteshar/features/entities/domain/entity_summary_row.dart';
 import 'package:inteshar/features/entities/domain/entity_type.dart';
@@ -761,10 +762,11 @@ class _EntityMetaFormSheetState extends State<EntityMetaFormSheet> {
               decoration: InputDecoration(
                 labelText:
                     ar ? 'حد البيع بالجملة (بطاقات/عملية)' : 'Bulk sale limit (cards per sale)',
-                hintText: '10',
+                hintText: '$kMostPerSale',
+                helperMaxLines: 3,
                 helperText: ar
-                    ? 'اتركه فارغًا للتوريث. 1 يعطّل البيع بالجملة.'
-                    : 'Blank inherits. 1 disables bulk selling.',
+                    ? 'فارغ: بلا حد خاص به. 1: كرت واحد بالعملية. لا يرفع حدود الإدارة بل يخفضها فقط.'
+                    : 'Blank: no limit of its own. 1: one card at a time. It only ever lowers HQ\'s limits.',
               ),
             ),
             // Only HQ may delegate or revoke limit management (server-enforced).

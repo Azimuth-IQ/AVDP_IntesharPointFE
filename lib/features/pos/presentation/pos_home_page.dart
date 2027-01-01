@@ -43,13 +43,16 @@ import 'package:inteshar/features/entities/domain/entity_type.dart';
 import 'package:inteshar/features/pos/data/pos_self_repository.dart';
 import 'package:inteshar/features/chat/presentation/chat_thread_screen.dart';
 import 'package:inteshar/features/entities/data/entity_repository.dart';
+import 'package:inteshar/features/notifications/application/notification_provider.dart';
 import 'package:inteshar/features/notifications/presentation/alert_banner.dart';
+import 'package:inteshar/features/notifications/presentation/shop_bell_page.dart';
 import 'package:inteshar/features/pos/presentation/bein_subscriber_form.dart';
 import 'package:inteshar/features/pos/presentation/pos_account_panel.dart';
 import 'package:inteshar/features/pos/presentation/pos_brand.dart';
 import 'package:inteshar/features/pos/presentation/pos_by_number.dart';
 import 'package:inteshar/features/pos/presentation/pos_no_balance_dialog.dart';
 import 'package:inteshar/features/pos/presentation/pos_app_bar_title.dart';
+import 'package:inteshar/features/pos/presentation/pos_bell_button.dart';
 import 'package:inteshar/core/geo/device_location.dart';
 import 'package:inteshar/features/pos/presentation/pos_sales_panel.dart';
 import 'package:inteshar/features/pos/presentation/pos_statement_panel.dart';
@@ -80,6 +83,10 @@ class PosHomePage extends ConsumerStatefulWidget {
 class _PosHomePageState extends ConsumerState<PosHomePage> with WidgetsBindingObserver {
   List<SellableSku>? _sellable;
   AgentBalance? _balance;
+
+  /// PROD-208: how many lines behind the bell are new. It comes with the balance, so the bell asks the server nothing of
+  /// its own; null = not known yet.
+  int? _news;
   List<String> _sliderUrls = const [];
   Object? _error;
   bool _loading = true;
@@ -289,6 +296,20 @@ class _PosHomePageState extends ConsumerState<PosHomePage> with WidgetsBindingOb
     setState(() => _sliderUrls = auth.brand.sliderUrls);
   }
 
+  /// The number on the bell. When it grew, HQ may have sent an alert: its red strip is read only once otherwise, when the
+  /// page opens.
+  void _countNews(int? news) {
+    if (news == null) return; // an older server, or it could not count
+    if (_news != null && news > _news!) ref.invalidate(inboxHeadProvider);
+    if (news != _news) setState(() => _news = news);
+  }
+
+  void _openBell() => unawaited(Navigator.push<void>(
+      context,
+      MaterialPageRoute(builder: (_) => ShopBellPage(onSeen: (left) {
+            if (mounted) setState(() => _news = left);
+          }))));
+
   /// Fetch the sellable pool + balance.
   ///
   /// UX-48: this is called after EVERY sale, hundreds of times a shift, with the
@@ -336,6 +357,7 @@ class _PosHomePageState extends ConsumerState<PosHomePage> with WidgetsBindingOb
           // reading when the numbers on screen were last known to be true.
           _updatedAt = DateTime.now();
         });
+        _countNews(balance?.unreadNotices);
         unawaited(_refreshBanners()); // PROD-189
       }
     } catch (e) {
@@ -390,6 +412,7 @@ class _PosHomePageState extends ConsumerState<PosHomePage> with WidgetsBindingOb
           onLongPress: () => context.push('/diagnostics'),
         ),
         actions: [
+          PosBellButton(count: _news ?? 0, ar: _ar, onTap: _openBell), // PROD-208
           // UX-55/UX-63: one chip, one vocabulary (see printer_status_chip.dart).
           // "Connected" is now a probed fact rather than a claim, "a decision is
           // waiting for you" is no longer printed as "nothing found", and the

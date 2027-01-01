@@ -2,6 +2,7 @@ import 'package:inteshar/core/api/api_client.dart';
 import 'package:inteshar/core/api/endpoints.dart';
 import 'package:inteshar/core/api/paged.dart';
 import 'package:inteshar/features/notifications/domain/app_notification.dart';
+import 'package:inteshar/features/notifications/domain/bell_item.dart';
 
 /// Client for the `/api/notifications` backend slice.
 ///
@@ -32,6 +33,25 @@ class NotificationRepository {
       r,
       (d) => Paged.from(d, AppNotification.fromJson, size: size),
     );
+  }
+
+  /// What HQ itself sent, newest first, whoever it was for (HQ only).
+  Future<Paged<AppNotification>> sent({int page = 0, int size = defaultPageSize}) async {
+    final r = await _api.get(Endpoints.notificationsSent, params: {'page': page, 'size': size});
+    return _api.unwrap(r, (d) => Paged.from(d, AppNotification.fromJson, size: size));
+  }
+
+  /// PROD-208: the bell of the signed-in shop, newest first.
+  Future<Paged<BellItem>> bell({int page = 0, int size = defaultPageSize}) async {
+    final r = await _api.get(Endpoints.notificationsBell, params: {'page': page, 'size': size});
+    return _api.unwrap(r, (d) => Paged.from(d, BellItem.fromJson, size: size));
+  }
+
+  /// PROD-208: every line up to [until], the newest one on the screen, was seen. Answers how many are new still: what
+  /// came in since.
+  Future<int> seen(DateTime until) async {
+    final r = await _api.post(Endpoints.notificationsSeen, params: {'until': until.toUtc().toIso8601String()});
+    return _api.unwrap(r, (d) => (d as num?)?.toInt() ?? 0);
   }
 
   /// Sends a broadcast notification (HQ-admin only; backend enforces).

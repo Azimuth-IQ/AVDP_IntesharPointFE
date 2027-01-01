@@ -305,6 +305,9 @@ const Map<String, (String, String)> _routes = {
   '/chat/messages': ('Conversation opened', 'فتح المحادثة'),
   '/chat/threads': ('Conversations list', 'قائمة المحادثات'),
   '/notifications': ('Notification sent', 'إرسال إشعار'),
+  '/notifications/sent': ('Sent notifications list', 'قائمة الإشعارات المرسلة'),
+  '/notifications/bell': ('Notifications opened in the app', 'فتح الإشعارات في التطبيق'), // PROD-208
+  '/notifications/seen': ('Notifications seen', 'قراءة الإشعارات'),
 
   // ── reports ─────────────────────────────────────────────────────────────
   '/reports/balances': ('Balances report', 'تقرير الأرصدة'),

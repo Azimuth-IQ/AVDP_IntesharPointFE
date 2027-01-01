@@ -280,6 +280,11 @@ class Endpoints {
   // mark-read is POST /api/notifications/{id}/read (built in the repository).
   static const notifications = '/api/notifications';
   static const notificationsSend = '/api/notifications';
+  /// What HQ itself sent, newest first (HQ only).
+  static const notificationsSent = '/api/notifications/sent';
+  /// PROD-208: the bell of a shop: HQ's notices and the balance it received; and "seen up to this moment".
+  static const notificationsBell = '/api/notifications/bell';
+  static const notificationsSeen = '/api/notifications/seen';
 
   // Platform settings: the global working-hours toggle is a generic key/value
   // setting; the per-entity window is a targeted patch on the entity.

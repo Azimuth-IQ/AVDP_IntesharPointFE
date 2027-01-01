@@ -120,6 +120,10 @@ class AgentBalance {
   final num available;
   final bool inventoryBacked;
 
+  /// PROD-208: how many lines of the shop's bell are new. Only in a shop's own balance, which its app reads every minute
+  /// anyway; null = the server did not say.
+  final int? unreadNotices;
+
   const AgentBalance({
     this.entityId = '',
     this.tier = '',
@@ -127,6 +131,7 @@ class AgentBalance {
     this.grantsOut = 0,
     this.available = 0,
     this.inventoryBacked = false,
+    this.unreadNotices,
   });
 
   factory AgentBalance.fromJson(Map<String, dynamic> j) => AgentBalance(
@@ -136,6 +141,7 @@ class AgentBalance {
         grantsOut: (j['grantsOut'] as num?) ?? 0,
         available: (j['available'] as num?) ?? 0,
         inventoryBacked: j['inventoryBacked'] as bool? ?? false,
+        unreadNotices: (j['unreadNotices'] as num?)?.toInt(),
       );
 }
 

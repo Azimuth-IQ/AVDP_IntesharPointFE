@@ -1232,6 +1232,7 @@ class _SkuCard extends StatelessWidget {
       alignment: Alignment.center,
       child: Text(
         sku,
+        textAlign: TextAlign.center,
         style: IntesharType.mono(20, color: legibleOn(mid), w: kMonoHeaviest, letterSpacing: 1),
       ),
     );
@@ -2703,6 +2704,7 @@ class _VoucherSheetState extends ConsumerState<_VoucherSheet> {
               Expanded(
                 flex: 3,
                 child: BrandCTAButton(
+                  dense: true, // «Sell 100 cards»
                   // The button that actually performs the irreversible draw+debit; its
                   // label names the consequence ("Sell & reveal") rather than reading like
                   // a harmless preview.
@@ -2713,10 +2715,9 @@ class _VoucherSheetState extends ConsumerState<_VoucherSheet> {
                           : widget.onBought != null
                               ? (ar ? 'شراء وتفعيل' : 'Buy & activate')
                               : (_qty > 1
-                                  // Name the consequence: how many cards and for how much.
-                                  ? (ar
-                                      ? 'بيع $_qty بطاقة · ${Formatters.iqd(((_quote?.unitPrice ?? widget.sku.price.toDouble()) * _qty).round())}'
-                                      : 'Sell $_qty cards · ${Formatters.iqd(((_quote?.unitPrice ?? widget.sku.price.toDouble()) * _qty).round())}')
+                                  // How many; for how much stands under the number and in the question that follows. Here
+                                  // the amount pushed the end of the label out of the button.
+                                  ? (ar ? 'بيع $_qty بطاقة' : 'Sell $_qty cards')
                                   : (autoPrintAfterSale(ref.watch(printerServiceProvider))
                                       ? (ar ? 'بيع وطباعة' : 'Sell & print')
                                       : (ar ? 'بيع وإظهار' : 'Sell & reveal')))),

@@ -1,5 +1,6 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:inteshar/core/api/api_exception.dart';
 import 'package:inteshar/core/api/endpoints.dart';
@@ -187,6 +188,8 @@ void main() {
       await tap(tester, find.byIcon(Icons.edit_outlined));
       await tap(tester, find.text('100'));
       expect(find.text('الحد الأقصى 100 كارت بالعملية الواحدة'), findsOneWidget);
+      final label = tester.renderObject<RenderParagraph>(find.text('بيع 100 بطاقة'));
+      expect(label.didExceedMaxLines || label.size.width > 180, isFalse, reason: 'the gold button names the number whole');
       await type(tester, '2', 'تأكيد');
       expect(find.textContaining('بالعملية الواحدة'), findsNothing);
       await type(tester, '400', 'تأكيد');

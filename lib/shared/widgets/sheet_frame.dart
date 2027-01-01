@@ -152,10 +152,13 @@ class SheetFrame extends StatelessWidget {
                           ?.copyWith(color: cs.onSurfaceVariant),
                     ),
                   ],
-                  const SizedBox(height: 18),
+                  SizedBox(height: scrollable ? 12 : 18),
                 ],
                 Flexible(
-                  child: scrollable ? SingleChildScrollView(child: child) : child,
+                  child: scrollable
+                      // The 6 px belong to the scrolling part: the small label on the top line of a first field was cut.
+                      ? SingleChildScrollView(padding: EdgeInsets.only(top: hasHeader ? 6 : 0), child: child)
+                      : child,
                 ),
                 if (footer != null) ...[
                   const SizedBox(height: IntesharSpacing.lg),

@@ -583,6 +583,7 @@ class _CompanyDialogState extends State<_CompanyDialog> {
       content: SizedBox(
         width: 380,
         child: SingleChildScrollView(
+          padding: const EdgeInsets.only(top: 6), // the small label on the first field's top line was cut
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [

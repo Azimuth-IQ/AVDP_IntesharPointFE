@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:inteshar/app/theme.dart';
 import 'package:inteshar/core/api/api_exception.dart';
+import 'package:inteshar/core/api/error_mapper.dart';
 import 'package:inteshar/features/auth/application/auth_controller.dart';
 import 'package:inteshar/features/pos/domain/pin_verify_result.dart';
 import 'package:inteshar/features/pos/application/pos_pin_controller.dart';
@@ -144,7 +145,8 @@ class _PosPinLockPageState extends ConsumerState<PosPinLockPage> {
         return;
       }
       setState(() {
-        _error = apiErr?.message ?? (_ar ? 'حدث خطأ' : 'An error occurred');
+        // 401: the session is over, and the sign-in page is on its way with the reason (PROD-182).
+        if (apiErr?.statusCode != 401) _error = friendlyError(e, context);
         _loading = false;
       });
     }

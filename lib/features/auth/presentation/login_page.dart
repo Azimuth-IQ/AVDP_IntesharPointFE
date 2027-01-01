@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:inteshar/app/theme.dart';
+import 'package:inteshar/core/api/session_invalidation.dart';
 import 'package:inteshar/core/api/api_client.dart';
 import 'package:inteshar/core/api/endpoints.dart';
 import 'package:inteshar/core/locale/locale_controller.dart';
@@ -156,6 +157,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
   }
 
   Future<void> _changePassword() async {
+    if (_loading) return;
     final newPass = _newPassCtrl.text;
     final ar = Localizations.localeOf(context).languageCode == 'ar';
     if (newPass.isEmpty) {
@@ -221,6 +223,9 @@ class _LoginPageState extends ConsumerState<LoginPage> {
 
 
   Future<void> _signIn() async {
+    // PROD-182: the keyboard's "done" and the button each look at the page as last drawn, and a slow terminal draws late.
+    // Sent twice, the second sign-in ends the session of the first (a shop has one).
+    if (_loading) return;
     if (_totpStep == _TotpStep.credentials &&
         !_formKey.currentState!.validate()) {
       return;
@@ -406,6 +411,11 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     final isAuthenticated = authState.valueOrNull is AuthAuthenticated;
 
     final isWide = context.isWide;
+    final ended = switch (authState.valueOrNull) {
+      AuthUnauthenticated(ended: true) => _sessionEndedWords(
+          ref.watch(sessionEndReasonProvider), ar: l.localeName.startsWith('ar')),
+      _ => null,
+    };
 
     final Widget formCard = _totpStep == _TotpStep.changePassword
         ? _ChangePasswordForm(
@@ -437,6 +447,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
             remember: _remember,
             onToggleRemember: (v) => setState(() => _remember = v),
             loading: _loading,
+            ended: ended,
             error: _error,
             isAuthenticated: isAuthenticated,
             l: l,
@@ -793,6 +804,34 @@ class _ChangePasswordForm extends StatelessWidget {
   }
 }
 
+/// Title and text of why the session ended by itself. [why] is the server's code.
+(String, String) _sessionEndedWords(String? why, {required bool ar}) => switch (why) {
+      // PROD-073: a stopped account is told so.
+      'ACCOUNT_STOPPED' => ar
+          ? ('الحساب موقوف', 'أُوقف هذا الحساب. راجع الجهة التابع لها لإعادة تفعيله.')
+          : ('Account stopped', 'This account was stopped. Ask the account above you to turn it back on.'),
+      // PROD-082: closed because the account was signed in on another device.
+      'SIGNED_IN_ELSEWHERE' => ar
+          ? (
+              'تم تسجيل الدخول من جهاز آخر',
+              'سُجّل الدخول إلى هذا الحساب من جهاز آخر، فأُغلق هنا. إذا لم تكن أنت، غيّر كلمة السر.'
+            )
+          : (
+              'Signed in on another device',
+              'This account was signed in on another device, so it was closed here. If it was not you, change the password.'
+            ),
+      'OUTSIDE_WORKING_HOURS' => ar
+          ? ('خارج أوقات الدوام', 'انتهى وقت الدوام، فأُغلق الحساب حتى يبدأ من جديد.')
+          : ('Outside working hours', 'The working hours are over. The account opens again when they start.'),
+      // PROD-106: a session ends after 2 hours unused.
+      'TOKEN_EXPIRED' => ar
+          ? ('انتهت الجلسة', 'لم يُستعمل الحساب لمدة ساعتين، فأُغلق. سجّل الدخول من جديد.')
+          : ('Session ended', 'The account was not used for 2 hours, so it was closed. Please sign in again.'),
+      _ => ar
+          ? ('انتهت الجلسة', 'لم يُستعمل الحساب لمدة ساعتين، أو أُغلق من جهة أخرى. سجّل الدخول من جديد.')
+          : ('Session ended', 'The account was not used for 2 hours, or it was closed elsewhere. Please sign in again.'),
+    };
+
 /// B-094: the sign-in brand panel is now WHITE-dominant. It used to be a full-bleed
 /// gold band, which is why the whole app read as gold no matter what we re-themed.
 /// Gold survives as a precise accent — the star and a short rule — over paper.
@@ -807,6 +846,7 @@ class _LoginForm extends ConsumerWidget {
   final bool remember;
   final ValueChanged<bool> onToggleRemember;
   final bool loading;
+  final (String, String)? ended;
   final String? error;
   final bool isAuthenticated;
   final AppLocalizations l;
@@ -824,6 +864,7 @@ class _LoginForm extends ConsumerWidget {
     required this.remember,
     required this.onToggleRemember,
     required this.loading,
+    required this.ended,
     required this.error,
     required this.isAuthenticated,
     required this.l,
@@ -862,12 +903,22 @@ class _LoginForm extends ConsumerWidget {
             ),
           ),
           const SizedBox(height: IntesharSpacing.sm),
-          Text(
-            l.loginSubtitle,
-            style: Theme.of(
-              context,
-            ).textTheme.bodyMedium?.copyWith(color: cs.onSurfaceVariant),
-          ),
+          // An answer to the last try counts more than what happened before it.
+          if (ended case (final title, final body) when error == null)
+            _Banner(
+              key: const ValueKey('login-session-ended'),
+              tone: context.status.warn,
+              icon: Icons.lock_clock_outlined,
+              title: title,
+              body: body,
+            )
+          else
+            Text(
+              l.loginSubtitle,
+              style: Theme.of(
+                context,
+              ).textTheme.bodyMedium?.copyWith(color: cs.onSurfaceVariant),
+            ),
           const SizedBox(height: 28),
           TextFormField(
             controller: phoneCtrl,
@@ -1087,6 +1138,7 @@ class _Banner extends StatelessWidget {
   final String title;
   final String body;
   const _Banner({
+    super.key,
     required this.tone,
     required this.icon,
     required this.title,
@@ -1109,14 +1161,16 @@ class _Banner extends StatelessWidget {
             children: [
               Icon(icon, size: 16, color: tone),
               const SizedBox(width: IntesharSpacing.sm),
-              Text(
-                title,
-                style: TextStyle(
-                  fontFamily: 'CodecPro',
-                  color: tone,
-                  fontSize: 13,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: 0.1,
+              Expanded(
+                child: Text(
+                  title,
+                  style: TextStyle(
+                    fontFamily: 'CodecPro',
+                    color: tone,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 0.1,
+                  ),
                 ),
               ),
             ],

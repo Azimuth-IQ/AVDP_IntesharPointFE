@@ -17,7 +17,11 @@ sealed class AuthState {}
 
 class AuthLoading extends AuthState {}
 
-class AuthUnauthenticated extends AuthState {}
+class AuthUnauthenticated extends AuthState {
+  /// The session ended by itself, not by «تسجيل الخروج»: the sign-in page says why (`sessionEndReasonProvider`).
+  final bool ended;
+  AuthUnauthenticated({this.ended = false});
+}
 
 class AuthAuthenticated extends AuthState {
   final Entity entity;
@@ -124,16 +128,22 @@ extension SignedInSession on AsyncValue<AuthState> {
 }
 
 class AuthController extends AsyncNotifier<AuthState> {
+  bool _signingOut = false;
+  int _endsSeen = 0;
+
   @override
   Future<AuthState> build() async {
     // Rebuild when the API layer signals the session was invalidated (a 401 /
     // SESSION_SUPERSEDED): the token will have been cleared, so we resolve to
     // unauthenticated and the router redirects to /login.
-    ref.watch(sessionInvalidationProvider);
+    final ends = ref.watch(sessionInvalidationProvider);
+    final ended = ends != _endsSeen;
+    _endsSeen = ends;
+    ref.listen(sessionMissingProvider, (_, _) => _endLostSession());
     debugPrint('[AUTH] build() started');
     final token = await sessionStorage.getToken();
     debugPrint('[AUTH] token=${token != null ? "found" : "null"}');
-    if (token == null) return AuthUnauthenticated();
+    if (token == null) return AuthUnauthenticated(ended: ended);
 
     final entityId = await sessionStorage.getCurrentEntityId();
     final entityType = await sessionStorage.getCurrentEntityType();
@@ -188,6 +198,13 @@ class AuthController extends AsyncNotifier<AuthState> {
       await sessionStorage.clear();
       return AuthUnauthenticated();
     }
+  }
+
+  /// PROD-182: the server refused a call that had no session to carry, while the app shows an account as signed in.
+  /// Whatever led there, no press works from then on, the right PIN included: on to the sign-in page.
+  Future<void> _endLostSession() async {
+    if (_signingOut || state.signedIn == null || await sessionStorage.getToken() != null) return;
+    if (state.signedIn != null) endSession(ref.container);
   }
 
   /// UX-156: liveUsers — an archived account must never resolve a session.
@@ -262,6 +279,8 @@ class AuthController extends AsyncNotifier<AuthState> {
     // isPos (any entity) OR the legacy USER-on-STORE rule → POS session.
     final isPosUser = foundIsPos || (foundRole == UserRole.USER && found.type == EntityType.STORE);
     final brand = await _loadBrand(api);
+    // PROD-182: ended while these answers were on their way. 0 = no answer to quote, the page says "try again".
+    if (await sessionStorage.getToken() == null) return const LoginFailed('', 0);
     state = AsyncValue.data(AuthAuthenticated(
         entity: found, role: foundRole, isPosUser: isPosUser, capabilities: foundCaps,
         effectiveCapabilities: found.effectiveCapabilities, brand: brand, posLockOff: user.posLockOff));
@@ -308,13 +327,18 @@ class AuthController extends AsyncNotifier<AuthState> {
   }
 
   Future<void> logout() async {
-    // Revoke the token server-side first (best-effort), then clear locally.
-    final api = ref.read(apiClientProvider);
-    await AuthRepository(api).logout();
-    await sessionStorage.clear();
-    // PROD-080 (Ammar's UAT check, 10 Dec): a saved password STAYS after «تسجيل الخروج» — the next sign-in is one tap.
-    // It is forgotten only when the tick is cleared, the password changes, or a sign-in with it is refused.
-    state = AsyncValue.data(AuthUnauthenticated());
+    _signingOut = true;
+    try {
+      // Revoke the token server-side first (best-effort), then clear locally.
+      final api = ref.read(apiClientProvider);
+      await AuthRepository(api).logout();
+      await sessionStorage.clear();
+      // PROD-080 (Ammar's UAT check, 10 Dec): a saved password STAYS after «تسجيل الخروج» — the next sign-in is one tap.
+      // It is forgotten only when the tick is cleared, the password changes, or a sign-in with it is refused.
+      state = AsyncValue.data(AuthUnauthenticated());
+    } finally {
+      _signingOut = false;
+    }
   }
 
   /// Re-resolve the signed-in entity from `/entity/me` in place, keeping the

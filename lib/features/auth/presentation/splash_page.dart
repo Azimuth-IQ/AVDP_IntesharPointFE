@@ -8,7 +8,10 @@ import 'package:inteshar/l10n/app_localizations.dart';
 import 'package:inteshar/shared/widgets/brand_star.dart';
 
 class SplashPage extends ConsumerWidget {
-  const SplashPage({super.key});
+  /// The page asked for before the sign-in was known (PROD-110). Given by the route: looked up when the answer comes, the
+  /// route may be gone already, and that crashed (PROD-182).
+  final String? from;
+  const SplashPage({super.key, this.from});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -17,7 +20,7 @@ class SplashPage extends ConsumerWidget {
         final s = next.value!;
         // PROD-110: back to the page that was open before the refresh, if it belongs to this account.
         if (s is AuthAuthenticated) {
-          context.go(returnToRemembered(s.homeRoute, GoRouterState.of(context).uri.queryParameters['from']));
+          context.go(returnToRemembered(s.homeRoute, from));
         }
         if (s is AuthUnauthenticated) context.go('/login');
       }

@@ -37,7 +37,7 @@ void main() {
       expect(src('lib/core/printing/printer_service.dart'),
           matches(RegExp(r'HandOff\.mark\(\);\s*await RovoPrinter\.printText')));
       expect(src('lib/features/update/application/update_controller.dart'), contains('HandOff.mark()'));
-      expect(src('lib/core/utils/share_text.dart'), matches(RegExp(r'HandOff\.mark\(\);\s*await SharePlus')));
+      expect(src('lib/core/utils/share_text.dart'), matches(RegExp(r'HandOff\.mark\(\);\s*final done = await SharePlus')));
       for (final page in ['pos_home_page', 'pos_sales_panel']) {
         expect(src('lib/features/pos/presentation/$page.dart'), isNot(contains('SharePlus')), reason: 'through shareText');
       }

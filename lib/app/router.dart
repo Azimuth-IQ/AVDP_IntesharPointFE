@@ -92,7 +92,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       return null;
     },
     routes: [
-      GoRoute(path: '/splash', builder: (_, _) => const SplashPage()),
+      GoRoute(path: '/splash', builder: (_, s) => SplashPage(from: s.uri.queryParameters['from'])),
       GoRoute(path: '/login', builder: (_, _) => const LoginPage()),
       GoRoute(path: '/diagnostics', builder: (_, _) => const HealthPage()),
 

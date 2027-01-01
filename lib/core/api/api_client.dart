@@ -88,7 +88,7 @@ class _AuthInterceptor extends Interceptor {
       // here, without a network round trip, so the user lands on sign-in at once.
       if (isJwtExpired(token)) {
         await sessionStorage.clear();
-        _ref.read(sessionInvalidationProvider.notifier).state++;
+        endSession(_ref.container, 'TOKEN_EXPIRED');
         handler.reject(DioException(
           requestOptions: options,
           error: ApiException('Session expired — sign in again', 401, const {'data': 'TOKEN_EXPIRED'}),
@@ -159,9 +159,9 @@ class _AuthInterceptor extends Interceptor {
         (code == 403 && data is Map && data['data'] == 'OUTSIDE_WORKING_HOURS');
     if (sessionEnded) {
       await sessionStorage.clear();
-      _ref.read(sessionEndReasonProvider.notifier).state =
-          data is Map && data['data'] is String ? data['data'] as String : null;
-      _ref.read(sessionInvalidationProvider.notifier).state++;
+      endSession(_ref.container, data is Map && data['data'] is String ? data['data'] as String : null);
+    } else if (code == 401 && carriesSession(err.requestOptions.path)) {
+      _ref.read(sessionMissingProvider.notifier).state++;
     }
     // A null response = the request never reached the server (timeout, refused,
     // offline). The server log can't see these, so report from the client.

@@ -22,16 +22,17 @@ class ConnectivityGate extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final offline = ref.watch(connectivityProvider).offline;
-    if (!offline) return child;
+    // The same shape with and without the strip, so the app below is not built anew each time the link drops or returns
+    // (PROD-182: the gate that watches the session was, just while it ended one).
     return Column(
       children: [
-        const OfflineStrip(),
+        if (offline) const OfflineStrip(),
         // The strip has taken the top inset; without this the Scaffold below
         // would reserve the status-bar height a second time.
         Expanded(
           child: MediaQuery.removePadding(
             context: context,
-            removeTop: true,
+            removeTop: offline,
             child: child,
           ),
         ),

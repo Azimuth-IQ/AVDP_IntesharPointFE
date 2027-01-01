@@ -95,8 +95,8 @@ class _PrintOperationsPageState extends ConsumerState<PrintOperationsPage> {
             title: _tr(context, 'عمليات الطباعة', 'Print operations'),
             subtitle: _tr(
                 context,
-                'اكتب رقم السيريال لمعرفة متى رُفع الكرت وأين هو ومن باعه، أو رقم العملية لمراجعة عملية بيع',
-                'Type a serial number to see when a card was uploaded, where it is and who sold it, or a receipt number to check a sale'),
+                'برقم السيريال: متى رُفع الكرت وأين هو ومن باعه',
+                'By serial number: when it was uploaded, where it is, who sold it'),
           ),
           Padding(
             padding: const EdgeInsetsDirectional.fromSTEB(16, 4, 16, 12),

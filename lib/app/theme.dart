@@ -874,12 +874,14 @@ class IntesharType {
   /// UX-125: resolves the BUNDLED [kMonoFamily] synchronously. It used to call
   /// `GoogleFonts.jetBrainsMono`, which returns a style naming a font that may
   /// not have been downloaded yet — every one of these ~110 call sites rendered
-  /// proportional until the fetch landed. [kMonoFallback] stays attached for the
-  /// glyphs JetBrains Mono does not carry (e.g. Arabic).
+  /// proportional until the fetch landed. Glyphs JetBrains Mono does not carry
+  /// (Arabic) come from our own font, then from [kMonoFallback].
   static TextStyle mono(double size, {Color? color, FontWeight w = FontWeight.w500, double? letterSpacing}) =>
       TextStyle(
         fontFamily: kMonoFamily,
-        fontFamilyFallback: kMonoFallback,
+        // PROD-210: a browser lends the website none of its own fonts, so without ours «د.ع» beside a price was empty
+        // squares until a font arrived from Google's server.
+        fontFamilyFallback: const [_kCodec, ...kMonoFallback],
         fontSize: size,
         fontWeight: w,
         color: color,

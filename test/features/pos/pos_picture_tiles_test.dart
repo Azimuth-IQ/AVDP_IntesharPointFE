@@ -14,6 +14,8 @@ import 'package:inteshar/features/pos/presentation/pos_tiles.dart';
 /// picture, edge to edge, with only the name under it. No price, no "available" line, no Sell button
 /// on the tile; a tap opens the sale sheet, which shows the price before anything is sold.
 void main() {
+  setUpAll(_loadFonts); // the letters decide the height of a tile
+
   group('the tile', () {
     testWidgets('shows the name and nothing else; a tap goes through', (tester) async {
       var taps = 0;
@@ -33,7 +35,6 @@ void main() {
     ];
     for (final (width, scale) in [(360.0, 1.0), (360.0, 1.3), (320.0, 1.0), (320.0, 1.3)]) {
       testWidgets('all names of a page: one size, whole, the same band; $width wide, text at $scale', (tester) async {
-        await tester.runAsync(_loadFonts);
         tester.platformDispatcher.textScaleFactorTestValue = scale;
         addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
         await _pumpGrid(tester, [for (final n in real) _tile(n)], size: Size(width, 2400));
@@ -156,8 +157,6 @@ void main() {
   // Picture for review, with the real fonts and made-up artwork:
   //   RENDER_GOLDENS=1 flutter test --update-goldens test/features/pos/pos_picture_tiles_test.dart
   group('picture for review', () {
-    setUpAll(_loadFonts);
-
     testWidgets('picture: pos_tiles', (tester) async {
       final art = <String, Uint8List>{
         // The catalog's 4:3 pictures fill the frame; other shapes show whole (never cut).

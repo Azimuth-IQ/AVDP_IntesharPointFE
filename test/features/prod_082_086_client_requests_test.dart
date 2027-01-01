@@ -59,9 +59,9 @@ void main() {
       expect(page, contains('الحساب مفتوح على جهاز آخر'));
       expect(page, isNot(contains('ادخل هنا وأغلقه هناك')), reason: 'no take-over — the first sign-in stays (10 Dec)');
       expect(page, contains('سجّل الخروج من الجهاز الآخر أولاً'));
-      final gate = File('lib/core/api/session_expiry_gate.dart').readAsStringSync();
-      expect(gate, contains("'SIGNED_IN_ELSEWHERE'"));
-      expect(gate, contains('تم تسجيل الدخول من جهاز آخر'));
+      // On this page since PROD-182; the window that said it before disappeared with the page under it.
+      expect(page, contains("'SIGNED_IN_ELSEWHERE'"));
+      expect(page, contains('تم تسجيل الدخول من جهاز آخر'));
     });
   });
 

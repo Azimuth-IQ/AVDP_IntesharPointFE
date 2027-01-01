@@ -115,6 +115,7 @@
 /api/inventory/product/setPin
 /api/inventory/product/setStatus
 /api/inventory/product/summaryByEntity
+/api/inventory/product/trace
 /api/inventory/retire
 /api/inventory/retire/restore
 /api/inventory/retired

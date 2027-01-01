@@ -112,6 +112,7 @@ const Map<String, (String, String)> _routes = {
   '/product/confirmprint': ('Print confirmed', 'تأكيد الطباعة'),
   '/product/print-operations/summary': ('Sales totals', 'إجماليات المبيعات'),
   '/product/print-operations': ('Print history', 'سجل الطباعة'),
+  '/product/trace': ('Card search by serial number', 'البحث عن كرت برقم السيريال'), // PROD-207
 
   // ── stock ───────────────────────────────────────────────────────────────
   '/product/batch': ('Voucher batch uploaded', 'رفع دفعة كروت'),

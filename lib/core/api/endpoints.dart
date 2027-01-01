@@ -90,6 +90,8 @@ class Endpoints {
   /// it up itself. Same scoping and same filters as the feed.
   static const productPrintOperationsSummary =
       '/api/inventory/product/print-operations/summary';
+  /// PROD-207, HQ: the way of one card by its serial number (upload, where it is, who sold it). Never its code.
+  static const productTrace = '/api/inventory/product/trace';
   static const productConfirmPrint = '/api/inventory/product/confirmPrint';
   // Correcting a single voucher. These replace the general product/update and
   // product/delete, which are disabled server-side — the row menu used to call

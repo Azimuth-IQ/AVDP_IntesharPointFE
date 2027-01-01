@@ -5,6 +5,7 @@ import 'package:dio/dio.dart';
 import 'package:inteshar/core/api/api_client.dart';
 import 'package:inteshar/core/api/api_exception.dart';
 import 'package:inteshar/core/api/endpoints.dart';
+import 'package:inteshar/features/inventory/domain/card_trace.dart';
 import 'package:inteshar/features/inventory/domain/print_operation.dart';
 import 'package:inteshar/features/inventory/domain/product.dart';
 import 'package:inteshar/features/inventory/domain/sku_summary.dart';
@@ -570,6 +571,14 @@ class ProductRepository {
           .map((e) => PrintOperation.fromJson(e as Map<String, dynamic>))
           .toList();
     });
+  }
+
+  /// PROD-207, HQ: every card with exactly this serial number (as a rule one or none): its upload, where it is now, and
+  /// the shop that sold it.
+  Future<List<CardTrace>> traceCard(String serial) async {
+    final response = await _api.get(Endpoints.productTrace, params: {'serial': serial});
+    return _api.unwrap(response,
+        (d) => [for (final e in d as List) CardTrace.fromJson(Map<String, dynamic>.from(e as Map))]);
   }
 
   /// UX-50: the TOTALS for one window of [printOperations] — cards, money, the

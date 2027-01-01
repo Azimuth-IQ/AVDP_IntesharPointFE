@@ -104,6 +104,9 @@ class _S {
   String get posName => p('POS name', 'اسم نقطة البيع');
   String get ownerName => p('Owner full name', 'اسم المالك الثلاثي');
   String get governorate => p('Governorate', 'المحافظة');
+  // PROD-203: under the field, when there is nothing to choose.
+  String get governorateOfAgent => p("The agent's governorate", 'محافظة الوكيل');
+  String get governorateHqOnly => p('Only headquarters can change it', 'تغيّرها الإدارة فقط');
   String get address => p('Address / nearest landmark', 'العنوان / أقرب نقطة دالة');
   String get cancel => p('Cancel', 'إلغاء');
   String get create => p('Onboard', 'إضافة');
@@ -281,14 +284,55 @@ class _PosAdminPageState extends ConsumerState<PosAdminPage> {
   /// when the server doesn't say: then the lists show names only.
   Map<String, int>? _free;
 
+  /// PROD-203: the governorates of the same accounts; for the agent HQ opened, this is the only place they stand.
+  Map<String, List<String>> _governorates = const {};
+
   Future<void> _loadFree() async {
-    if (_isDrill || _signedInType != EntityType.AGENT1 || _subPosLocked) return;
+    if (!_isDrill && (_signedInType != EntityType.AGENT1 || _subPosLocked)) return;
     try {
-      final free = await _repo.freePoints();
-      if (mounted) setState(() => _free = free);
+      final hosts = await _repo.hosts(entityId: widget.targetEntityId);
+      if (!mounted) return;
+      setState(() {
+        _free = {for (final e in hosts.entries) e.key: e.value.free};
+        _governorates = {for (final e in hosts.entries) e.key: e.value.governorates};
+      });
     } catch (_) {
       // Only a help for choosing: the server still counts the points when the shop is added.
     }
+  }
+
+  bool get _isHq => _signedInType == EntityType.INTESHAR;
+
+  /// PROD-203 (the client: «يأخذ محافظة الوكيل مباشر - الادمن يغير فقط»): where a shop under [hostId] may be. Its
+  /// account's own governorates, else those of the main agent above it. Empty = not known: then all 18 stand in the
+  /// list and the server has the last word.
+  List<String> _governoratesOf(String? hostId) {
+    final me = ref.read(authStateProvider).signedIn?.entity;
+    final own = _governorates[hostId] ?? const [];
+    return own.isNotEmpty || _isHq ? own : me?.meta.governorates ?? const [];
+  }
+
+  /// The governorate of a shop: one possible answer stands there as a fact with [note] under it, several as a list.
+  Widget _governorateField(_S s, String? value, List<String> choices, ValueChanged<String?> onChanged, {String? note}) {
+    final loc = Localizations.localeOf(context).languageCode;
+    if (choices.length == 1 && value == choices.single) {
+      return InputDecorator(
+        key: const ValueKey('shop-governorate'),
+        decoration: InputDecoration(labelText: s.governorate, isDense: true, helperText: note, helperMaxLines: 2),
+        child: Text(governorateLabel(value!, loc)),
+      );
+    }
+    final offered = [for (final g in kGovernorates) if (choices.isEmpty || choices.contains(g.code)) g];
+    return DropdownButtonFormField<String>(
+      // The field keeps its own choice: another account's list starts it again.
+      key: ValueKey('shop-governorate-${choices.join('-')}'),
+      initialValue: offered.any((g) => g.code == value) ? value : null,
+      isExpanded: true,
+      decoration: InputDecoration(labelText: s.governorate, isDense: true),
+      items: [for (final g in offered) DropdownMenuItem(value: g.code, child: Text(g.label(loc)))],
+      validator: (v) => (v == null || v.isEmpty) ? s.required : null,
+      onChanged: onChanged,
+    );
   }
 
   /// Whether a shop can be added here: a free point on the account shown, or (PROD-200) on any account the dialog offers.
@@ -1134,7 +1178,10 @@ class _PosAdminPageState extends ConsumerState<PosAdminPage> {
     final owner = TextEditingController();
     final rep = TextEditingController();
     final addr = TextEditingController();
-    String? gov;
+    // PROD-203: the account's own governorate stands there already; HQ may still choose another.
+    List<String> choices() => _isHq ? const [] : _governoratesOf(hostId);
+    String? startAt() => switch (_governoratesOf(hostId)) { [final only] => only, _ => null };
+    String? gov = startAt();
     // B-080: optional location HINT. The shop still confirms its own location on
     // its map gate before it can sell — this just pre-centres that map, so the
     // operator isn't dropped in the middle of the country.
@@ -1142,7 +1189,6 @@ class _PosAdminPageState extends ConsumerState<PosAdminPage> {
     final mapLink = TextEditingController();
     String? linkError;
     final formKey = GlobalKey<FormState>();
-    final loc = Localizations.localeOf(context).languageCode;
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => StatefulBuilder(
@@ -1165,7 +1211,11 @@ class _PosAdminPageState extends ConsumerState<PosAdminPage> {
                         DropdownMenuItem<String?>(value: id, enabled: hasPoint(id), child: _hostRow(s, name, _free?[id])),
                     ],
                     validator: (v) => v == null ? s.chooseHost : null,
-                    onChanged: (v) => setD(() => hostId = v),
+                    onChanged: (v) => setD(() {
+                      hostId = v;
+                      final own = choices();
+                      if (own.isNotEmpty && !own.contains(gov)) gov = startAt();
+                    }),
                   ),
                 // B-044: every field is mandatory, except «المندوب» (PROD-200).
                 _field(phone, s.phone,
@@ -1186,14 +1236,7 @@ class _PosAdminPageState extends ConsumerState<PosAdminPage> {
                 _field(name, s.posName, validator: _req(s)),
                 _field(owner, s.ownerName, validator: _req(s)),
                 _field(rep, s.representative),
-                DropdownButtonFormField<String>(
-                  initialValue: gov,
-                  isExpanded: true,
-                  decoration: InputDecoration(labelText: s.governorate, isDense: true),
-                  items: [for (final g in kGovernorates) DropdownMenuItem(value: g.code, child: Text(governorateLabel(g.code, loc)))],
-                  validator: (v) => (v == null || v.isEmpty) ? s.required : null,
-                  onChanged: (v) => setD(() => gov = v),
-                ),
+                _governorateField(s, gov, choices(), (v) => setD(() => gov = v), note: s.governorateOfAgent),
                 _field(addr, s.address, validator: _req(s)),
                 const SizedBox(height: IntesharSpacing.sm),
                 // B-131: paste the shared map link instead of pinning on a map.
@@ -1334,8 +1377,9 @@ class _PosAdminPageState extends ConsumerState<PosAdminPage> {
     final rep = TextEditingController(text: store.profile?.representative ?? '');
     final addr = TextEditingController(text: store.profile?.address ?? '');
     String? gov = store.meta.governorates.isNotEmpty ? store.meta.governorates.first : null;
+    // PROD-203: only HQ changes it; an old shop without one may still get one of its agent's.
+    final choices = _isHq ? const <String>[] : gov != null ? [gov] : _governoratesOf(store.parent);
     final formKey = GlobalKey<FormState>();
-    final loc = Localizations.localeOf(context).languageCode;
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => StatefulBuilder(
@@ -1349,14 +1393,7 @@ class _PosAdminPageState extends ConsumerState<PosAdminPage> {
                 _field(name, s.posName, validator: _req(s)),
                 _field(owner, s.ownerName, validator: _req(s)),
                 _field(rep, s.representative),
-                DropdownButtonFormField<String>(
-                  initialValue: gov,
-                  isExpanded: true,
-                  decoration: InputDecoration(labelText: s.governorate, isDense: true),
-                  items: [for (final g in kGovernorates) DropdownMenuItem(value: g.code, child: Text(governorateLabel(g.code, loc)))],
-                  validator: (v) => (v == null || v.isEmpty) ? s.required : null,
-                  onChanged: (v) => setD(() => gov = v),
-                ),
+                _governorateField(s, gov, choices, (v) => setD(() => gov = v), note: s.governorateHqOnly),
                 _field(addr, s.address, validator: _req(s)),
               ]),
             ),

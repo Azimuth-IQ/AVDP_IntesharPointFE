@@ -22,12 +22,16 @@ class PosAdminRepository {
     return _api.unwrap(r, (d) => PosSlotBalance.fromJson(d as Map<String, dynamic>));
   }
 
-  /// PROD-200: the free POS points of an agent (default: the caller) and of each sub-agent right under it, by id.
-  Future<Map<String, int>> freePoints({String? entityId}) async {
+  /// An agent (default: the caller) and each sub-agent right under it, by id: how many POS points it has free
+  /// (PROD-200) and its governorates, where its shops may be (PROD-203).
+  Future<Map<String, ({int free, List<String> governorates})>> hosts({String? entityId}) async {
     final r = await _api.get(Endpoints.posQuotaChildren, params: {'entityId': ?entityId});
     return _api.unwrap(r, (d) => {
           for (final e in d as List<dynamic>)
-            (e as Map)['entityId'] as String: (e['available'] as num?)?.toInt() ?? 0,
+            (e as Map)['entityId'] as String: (
+              free: (e['available'] as num?)?.toInt() ?? 0,
+              governorates: (e['governorates'] as List<dynamic>?)?.cast<String>() ?? const [],
+            ),
         });
   }
 

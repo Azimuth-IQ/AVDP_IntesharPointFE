@@ -82,13 +82,13 @@ void main() {
       expect(src, isNot(contains('_revealing || _noBalance')));
       // Off only while a sale or the balance check runs — or, for a card bought for a named subscriber («الرابعة»),
       // until he is found. Never for «no balance».
-      expect(src, contains('onPressed: (_revealing || _checkingBalance || _needsSubscriber)\n                      ? null\n                      : () => _startSale(copy: _saleError != null && _copyMode),'));
-      expect(src, contains('onPressed: (_revealing || _checkingBalance || _needsSubscriber) ? null : () => _startSale(copy: true),'));
+      expect(src, contains('onPressed: (_revealing || _checkingBalance || _needsSubscriber)\n                      ? null\n                      : () => _startSale(_saleError == null ? _After.print : _after),'));
+      expect(src, contains('onPressed: (_revealing || _checkingBalance || _needsSubscriber) ? null : () => _startSale(after),'));
       expect(src, contains('bool get _needsSubscriber => widget.sku.subscriberRequired && _subscriber == null;'));
     });
 
     test('pressing «بيع» asks the server once more, then shows the box and sells nothing', () {
-      final start = src.indexOf('Future<void> _startSale({required bool copy}) async {');
+      final start = src.indexOf('Future<void> _startSale(_After after) async {');
       final body = src.substring(start, src.indexOf('\n  Future<void> ', start + 10));
       final ask = body.indexOf('await _balanceNow()');
       final box = body.indexOf('await showPosNoBalanceDialog(context');

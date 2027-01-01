@@ -21,6 +21,7 @@ import 'package:qr_flutter/qr_flutter.dart';
 import 'package:inteshar/core/utils/hand_off.dart';
 import 'package:inteshar/core/utils/formatters.dart';
 import 'package:inteshar/core/utils/image_decode.dart';
+import 'package:inteshar/core/utils/late_copy.dart';
 import 'package:inteshar/core/utils/share_text.dart';
 import 'package:inteshar/features/auth/application/auth_controller.dart';
 import 'package:inteshar/features/chat/application/chat_provider.dart';
@@ -1354,6 +1355,9 @@ Future<bool> printSoldCard(WidgetRef ref, RevealResult card, ReceiptLabels label
   }
 }
 
+/// What becomes of the codes the moment the cards are sold; the button that sells them says which.
+enum _After { print, copy, share }
+
 class _VoucherSheet extends ConsumerStatefulWidget {
   final SellableSku sku;
   // Fired the instant a card is drawn from the pool (a successful sale) so the parent
@@ -1395,11 +1399,14 @@ class _VoucherSheetState extends ConsumerState<_VoucherSheet> {
   bool _revealing = false;
   bool _printing = false;
   bool _printedOnce = false; // PROD-020: the button reads «إعادة الطباعة» after a print
-  /// PROD-074: this sale was started with «بيع ونسخ» — nothing prints by itself; the sold
-  /// PINs go to the clipboard as one text (a header line, then one PIN per line).
-  bool _copyMode = false;
-  /// PROD-074: what the last copy/share did, shown inside the sheet (a SnackBar would sit under it).
-  String? _copiedNote;
+  /// The button this sale was started with.
+  _After _after = _After.print;
+  /// PROD-185: started in the tap that sells; [_toClipboard] fills it.
+  LateCopy? _copy;
+  /// PROD-074: what the last copy/share did, shown inside the sheet (a SnackBar would sit under it). With [press] the
+  /// codes did not get out yet: that button does it.
+  ({String text, _After? press})? _note;
+  final _copyArea = GlobalKey();
   /// Sale records already confirmed as printed or copied — a later copy never re-labels a printed card.
   final Set<String> _deliveredIds = {};
   /// Last draw/sale failure — shown as a persistent in-sheet banner. Classified
@@ -1421,6 +1428,12 @@ class _VoucherSheetState extends ConsumerState<_VoucherSheet> {
   /// True once this sheet holds a SOLD, irreversible code (single or bulk).
   /// Nothing may dismiss the sheet from here except an explicit Done/Print.
   bool get _sold => _sent != null || _bulk != null;
+
+  @override
+  void dispose() {
+    _dropCopy();
+    super.dispose();
+  }
 
   @override
   void initState() {
@@ -1544,7 +1557,10 @@ class _VoucherSheetState extends ConsumerState<_VoucherSheet> {
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(ar ? 'إلغاء' : 'Cancel')),
           FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
+            onPressed: () {
+              _beginCopy(); // here it is this tap that sells
+              Navigator.pop(ctx, true);
+            },
             child: Text(ar ? 'بيع $_qty بطاقة' : 'Sell $_qty cards'),
           ),
         ],
@@ -1575,12 +1591,13 @@ class _VoucherSheetState extends ConsumerState<_VoucherSheet> {
       }
       // PROD-014: the batch prints at once too; failures are listed for reprint.
       // PROD-074: «بيع ونسخ» copies instead — 20 cards are 20 receipts nobody asked for.
-      if (_copyMode) {
-        unawaited(_copyCodes());
+      if (_after != _After.print) {
+        unawaited(_copyCodes(share: _after == _After.share));
       } else if (autoPrintAfterSale(ref.read(printerServiceProvider))) {
         unawaited(_printAll(res));
       }
     } catch (e) {
+      _dropCopy();
       if (mounted) {
         setState(() => _saleError =
             posSaleFailure(e, ar: _ar, friendly: friendlyError(e, context)));
@@ -1667,34 +1684,58 @@ class _VoucherSheetState extends ConsumerState<_VoucherSheet> {
     if (messenger != null) showPrintedSnack(messenger, message);
   }
 
-  /// PROD-074: start the sale — «بيع وطباعة» ([copy] false) or «بيع ونسخ» ([copy] true).
-  /// A retry after a failed sale keeps the mode it was started in.
+  /// Start the sale: «بيع وطباعة», «بيع ونسخ» (PROD-074) or «بيع ومشاركة» (PROD-195).
   ///
   /// PROD-125: a card the shop's balance does not cover is refused HERE, with [PosNoBalanceDialog] — after asking
   /// the server once more, because balance may have arrived since the card list was loaded.
-  Future<void> _startSale({required bool copy}) async {
+  Future<void> _startSale(_After after) async {
     if (_checkingBalance) return;
+    _after = after;
+    _note = null;
+    if (_qty == 1) _beginCopy(); // several are sold by the tap that confirms them
     if (_noBalance) {
       setState(() => _checkingBalance = true);
       final balance = await _balanceNow();
       if (!mounted) return;
       setState(() => _checkingBalance = false);
       if (_noBalance) {
+        _dropCopy();
         await showPosNoBalanceDialog(context, price: _quote?.unitPrice ?? widget.sku.price, balance: balance);
         return;
       }
     }
-    setState(() {
-      _copyMode = copy;
-      _copiedNote = null;
-    });
     await _reveal();
+  }
+
+  /// PROD-185: an iPhone takes a copy only from a tap, and forgets the tap before a slow sale is answered. So the copy
+  /// starts in the tap that sells; [_toClipboard] fills it, and a sale that isn't made drops it.
+  void _beginCopy() {
+    _dropCopy();
+    if (_after == _After.copy) _copy = ref.read(startCopyProvider)();
+  }
+
+  void _dropCopy() {
+    _copy?.cancel();
+    _copy = null;
+  }
+
+  /// False when the phone refused: the shop has to press «نسخ» itself.
+  Future<bool> _toClipboard(String text) async {
+    final started = _copy;
+    _copy = null;
+    if (started != null && await started.fill(text)) return true;
+    try {
+      await Clipboard.setData(ClipboardData(text: text));
+      return true;
+    } catch (_) {
+      return false;
+    }
   }
 
   /// PROD-074: the sold PINs as one text — a header line (category × count), then one PIN
   /// per line — onto the clipboard, or into the share sheet when [share]. Every sale it
   /// covers is then confirmed as COPY (unless already printed), so the shop's report stops
-  /// calling it «لم تتم الطباعة».
+  /// calling it «لم تتم الطباعة». Codes that did not get out are not: the sheet says which button to press.
   Future<void> _copyCodes({bool share = false}) async {
     final ar = _ar;
     final pins = <String>[];
@@ -1717,21 +1758,37 @@ class _VoucherSheetState extends ConsumerState<_VoucherSheet> {
       return; // nothing sold yet
     }
     final text = soldCodesText(name: name, pins: pins, codeOnly: widget.sku.copyCodeOnly);
-    var shared = false;
+    bool? shared; // stays null when this device can't share, or a browser no longer counts the tap
     if (share) {
       try {
-        await shareText(text);
-        shared = true;
+        shared = await shareText(text);
       } catch (_) {
-        // No share target on this device — the clipboard still works.
+        // The clipboard may still work.
       }
     }
-    if (!shared) await Clipboard.setData(ClipboardData(text: text));
+    final copied = shared == null && await _toClipboard(text);
     if (!mounted) return;
-    final n = pins.length;
-    setState(() => _copiedNote = shared
-        ? (ar ? 'فُتحت المشاركة لـ $n رمز.' : 'Share opened for $n code(s).')
-        : (ar ? 'نُسخ $n رمز — الصقه في واتساب أو أي تطبيق.' : '$n code(s) copied — paste them anywhere.'));
+    final n = pins.length, out = copied || shared == true;
+    final copyButton = bulk != null ? (ar ? '«نسخ الكل»' : '“Copy all”') : (ar ? '«نسخ الرمز»' : '“Copy PIN”');
+    setState(() => _note = (
+          press: out ? null : (share ? _After.share : _After.copy),
+          text: copied
+              ? (ar ? 'نُسخ $n رمز — الصقه في واتساب أو أي تطبيق.' : '$n code(s) copied — paste them anywhere.')
+              : switch (shared) {
+                  true => ar ? 'فُتحت المشاركة لـ $n رمز.' : 'Share opened for $n code(s).',
+                  false => ar
+                      ? 'إذا لم يُرسل الرمز بعد، اضغط «مشاركة» أو $copyButton.'
+                      : 'If the code was not sent yet, press “Share” or $copyButton.',
+                  _ when share => ar
+                      ? 'تم البيع، لكن الهاتف لم يفتح المشاركة. اضغط «مشاركة».'
+                      : 'Sold, but the phone did not open sharing. Press “Share”.',
+                  _ => ar
+                      ? 'تم البيع، لكن الهاتف لم يسمح بالنسخ. اضغط $copyButton.'
+                      : 'Sold, but the phone did not allow the copy. Press $copyButton.',
+                },
+        ));
+    _showNote();
+    if (!out) return;
     final repo = ProductRepository(ref.read(apiClientProvider));
     await Future.wait([
       for (final id in opIds)
@@ -1739,6 +1796,14 @@ class _VoucherSheetState extends ConsumerState<_VoucherSheet> {
           repo.confirmPrint(id, printed: true, via: 'COPY').then((_) => _deliveredIds.add(id)).catchError((_) => false),
     ]);
   }
+
+  /// The note stands at the end of the sheet, and with a sold card the sheet is longer than a terminal's screen: a copy the
+  /// phone refused would go unseen. The code stays in view.
+  void _showNote() => WidgetsBinding.instance.addPostFrameCallback((_) {
+        final area = _copyArea.currentContext;
+        final sheet = area == null ? null : Scrollable.maybeOf(area)?.position;
+        sheet?.animateTo(sheet.maxScrollExtent, duration: const Duration(milliseconds: 250), curve: Curves.easeOut);
+      });
 
   Future<void> _reveal() async {
     if (_noBalance) return; // PROD-052: never a sale without balance (the server refuses it too).
@@ -1785,13 +1850,14 @@ class _VoucherSheetState extends ConsumerState<_VoucherSheet> {
         // PROD-014: one tap sells AND prints — no scrolling down to a Print button.
         // A failed print keeps the persistent banner + Reprint (the code is sold).
         // PROD-074: «بيع ونسخ» puts the PIN on the clipboard instead of the printer.
-        if (_copyMode) {
-          unawaited(_copyCodes());
+        if (_after != _After.print) {
+          unawaited(_copyCodes(share: _after == _After.share));
         } else if (autoPrintAfterSale(ref.read(printerServiceProvider))) {
           unawaited(_print());
         }
       }
     } catch (e) {
+      _dropCopy();
       if (!mounted) return;
       // A 402 (no withdrawal limit) or 409 (pool empty) means NOTHING was sold; a
       // timeout means we simply do not know. Both get a PERSISTENT banner (never a
@@ -2639,7 +2705,7 @@ class _VoucherSheetState extends ConsumerState<_VoucherSheet> {
                   // The button that actually performs the irreversible draw+debit; its
                   // label names the consequence ("Sell & reveal") rather than reading like
                   // a harmless preview.
-                  label: (_revealing && !_copyMode)
+                  label: (_revealing && _after == _After.print)
                       ? l.posRevealing
                       : (_saleError != null
                           ? (ar ? 'أعد المحاولة' : 'Retry')
@@ -2659,57 +2725,67 @@ class _VoucherSheetState extends ConsumerState<_VoucherSheet> {
                       : (autoPrintAfterSale(ref.watch(printerServiceProvider))
                           ? Icons.print_outlined
                           : Icons.lock_open_outlined),
-                  loading: (_revealing && !_copyMode) || _checkingBalance,
+                  loading: (_revealing && _after == _After.print) || _checkingBalance,
                   // A retry after a failed sale keeps the mode it was started in.
                   // PROD-125: the button stays on for a card the balance does not cover — pressing it is answered
                   // by the «رصيدك لا يكفي» box (see _startSale).
                   onPressed: (_revealing || _checkingBalance || _needsSubscriber)
                       ? null
-                      : () => _startSale(copy: _saleError != null && _copyMode),
+                      : () => _startSale(_saleError == null ? _After.print : _after),
                 ),
               ),
             ],
           ),
-          // PROD-074: shops that hand codes over as text sell without the printer — the
-          // PINs land on the clipboard as one message (header + one PIN per line).
+          // PROD-074, PROD-195: shops that hand codes over as text sell without the printer. The codes go out as one
+          // message (header + one PIN per line), onto the clipboard or into the share window.
           if (widget.onBought == null) ...[
             const SizedBox(height: 10),
-            BrandCTAButton(
-              key: const ValueKey('pos-sell-and-copy'),
-              label: _qty > 1
-                  ? (ar ? 'بيع ونسخ $_qty رمز' : 'Sell & copy $_qty codes')
-                  : (ar ? 'بيع ونسخ' : 'Sell & copy'),
-              leading: (_revealing && _copyMode) ? null : Icons.copy_outlined,
-              loading: _revealing && _copyMode,
-              variant: BrandCTAVariant.outline,
-              onPressed: (_revealing || _checkingBalance || _needsSubscriber) ? null : () => _startSale(copy: true),
-            ),
+            Row(children: [
+              Expanded(child: _sellAnd(_After.copy, ar ? 'بيع ونسخ' : 'Sell & copy', Icons.copy_outlined)),
+              const SizedBox(width: 12),
+              Expanded(child: _sellAnd(_After.share, ar ? 'بيع ومشاركة' : 'Sell & share', Icons.share_outlined)),
+            ]),
           ],
         ],
       ),
     );
   }
 
+  Widget _sellAnd(_After after, String label, IconData icon) {
+    final running = _revealing && _after == after;
+    return BrandCTAButton(
+      key: ValueKey('pos-sell-and-${after.name}'),
+      label: label,
+      leading: running ? null : icon,
+      loading: running,
+      variant: BrandCTAVariant.outline,
+      dense: true,
+      onPressed: (_revealing || _checkingBalance || _needsSubscriber) ? null : () => _startSale(after),
+    );
+  }
+
   /// PROD-074: the copied/shared note + «نسخ» / «مشاركة», on both the one-card sheet and
   /// the bulk list. [all] names the copy button for a batch («نسخ الكل»).
   Widget _copyActions(bool ar, ColorScheme cs, {required bool all}) {
-    final note = _copiedNote;
-    return Column(mainAxisSize: MainAxisSize.min, children: [
+    final note = _note;
+    final tint = note?.press == null ? context.status.success : context.status.warn;
+    BrandCTAVariant look(_After button) => note?.press == button ? BrandCTAVariant.primary : BrandCTAVariant.outline;
+    return Column(key: _copyArea, mainAxisSize: MainAxisSize.min, children: [
       if (note != null) ...[
         Container(
           key: const ValueKey('pos-copied-note'),
           width: double.infinity,
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
           decoration: BoxDecoration(
-            color: context.status.success.withValues(alpha: 0.12),
+            color: tint.withValues(alpha: 0.12),
             borderRadius: BorderRadius.circular(IntesharRadii.md),
-            border: Border.all(color: context.status.success.withValues(alpha: 0.45)),
+            border: Border.all(color: tint.withValues(alpha: 0.45)),
           ),
           child: Row(children: [
-            Icon(Icons.check_circle_outline, size: 18, color: context.status.success),
+            Icon(note.press == null ? Icons.check_circle_outline : Icons.info_outline, size: 18, color: tint),
             const SizedBox(width: 10),
             Expanded(
-              child: Text(note,
+              child: Text(note.text,
                   style: IntesharType.codec(size: 12.5, height: 1.35, w: FontWeight.w800, color: cs.onSurface)),
             ),
           ]),
@@ -2722,8 +2798,9 @@ class _VoucherSheetState extends ConsumerState<_VoucherSheet> {
             key: const ValueKey('pos-copy-codes'),
             label: all ? (ar ? 'نسخ الكل' : 'Copy all') : (ar ? 'نسخ الرمز' : 'Copy PIN'),
             leading: Icons.copy_outlined,
-            variant: BrandCTAVariant.outline,
+            variant: look(_After.copy),
             height: 48,
+            dense: true,
             onPressed: () => _copyCodes(),
           ),
         ),
@@ -2733,8 +2810,9 @@ class _VoucherSheetState extends ConsumerState<_VoucherSheet> {
             key: const ValueKey('pos-share-codes'),
             label: ar ? 'مشاركة' : 'Share',
             leading: Icons.share_outlined,
-            variant: BrandCTAVariant.outline,
+            variant: look(_After.share),
             height: 48,
+            dense: true,
             onPressed: () => _copyCodes(share: true),
           ),
         ),

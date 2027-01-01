@@ -54,23 +54,22 @@ void main() {
     }
 
     test('«بيع ونسخ» exists next to «بيع وطباعة» and starts a copy-mode sale', () {
-      expect(src, contains("ValueKey('pos-sell-and-copy')"));
-      expect(src, contains("'بيع ونسخ'"));
-      expect(src, contains('_startSale(copy: true)'));
+      expect(src, contains("_sellAnd(_After.copy, ar ? 'بيع ونسخ' : 'Sell & copy'"));
+      expect(src, contains('() => _startSale(after)'));
     });
 
     test('a copy-mode sale copies and never prints by itself — one card and a batch', () {
       final single = body('Future<void> _reveal() async {');
-      expect(single, contains('if (_copyMode) {\n          unawaited(_copyCodes());\n        } else if (autoPrintAfterSale'));
+      expect(single, contains('if (_after != _After.print) {\n          unawaited(_copyCodes(share: _after == _After.share));\n        } else if (autoPrintAfterSale'));
       final bulk = body('Future<void> _sellBulk() async {');
-      expect(bulk, contains('if (_copyMode) {\n        unawaited(_copyCodes());\n      } else if (autoPrintAfterSale'));
+      expect(bulk, contains('if (_after != _After.print) {\n        unawaited(_copyCodes(share: _after == _After.share));\n      } else if (autoPrintAfterSale'));
     });
 
     test('a copy is confirmed as COPY, and never re-labels a printed card', () {
       final copy = body('Future<void> _copyCodes({bool share = false}) async {');
       expect(copy, contains("via: 'COPY'"));
       expect(copy, contains('if (!_deliveredIds.contains(id))'));
-      expect(copy, contains('Clipboard.setData(ClipboardData(text: text))'));
+      expect(copy, contains('await _toClipboard(text)'));
       expect(copy, contains('shareText(text)'));
     });
 

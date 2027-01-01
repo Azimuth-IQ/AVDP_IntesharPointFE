@@ -29,6 +29,10 @@ class BrandCTAButton extends StatelessWidget {
   final double height;
   final double fontSize;
 
+  /// Half a handheld wide: less room at the sides, and a label that is still too long gets smaller instead of losing
+  /// its end («نسخ الر…»).
+  final bool dense;
+
   /// Floor for the interactive area, independent of [height].
   ///
   /// The pill is a raw `InkWell`, so before this the hit box was literally
@@ -52,6 +56,7 @@ class BrandCTAButton extends StatelessWidget {
     this.height = 56,
     // UX-127: was an off-scale 15.
     this.fontSize = IntesharScale.title,
+    this.dense = false,
     this.minTapSize = const Size(48, 48),
   });
 
@@ -69,6 +74,7 @@ class BrandCTAButton extends StatelessWidget {
       variant: variant,
       fontSize: fontSize,
       height: height,
+      dense: dense,
       // A button with no handler must LOOK unavailable. `loading` keeps the
       // brand fill — the spinner already says "working", and a CTA that greys
       // out mid-submit reads as a failure.
@@ -118,6 +124,7 @@ class _Inner extends StatelessWidget {
   final BrandCTAVariant variant;
   final double fontSize;
   final double height;
+  final bool dense;
   final bool enabled;
 
   const _Inner({
@@ -126,6 +133,7 @@ class _Inner extends StatelessWidget {
     required this.variant,
     required this.fontSize,
     required this.height,
+    required this.dense,
     required this.enabled,
     this.leading,
     this.trailing,
@@ -137,7 +145,11 @@ class _Inner extends StatelessWidget {
   /// clipped by a `ClipRRect` — an over-long label (the bulk-sale button reads
   /// "بيع N بطاقة · amount") was silently truncated in release with no debug
   /// stripes to catch it, on the one control that draws and debits for real.
-  Widget _row(Color fg) => Row(
+  Widget _row(Color fg) => dense ? FittedBox(fit: BoxFit.scaleDown, child: _line(fg)) : _line(fg);
+
+  EdgeInsets get _sides => EdgeInsets.symmetric(horizontal: dense ? IntesharSpacing.md : IntesharSpacing.xl);
+
+  Widget _line(Color fg) => Row(
         mainAxisSize: MainAxisSize.min,
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
@@ -193,7 +205,7 @@ class _Inner extends StatelessWidget {
         child: Container(
           height: height,
           alignment: Alignment.center,
-          padding: const EdgeInsets.symmetric(horizontal: IntesharSpacing.xl),
+          padding: _sides,
           decoration: BoxDecoration(
             color: cs.onSurface.withValues(alpha: 0.10),
             borderRadius: radius,
@@ -241,7 +253,7 @@ class _Inner extends StatelessWidget {
     Widget body = Container(
       height: height,
       alignment: Alignment.center,
-      padding: const EdgeInsets.symmetric(horizontal: IntesharSpacing.xl),
+      padding: _sides,
       decoration: deco,
       child: _row(fg),
     );

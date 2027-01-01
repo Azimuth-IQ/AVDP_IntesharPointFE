@@ -16,6 +16,7 @@ import 'package:inteshar/features/entities/domain/entity_type.dart';
 import 'package:inteshar/features/chat/application/chat_provider.dart';
 import 'package:inteshar/features/notifications/application/notification_provider.dart';
 import 'package:inteshar/features/notifications/presentation/alert_banner.dart';
+import 'package:inteshar/features/notifications/presentation/notices_refresher.dart';
 import 'package:inteshar/features/suppliers/domain/supplier.dart';
 import 'package:inteshar/features/suppliers/presentation/nojoom_strings.dart';
 import 'package:inteshar/l10n/app_localizations.dart';
@@ -266,11 +267,6 @@ class AppShell extends ConsumerWidget {
     // ("Conversations" / المحادثات) and (b) is ALSO the eyebrow of the
     // notifications INBOX — one word naming two unrelated destinations.
     final chatLabel = l.localeName.startsWith('ar') ? 'المحادثات' : 'Conversations';
-    // UX-99: HQ's /notifications is a send-only broadcast COMPOSER; every other
-    // tier's is a receive-only inbox. Shipping one label for both meant "the
-    // place I read my messages" and "the place I write to everyone" were the
-    // same word. The icon here is already a megaphone.
-    final broadcastLabel = l.localeName.startsWith('ar') ? 'البث' : 'Broadcast';
     // UX-97: matches `batch_add_page`'s own title (batchAddTitle), not "Batch Add".
     final batchAddLabel = l.localeName.startsWith('ar') ? 'إضافة قسائم' : 'Add vouchers';
     // UX-97: matches `voucher_templates_page`'s title (vtTitle).
@@ -476,13 +472,12 @@ class AppShell extends ConsumerWidget {
             required: Capability.AGENT_ADMIN,
             group: 'administration',
           ),
-          // UX-102: Broadcast is the send side of the same concept as
-          // Conversations, so it joins COMMUNICATION rather than padding out
-          // Administration.
+          // UX-102: it belongs beside Conversations, in COMMUNICATION. It was called «البث» (UX-99) while the page only
+          // sent; since PROD-206 it opens on what HQ receives, as every other tier's does, and has the same name.
           _NavItem(
-            Icons.campaign_outlined,
-            Icons.campaign,
-            broadcastLabel,
+            Icons.notifications_outlined,
+            Icons.notifications,
+            l.navNotifications,
             '/hq/notifications',
             required: Capability.AGENT_ADMIN,
             group: 'comms',
@@ -807,8 +802,9 @@ class AppShell extends ConsumerWidget {
 
     // B-060: an unread ALERT surfaces as a banner above the routed body, on every
     // signed-in screen (empty/no-op when there is nothing to alert).
-    final bodyWithAlert = Column(
-      children: [const AlertBanner(), Expanded(child: child)],
+    final bodyWithAlert = NoticesRefresher(
+      location: location,
+      child: Column(children: [const AlertBanner(), Expanded(child: child)]),
     );
 
     return switch (context.screenSize) {

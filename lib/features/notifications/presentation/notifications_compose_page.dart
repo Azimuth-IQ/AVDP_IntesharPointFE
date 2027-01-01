@@ -14,7 +14,6 @@ import 'package:inteshar/shared/widgets/design_system.dart';
 import 'package:inteshar/shared/widgets/entity_search_picker.dart';
 import 'package:inteshar/shared/widgets/empty_state.dart';
 import 'package:inteshar/shared/widgets/error_state.dart';
-import 'package:inteshar/shared/widgets/responsive.dart';
 
 // ─── Local strings (inline ar/en) ────────────────────────────────────────────
 class _S {
@@ -23,9 +22,6 @@ class _S {
   factory _S.of(BuildContext c) => _S(Localizations.localeOf(c).languageCode == 'ar');
   String p(String en, String arT) => ar ? arT : en;
 
-  String get eyebrow => p('HQ', 'المقر الرئيسي');
-  String get title => p('Notifications', 'الإشعارات');
-  String get subtitle => p('Compose and broadcast messages to agents and stores', 'اكتب رسائل وأرسلها للوكلاء والمتاجر');
   String get composeHeading => p('New Notification', 'إشعار جديد');
   String get kindLabel => p('Kind', 'النوع');
   String get kindNotification => p('Notification', 'إشعار');
@@ -151,14 +147,20 @@ const _tierOptions = [
   ('STORE', 'typeStore'),
 ];
 
-// ─── Page ─────────────────────────────────────────────────────────────────────
-class NotificationsComposePage extends ConsumerStatefulWidget {
-  const NotificationsComposePage({super.key});
+// ─── The part «إرسال» of HQ's notifications page ──────────────────────────────
+/// The form, and under it what HQ has sent. Until PROD-206 that list asked for HQ's own inbox: under the name «الإشعارات
+/// المرسلة» stood what the system had told HQ, and nothing HQ had sent to an agent.
+class SendNotificationTab extends ConsumerStatefulWidget {
+  const SendNotificationTab({super.key});
   @override
-  ConsumerState<NotificationsComposePage> createState() => _NotificationsComposePageState();
+  ConsumerState<SendNotificationTab> createState() => _SendNotificationTabState();
 }
 
-class _NotificationsComposePageState extends ConsumerState<NotificationsComposePage> {
+class _SendNotificationTabState extends ConsumerState<SendNotificationTab> with AutomaticKeepAliveClientMixin {
+  /// A half-written notice is still there after a look at the other part.
+  @override
+  bool get wantKeepAlive => true;
+
   List<AppNotification> _history = [];
   bool _historyLoading = true;
   bool _historyLoadingMore = false;
@@ -180,7 +182,7 @@ class _NotificationsComposePageState extends ConsumerState<NotificationsComposeP
       _historyError = null;
     });
     try {
-      final paged = await _repo.inbox(page: 0);
+      final paged = await _repo.sent(page: 0);
       if (!mounted) return;
       setState(() {
         _history = paged.items;
@@ -198,7 +200,7 @@ class _NotificationsComposePageState extends ConsumerState<NotificationsComposeP
     setState(() => _historyLoadingMore = true);
     try {
       final next = _historyPage + 1;
-      final paged = await _repo.inbox(page: next);
+      final paged = await _repo.sent(page: next);
       if (!mounted) return;
       setState(() {
         _history = [..._history, ...paged.items];
@@ -213,27 +215,25 @@ class _NotificationsComposePageState extends ConsumerState<NotificationsComposeP
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     final s = _S.of(context);
-    return MaxWidthBox(
-      child: CustomScrollView(
-        slivers: [
-          SliverToBoxAdapter(child: PageHeader(eyebrow: s.eyebrow, title: s.title, subtitle: s.subtitle)),
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: const EdgeInsetsDirectional.fromSTEB(16, 0, 16, 0),
-              child: _ComposeCard(s: s, onSent: _loadHistory),
-            ),
+    return CustomScrollView(
+      slivers: [
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsetsDirectional.fromSTEB(16, 0, 16, 0),
+            child: _ComposeCard(s: s, onSent: _loadHistory),
           ),
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: const EdgeInsetsDirectional.fromSTEB(16, 20, 16, 12),
-              child: SectionLabel(s.historyLabel, padding: EdgeInsets.zero),
-            ),
+        ),
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsetsDirectional.fromSTEB(16, 20, 16, 12),
+            child: SectionLabel(s.historyLabel, padding: EdgeInsets.zero),
           ),
-          ..._historySliver(s),
-          const SliverToBoxAdapter(child: SizedBox(height: IntesharSpacing.xxl)),
-        ],
-      ),
+        ),
+        ..._historySliver(s),
+        const SliverToBoxAdapter(child: SizedBox(height: IntesharSpacing.xxl)),
+      ],
     );
   }
 

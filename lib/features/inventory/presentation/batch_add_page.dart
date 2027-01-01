@@ -35,6 +35,7 @@ import 'package:inteshar/shared/widgets/empty_state.dart';
 import 'package:inteshar/shared/widgets/error_state.dart';
 import 'package:inteshar/shared/widgets/loading_state.dart';
 import 'package:inteshar/shared/widgets/multi_select.dart';
+import 'package:inteshar/shared/widgets/pill_tabs.dart';
 import 'package:inteshar/shared/widgets/responsive.dart';
 
 /// Inline bilingual label (the import tab adds several controls; rather than churn
@@ -211,7 +212,6 @@ class _BatchAddPageState extends ConsumerState<BatchAddPage>
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context)!;
-    final cs = Theme.of(context).colorScheme;
     // "Open this batch" on the import result lands on the Batches tab.
     ref.listen<_BatchFocus?>(_batchFocusProvider, (_, next) {
       if (next != null && next.open && next.batchIds.isNotEmpty) _tabs.animateTo(1);
@@ -224,34 +224,7 @@ class _BatchAddPageState extends ConsumerState<BatchAddPage>
             title: l.batchAddTitle,
             subtitle: l.batchAddSubtitle,
           ),
-          // Pill tab selector
-          Padding(
-            padding: const EdgeInsetsDirectional.fromSTEB(16, 4, 16, 12),
-            child: Container(
-              padding: const EdgeInsets.all(IntesharSpacing.xs),
-              decoration: BoxDecoration(
-                color: cs.surfaceContainerHighest,
-                borderRadius: BorderRadius.circular(IntesharRadii.pill),
-              ),
-              child: TabBar(
-                controller: _tabs,
-                indicator: BoxDecoration(
-                  color: context.tones.brand,
-                  borderRadius: BorderRadius.circular(IntesharRadii.pill),
-                ),
-                indicatorSize: TabBarIndicatorSize.tab,
-                dividerColor: Colors.transparent,
-                // The indicator is a brand pill — the selected label rides on it.
-                labelColor: context.tones.onBrand,
-                unselectedLabelColor: cs.onSurfaceVariant,
-                labelStyle: IntesharType.sans(14, w: FontWeight.w800),
-                unselectedLabelStyle: IntesharType.sans(14, w: FontWeight.w700),
-                tabs: [
-                  for (final t in _batchTabs) Tab(text: _tr(context, t.ar, t.en)),
-                ],
-              ),
-            ),
-          ),
+          PillTabs(controller: _tabs, labels: [for (final t in _batchTabs) _tr(context, t.ar, t.en)]),
           Expanded(
             child: TabBarView(
               controller: _tabs,

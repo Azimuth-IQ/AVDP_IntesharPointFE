@@ -21,7 +21,7 @@ import 'package:inteshar/features/inventory/presentation/print_operations_page.d
 import 'package:inteshar/features/inventory/presentation/voucher_templates_page.dart';
 import 'package:inteshar/features/inventory/presentation/inventory_page.dart';
 import 'package:inteshar/features/inventory/presentation/child_inventory_page.dart';
-import 'package:inteshar/features/notifications/presentation/notifications_compose_page.dart';
+import 'package:inteshar/features/notifications/presentation/hq_notifications_page.dart';
 import 'package:inteshar/features/slider/presentation/slider_management_page.dart';
 import 'package:inteshar/features/update/presentation/app_download_page.dart';
 import 'package:inteshar/features/notifications/presentation/notifications_inbox_page.dart';
@@ -208,7 +208,7 @@ final routerProvider = Provider<GoRouter>((ref) {
           GoRoute(path: '/hq/print-operations', builder: (_, _) => const PrintOperationsPage()),
           GoRoute(path: '/hq/users', builder: (_, _) => const HqUsersPage()),
           GoRoute(path: '/hq/working-hours', builder: (_, _) => const WorkingHoursPage()),
-          GoRoute(path: '/hq/notifications', builder: (_, _) => const NotificationsComposePage()),
+          GoRoute(path: '/hq/notifications', builder: (_, _) => const HqNotificationsPage()),
           GoRoute(path: '/hq/slider', builder: (_, _) => const SliderManagementPage()),
           GoRoute(path: '/hq/app-download', builder: (_, _) => const AppDownloadPage()),
           GoRoute(path: '/hq/reports', builder: (_, _) => const ReportsPage()),

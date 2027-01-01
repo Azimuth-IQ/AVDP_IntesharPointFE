@@ -27,11 +27,12 @@ class _S {
   String get eyebrow => p('Messages', 'الرسائل');
   String get title => p('Notifications', 'الإشعارات');
   String get subtitle =>
-      p('Messages from headquarters', 'رسائل من المقر الرئيسي');
+      p('From headquarters and the system', 'من الإدارة ومن النظام');
   String get empty => p('No notifications yet', 'لا توجد إشعارات بعد');
   String get emptyHint =>
-      p('You will receive messages from HQ here.',
-          'ستصلك الرسائل من المقر الرئيسي هنا.');
+      p('Messages from headquarters and notices of the system appear here.',
+          'هنا تصلك رسائل الإدارة وإشعارات النظام.');
+  String get refresh => p('Refresh', 'تحديث');
   String get loadMore => p('Load more', 'تحميل المزيد');
   String unreadCount(int n) => p('$n unread', '$n غير مقروء');
   String get audienceAll => p('Everyone', 'الجميع');
@@ -40,22 +41,57 @@ class _S {
   String audienceEntity(String name) =>
       p('Direct: $name', 'مباشر: $name');
   String get from => p('From', 'من');
+  String get system => p('The system', 'النظام');
   String get to => p('To', 'إلى');
   String get sent => p('Sent', 'أُرسل');
 }
 
 // ─── Page ─────────────────────────────────────────────────────────────────────
 
-class NotificationsInboxPage extends ConsumerStatefulWidget {
+class NotificationsInboxPage extends StatefulWidget {
   const NotificationsInboxPage({super.key});
 
   @override
-  ConsumerState<NotificationsInboxPage> createState() =>
-      _NotificationsInboxPageState();
+  State<NotificationsInboxPage> createState() => _NotificationsInboxPageState();
 }
 
-class _NotificationsInboxPageState
-    extends ConsumerState<NotificationsInboxPage> {
+class _NotificationsInboxPageState extends State<NotificationsInboxPage> {
+  final _inbox = GlobalKey<NotificationsInboxState>();
+
+  @override
+  Widget build(BuildContext context) {
+    final s = _S.of(context);
+    return MaxWidthBox(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          PageHeader(
+            eyebrow: s.eyebrow,
+            title: s.title,
+            subtitle: s.subtitle,
+            trailing: IconButton.filledTonal(
+              tooltip: s.refresh,
+              onPressed: () => _inbox.currentState?.reload(),
+              icon: const Icon(Icons.refresh, size: 20),
+            ),
+          ),
+          Expanded(child: NotificationsInbox(key: _inbox)),
+        ],
+      ),
+    );
+  }
+}
+
+/// What was sent to the signed-in account, newest first, and how many are unread. A tap opens the whole text and marks it
+/// read. The agents' page is this list alone; on HQ's page it is the part «الواردة» (PROD-206).
+class NotificationsInbox extends ConsumerStatefulWidget {
+  const NotificationsInbox({super.key});
+
+  @override
+  ConsumerState<NotificationsInbox> createState() => NotificationsInboxState();
+}
+
+class NotificationsInboxState extends ConsumerState<NotificationsInbox> {
   List<AppNotification> _items = [];
   bool _loading = true;
   bool _loadingMore = false;
@@ -71,6 +107,9 @@ class _NotificationsInboxPageState
     super.initState();
     _load();
   }
+
+  /// For the page's own "refresh" button.
+  Future<void> reload() => _load();
 
   Future<void> _load() async {
     setState(() {
@@ -196,30 +235,17 @@ class _NotificationsInboxPageState
       );
     }
 
-    return MaxWidthBox(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          PageHeader(
-            eyebrow: s.eyebrow,
-            title: s.title,
-            subtitle: s.subtitle,
-            trailing: IconButton.filledTonal(
-              tooltip: s.title,
-              onPressed: _load,
-              icon: const Icon(Icons.refresh, size: 20),
-            ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        // ── Unread banner — shown when there are unread items ──────────
+        if (!_loading && _unreadCount > 0)
+          Padding(
+            padding: const EdgeInsetsDirectional.fromSTEB(16, 0, 16, 10),
+            child: NotificationsUnreadBanner(count: _unreadCount, label: s.unreadCount(_unreadCount)),
           ),
-          // ── Unread banner — shown when there are unread items ──────────
-          if (!_loading && _unreadCount > 0)
-            Padding(
-              padding:
-                  const EdgeInsetsDirectional.fromSTEB(16, 0, 16, 10),
-              child: NotificationsUnreadBanner(count: _unreadCount, label: s.unreadCount(_unreadCount)),
-            ),
-          Expanded(child: body),
-        ],
-      ),
+        Expanded(child: body),
+      ],
     );
   }
 }
@@ -325,7 +351,7 @@ class _NotifCard extends StatelessWidget {
               children: [
                 OwnDirectionText(
                   n.title,
-                  maxLines: 1,
+                  maxLines: 2, // PROD-206: HQ's notices name the agent before the card
                   overflow: TextOverflow.ellipsis,
                   style: IntesharType.sans(
                     14,
@@ -421,7 +447,7 @@ class _DetailSheet extends StatelessWidget {
             ),
           ),
           IntesharSpacing.gapXl,
-          if (n.senderName.isNotEmpty) _kvRow(context, s.from, n.senderName),
+          if (n.senderName.isNotEmpty) _kvRow(context, s.from, n.senderName == 'system' ? s.system : n.senderName),
           _kvRow(context, s.to, audienceValue()),
           if (n.sentAt != null)
             _kvRow(

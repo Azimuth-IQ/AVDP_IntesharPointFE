@@ -2,7 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:inteshar/features/update/domain/app_release.dart';
 
 /// Non-Android (web / desktop) fallback: there is no in-app APK install.
-Future<void> installApk(
+Future<String?> installApk(
   Dio dio,
   AppRelease release, {
   void Function(double)? onProgress,

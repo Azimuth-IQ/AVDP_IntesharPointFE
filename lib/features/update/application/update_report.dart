@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:inteshar/core/logging/client_log_reporter.dart';
+import 'package:inteshar/features/update/domain/update_errors.dart';
 
 /// PROD-143: below this much free space the update screen says how to free some. Android needs room for a second
 /// copy of the ≈50 MB file plus the unpacked app, and refuses with a bare «App not installed» when it is short.
@@ -31,9 +32,11 @@ class UpdateReport {
     required String result,
     int? freeBytes,
     int freedBytes = 0,
+    String? note,
   }) =>
       'App update $from → $to: $result · free ${mb(freeBytes)}'
-      '${freedBytes > 0 ? ' · old update files removed: ${mb(freedBytes)}' : ''}';
+      '${freedBytes > 0 ? ' · old update files removed: ${mb(freedBytes)}' : ''}'
+      '${note != null ? ' · $note' : ''}';
 
   static Future<void> send({
     required int from,
@@ -41,9 +44,10 @@ class UpdateReport {
     required String result,
     int? freeBytes,
     int freedBytes = 0,
+    String? note,
     String level = 'INFO',
   }) {
-    final message = line(from: from, to: to, result: result, freeBytes: freeBytes, freedBytes: freedBytes);
+    final message = line(from: from, to: to, result: result, freeBytes: freeBytes, freedBytes: freedBytes, note: note);
     sent?.call(level, 'update:$result', message);
     return ClientLogReporter.report(level: level, errorType: 'AppUpdate', action: 'update:$result', message: message);
   }
@@ -82,11 +86,22 @@ class UpdateReport {
   static String failure(Object e) {
     final text = e.toString();
     if (text.contains('integrity')) return 'integrity-failed';
+    if (e is UpdateNotSaved) return 'not-saved';
+    // Before the network errors: a write that fails during the download arrives wrapped in one.
+    if (text.contains('No space left') || text.contains('ENOSPC')) return 'download-failed (storage full)';
     if (text.contains('DioException')) {
       final kind = RegExp(r'\[([a-z ]+)\]').firstMatch(text)?.group(1);
       return 'download-failed${kind != null ? ' ($kind)' : ''}';
     }
-    if (text.contains('No space left') || text.contains('ENOSPC')) return 'download-failed (storage full)';
     return 'failed';
+  }
+
+  /// PROD-143 §3c: nine terminals reported nothing but "failed" 304 times. What the phone itself said, for a failure
+  /// whose kind doesn't tell it.
+  static String? words(Object e) {
+    if (e is UpdateNotSaved) return e.reason;
+    if (failure(e) != 'failed') return null;
+    final first = e.toString().split('\n').first;
+    return first.length > 160 ? '${first.substring(0, 160)}…' : first;
   }
 }

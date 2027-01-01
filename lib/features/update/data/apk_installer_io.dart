@@ -14,7 +14,7 @@ import 'package:inteshar/features/update/domain/update_errors.dart';
 /// Android implementation: grant install permission → download → verify → open
 /// the system package installer. Selected via conditional import in
 /// `apk_installer.dart` so the dart:io reference never reaches a web build.
-Future<void> installApk(
+Future<String?> installApk(
   Dio dio,
   AppRelease release, {
   void Function(double)? onProgress,
@@ -29,37 +29,12 @@ Future<void> installApk(
     throw const InstallPermissionDenied();
   }
 
-  // 2. Save into the app-specific external dir. It needs no storage permission
-  //    (scoped storage) and is reachable by the package installer through
-  //    open_filex's bundled FileProvider.
-  final dir = await getExternalStorageDirectory();
-  if (dir == null) {
-    throw Exception('No external storage directory available');
-  }
-  final file = File('${dir.path}/inteshar-${release.versionCode}.apk');
   // PROD-143: before anything else, the update files earlier releases left behind (≈50 MB each).
   await removeUpdateFiles(keep: release.versionCode);
+
+  // 2. Save it where the package installer can read it.
+  final (:file, :refused) = await saveUpdate(dio, release, await _updateFolders(), onProgress: onProgress);
   final expected = release.sha256;
-  // PROD-018: the cashier may cancel the installer and tap "Update now" again. A file that
-  // already matches the published hash is reused instead of downloading ~50 MB again.
-  final reusable = await file.exists() &&
-      expected != null &&
-      expected.isNotEmpty &&
-      (await sha256.bind(file.openRead()).first).toString().toLowerCase() == expected.toLowerCase();
-  if (reusable) {
-    onProgress?.call(1);
-  } else {
-    if (await file.exists()) {
-      await file.delete();
-    }
-    await dio.download(
-      release.apkUrl,
-      file.path,
-      onReceiveProgress: (received, total) {
-        if (total > 0) onProgress?.call(received / total);
-      },
-    );
-  }
 
   // 3. Integrity: refuse to install unless the bytes match the published hash. A release
   //    without a hash is refused too (audit G02) — skipping the check when it was missing
@@ -82,6 +57,66 @@ Future<void> installApk(
   if (result.type != ResultType.done) {
     throw Exception('Could not open installer: ${result.message}');
   }
+  return refused;
+}
+
+/// Where an update may be saved, in this order: the app's shared folder, then its own. Neither needs a permission, and
+/// the package installer reads both through open_filex's FileProvider.
+///
+/// PROD-143 §3c (30 Dec): nine Sunmi V2 (Android 7.1.1) refused the file in the shared folder, with room to spare, until
+/// they were switched off and on. They could not update, and the update was mandatory.
+Future<List<Directory>> _updateFolders() async => [
+      ?await getExternalStorageDirectory(),
+      await getApplicationSupportDirectory(),
+    ];
+
+/// The update as a file in the first of [folders] that takes it. `refused` says what the ones before it answered.
+@visibleForTesting
+Future<({File file, String? refused})> saveUpdate(
+  Dio dio,
+  AppRelease release,
+  List<Directory> folders, {
+  void Function(double)? onProgress,
+}) async {
+  final refusals = <String>[];
+  for (final folder in folders) {
+    final file = File('${folder.path}/inteshar-${release.versionCode}.apk');
+    try {
+      await _save(dio, release, file, onProgress);
+      return (file: file, refused: refusals.isEmpty ? null : refusals.join(' | '));
+    } catch (e) {
+      final no = switch (e) {
+        FileSystemException() => e,
+        DioException(error: final FileSystemException inner) => inner,
+        _ => null,
+      };
+      const noSpaceLeft = 28; // both folders are on the same storage: the next one would only download it again
+      if (no == null || no.osError?.errorCode == noSpaceLeft) rethrow;
+      refusals.add('${no.message}: ${no.osError?.message ?? 'no reason'} (${no.osError?.errorCode ?? '-'})');
+    }
+  }
+  throw UpdateNotSaved(refusals.join(' | '));
+}
+
+Future<void> _save(Dio dio, AppRelease release, File file, void Function(double)? onProgress) async {
+  final expected = release.sha256?.toLowerCase() ?? '';
+  if (await file.exists()) {
+    // PROD-018: the cashier may cancel the installer and tap "Update now" again. A file that
+    // already matches the published hash is reused instead of downloading ~50 MB again.
+    if (expected.isNotEmpty && (await sha256.bind(file.openRead()).first).toString() == expected) {
+      onProgress?.call(1);
+      return;
+    }
+    await file.delete();
+  }
+  await file.create(recursive: true); // a refusal shows here, not after megabytes of download
+  await dio.download(
+    release.apkUrl,
+    file.path,
+    onReceiveProgress: (received, total) {
+      if (total > 0) onProgress?.call(received / total);
+    },
+  );
 }
 
 const _deviceInfo = MethodChannel('inteshar/device_info');
@@ -106,12 +141,13 @@ final _updateFileName = RegExp(r'^inteshar-(\d+)\.apk$');
 /// file the cashier has not installed yet stays for the next tap, PROD-018). Returns the bytes freed; never throws.
 Future<int> removeUpdateFiles({int? keep, int? upTo}) async {
   if (!Platform.isAndroid) return 0;
+  var freed = 0;
   try {
-    final dir = await getExternalStorageDirectory();
-    return dir == null ? 0 : await removeUpdateFilesIn(dir, keep: keep, upTo: upTo);
-  } catch (_) {
-    return 0;
-  }
+    for (final folder in await _updateFolders()) {
+      freed += await removeUpdateFilesIn(folder, keep: keep, upTo: upTo);
+    }
+  } catch (_) {}
+  return freed;
 }
 
 /// [removeUpdateFiles] on a given folder — the rule itself, tested on a temporary folder.

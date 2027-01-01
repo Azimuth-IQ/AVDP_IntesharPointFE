@@ -13,7 +13,9 @@ typedef ApkProgress = void Function(double fraction);
 /// Downloads [release]'s APK into the app-specific external dir, verifies its
 /// sha256, then launches the Android package installer. Android-only; throws
 /// [UnsupportedError] elsewhere. See `apk_installer_io.dart`.
-Future<void> downloadAndInstallApk(
+///
+/// Answers why the file had to be saved somewhere else, for the report; null normally (PROD-143 §3c).
+Future<String?> downloadAndInstallApk(
   Dio dio,
   AppRelease release, {
   ApkProgress? onProgress,

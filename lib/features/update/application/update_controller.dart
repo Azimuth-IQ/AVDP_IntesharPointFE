@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:dio/dio.dart' show DioException;
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:package_info_plus/package_info_plus.dart';
@@ -46,9 +47,12 @@ class UpdateFailed extends UpdateState {
   final AppRelease release;
   final bool mandatory;
   final String message;
-  final bool permissionDenied;
-  const UpdateFailed(this.release, this.mandatory, this.message, {this.permissionDenied = false});
+  final UpdateObstacle why;
+  const UpdateFailed(this.release, this.mandatory, this.message, {this.why = UpdateObstacle.other});
 }
+
+/// What stood in the way of an update, as far as the shop can do something about it.
+enum UpdateObstacle { permission, saving, connection, other }
 
 /// PROD-017: how often an open app looks again for a newer build. A POS terminal is
 /// left running for days, and signing out and back in does not restart the app.
@@ -56,6 +60,15 @@ const updateRecheckEvery = Duration(hours: 6);
 
 /// PROD-017: returning to the app re-checks too, but at most this often.
 const updateResumeGap = Duration(hours: 1);
+
+UpdateObstacle obstacleOf(Object e) => switch (e) {
+      InstallPermissionDenied() => UpdateObstacle.permission,
+      UpdateNotSaved() => UpdateObstacle.saving,
+      // A full storage arrives wrapped in a network error; the note about freeing space covers it.
+      DioException(:final error) when '$error'.contains('No space left') => UpdateObstacle.other,
+      DioException() => UpdateObstacle.connection,
+      _ => UpdateObstacle.other,
+    };
 
 /// Whether coming back to the app should look for an update again.
 bool shouldRecheckOnResume(DateTime? lastCheck, DateTime now) =>
@@ -141,7 +154,7 @@ class UpdateController extends Notifier<UpdateState> {
       state = UpdateDownloading(release, mandatory, 0); // shows the note about freeing space
     }
     try {
-      await downloadAndInstallApk(
+      final refused = await downloadAndInstallApk(
         ref.read(dioProvider),
         release,
         onProgress: (p) => state = UpdateDownloading(release, mandatory, p),
@@ -151,16 +164,27 @@ class UpdateController extends Notifier<UpdateState> {
       // is kept, so a second tap does not download it again.
       unawaited(UpdateReport.installerOpened(from, to));
       unawaited(UpdateReport.send(
-          from: from, to: to, result: 'installer-opened', freeBytes: freeBytes, freedBytes: freed));
+          from: from,
+          to: to,
+          result: 'installer-opened',
+          freeBytes: freeBytes,
+          freedBytes: freed,
+          note: refused == null ? null : 'saved in the app\'s own folder, the shared one refused: $refused'));
       state = UpdateAvailableState(release, mandatory);
     } on InstallPermissionDenied {
       unawaited(UpdateReport.send(
           from: from, to: to, result: 'permission-refused', freeBytes: freeBytes, freedBytes: freed, level: 'WARN'));
-      state = UpdateFailed(release, mandatory, 'permission', permissionDenied: true);
+      state = UpdateFailed(release, mandatory, 'permission', why: UpdateObstacle.permission);
     } catch (e) {
       unawaited(UpdateReport.send(
-          from: from, to: to, result: UpdateReport.failure(e), freeBytes: freeBytes, freedBytes: freed, level: 'WARN'));
-      state = UpdateFailed(release, mandatory, e.toString());
+          from: from,
+          to: to,
+          result: UpdateReport.failure(e),
+          freeBytes: freeBytes,
+          freedBytes: freed,
+          note: UpdateReport.words(e),
+          level: 'WARN'));
+      state = UpdateFailed(release, mandatory, e.toString(), why: obstacleOf(e));
     }
   }
 

@@ -361,7 +361,8 @@ class _ActionArea extends ConsumerWidget {
       );
     }
 
-    if (state is UpdateFailed && (state as UpdateFailed).permissionDenied) {
+    final failed = state is UpdateFailed ? (state as UpdateFailed).why : null;
+    if (failed == UpdateObstacle.permission) {
       return Column(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -394,21 +395,54 @@ class _ActionArea extends ConsumerWidget {
       );
     }
 
-    final isFailed = state is UpdateFailed;
     final button = SizedBox(
       width: double.infinity,
       child: ElevatedButton.icon(
         onPressed: notifier.install,
         icon: const Icon(Icons.download_outlined, size: 18),
-        label: Text(isFailed ? l.updateRetry : l.updateNow),
+        label: Text(failed != null ? l.updateRetry : l.updateNow),
       ),
     );
-    if (!notifier.lowStorage) return button;
+    final why = failed == null ? null : updateFailedText(failed, ar: l.localeName.startsWith('ar'));
+    if (!notifier.lowStorage && why == null) return button;
     return Column(
       mainAxisSize: MainAxisSize.min,
-      children: [_LowStorageNote(notifier.freeBytes), button],
+      children: [
+        if (why != null) _UpdateNote(why),
+        if (notifier.lowStorage) _LowStorageNote(notifier.freeBytes),
+        button,
+      ],
     );
   }
+}
+
+/// PROD-143 §3c: why the update did not go through, and what to do. The button only changed to «إعادة المحاولة» before.
+String updateFailedText(UpdateObstacle why, {required bool ar}) => switch (why) {
+      UpdateObstacle.permission => '', // has its own page, with the button to the phone's settings
+      UpdateObstacle.saving => ar
+          ? 'الجهاز لم يسمح بحفظ ملف التحديث. أطفئ الجهاز وشغّله، ثم اضغط «إعادة المحاولة».'
+          : 'This device did not let the app save the update. Switch it off and on, then tap Retry.',
+      UpdateObstacle.connection => ar
+          ? 'انقطع التنزيل. تأكد من الإنترنت ثم اضغط «إعادة المحاولة».'
+          : 'The download broke off. Check the internet, then tap Retry.',
+      UpdateObstacle.other => ar
+          ? 'لم يكتمل التحديث. اضغط «إعادة المحاولة»، وإذا تكرر أطفئ الجهاز وشغّله.'
+          : 'The update did not go through. Tap Retry; if it happens again, switch the device off and on.',
+    };
+
+class _UpdateNote extends StatelessWidget {
+  final String text;
+  const _UpdateNote(this.text);
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(bottom: IntesharSpacing.sm),
+        child: Text(
+          text,
+          textAlign: TextAlign.center,
+          style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Theme.of(context).colorScheme.error),
+        ),
+      );
 }
 
 /// PROD-143: the phone is short of space. Android then refuses the update with a bare «App not installed» that
@@ -421,20 +455,14 @@ class _LowStorageNote extends StatelessWidget {
   Widget build(BuildContext context) {
     final ar = Localizations.localeOf(context).languageCode == 'ar';
     final free = ((freeBytes ?? 0) / (1024 * 1024)).round();
-    return Padding(
-      padding: const EdgeInsets.only(bottom: IntesharSpacing.sm),
-      child: Text(
+    return _UpdateNote(
         ar
             ? 'مساحة الجهاز قليلة (المتبقي $free ميغا). التحديث يحتاج 200 ميغا فارغة على الأقل، وإذا ظهر '
                 '«App not installed» فهذا هو السبب. احذف تطبيقات أو صوراً أو فيديوهات أو ملفات واتساب لا تحتاجها، '
                 'ثم اضغط التحديث مرة ثانية.'
             : 'Storage is low ($free MB free). The update needs at least 200 MB free; if Android says '
                 '"App not installed", this is why. Delete apps, photos, videos or WhatsApp files you do not need, '
-                'then tap Update again.',
-        textAlign: TextAlign.center,
-        style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Theme.of(context).colorScheme.error),
-      ),
-    );
+                'then tap Update again.');
   }
 }
 

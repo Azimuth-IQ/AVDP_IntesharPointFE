@@ -26,6 +26,10 @@ const rememberFor = Duration(minutes: 2);
 /// The clock (tests replace it).
 DateTime Function() rememberClock = DateTime.now;
 
+/// The two PIN pages are doors, not pages to come back to: the shop's home opens the right one. Remembered, the page for
+/// a first PIN came back after the PIN was saved, and refused every new one (PROD-214).
+bool _isDoor(String path) => path.startsWith('/pos/pin-');
+
 /// The page asked for at start-up, while still remembered; null otherwise.
 String? get rememberedPage {
   final at = _pendingAt;
@@ -38,7 +42,7 @@ String returnTo(String homeRoute, String? from) {
   if (from == null || !from.startsWith('/') || from.startsWith('//')) return homeRoute;
   final path = Uri.tryParse(from)?.path ?? '';
   final want = _prefixOf(path);
-  if (want == null || want != _prefixOf(homeRoute)) return homeRoute;
+  if (want == null || want != _prefixOf(homeRoute) || _isDoor(path)) return homeRoute;
   return from;
 }
 
@@ -46,7 +50,7 @@ String returnTo(String homeRoute, String? from) {
 /// worth remembering.
 String splashFor(String location) {
   final path = Uri.tryParse(location)?.path ?? '';
-  if (_prefixOf(path) == null) return '/splash';
+  if (_prefixOf(path) == null || _isDoor(path)) return '/splash';
   _pending = location;
   _pendingAt = rememberClock();
   return '/splash?from=${Uri.encodeComponent(location)}';

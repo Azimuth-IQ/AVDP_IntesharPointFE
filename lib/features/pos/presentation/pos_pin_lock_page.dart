@@ -43,6 +43,9 @@ class _PosPinLockPageState extends ConsumerState<PosPinLockPage> {
   bool _loading = false;
   String? _error;
 
+  /// This page comes after a first PIN that was refused because there is one (PROD-214). Said until the first answer.
+  bool _hasOne = false;
+
   /// Set the moment the operator engages with the pad. Once true, a late probe
   /// result must not steer the screen — the operator's own verify is the
   /// authority, and a stray `context.go` mid-submit is a lost unlock.
@@ -51,6 +54,7 @@ class _PosPinLockPageState extends ConsumerState<PosPinLockPage> {
   @override
   void initState() {
     super.initState();
+    _hasOne = ref.read(firstPinProvider) == FirstPin.taken;
     // Both of these run WITHOUT holding up the first frame: the keypad is on
     // screen immediately and the operator can start typing into it.
     WidgetsBinding.instance.addPostFrameCallback((_) => _probe());
@@ -69,6 +73,7 @@ class _PosPinLockPageState extends ConsumerState<PosPinLockPage> {
   /// network blip into a full-screen error: the operator can simply type.
   Future<void> _probe() async {
     if (!mounted) return;
+    ref.read(firstPinProvider.notifier).state = FirstPin.unknown;
     try {
       final repo = ref.read(posPinRepositoryProvider);
       // Empty string: server returns 403 (pin set, wrong value) or 409 (no pin).
@@ -77,7 +82,7 @@ class _PosPinLockPageState extends ConsumerState<PosPinLockPage> {
       // pass through `_onDigit` and so never sets `_touched`.
       if (!mounted || _touched || _loading || _pinCtrl.text.isNotEmpty) return;
       if (result.reason == PinVerifyReason.noPin) {
-        context.go('/pos/pin-setup');
+        _toFirstPin();
         return;
       }
       if (result.isOk) {
@@ -95,11 +100,16 @@ class _PosPinLockPageState extends ConsumerState<PosPinLockPage> {
       // pass through `_onDigit` and so never sets `_touched`.
       if (!mounted || _touched || _loading || _pinCtrl.text.isNotEmpty) return;
       if (ApiException.from(e)?.statusCode == 409) {
-        context.go('/pos/pin-setup'); // no PIN set yet
+        _toFirstPin();
       }
       // Anything else (network / 5xx) is deliberately swallowed: the entry is
       // already up, and `_submit` reports a real failure with the real reason.
     }
+  }
+
+  void _toFirstPin() {
+    ref.read(firstPinProvider.notifier).state = FirstPin.missing;
+    context.go('/pos/pin-setup');
   }
 
   Future<void> _submit() async {
@@ -126,7 +136,7 @@ class _PosPinLockPageState extends ConsumerState<PosPinLockPage> {
         ref.read(posUnlockedProvider.notifier).state = true;
         context.go('/pos/home');
       } else if (result.reason == PinVerifyReason.noPin) {
-        context.go('/pos/pin-setup');
+        _toFirstPin();
         return;
       } else {
         setState(() {
@@ -141,7 +151,7 @@ class _PosPinLockPageState extends ConsumerState<PosPinLockPage> {
       if (apiErr?.statusCode == 409) {
         // No PIN set → redirect to setup (should have been caught by probe,
         // but handle defensively in case the backend state changed).
-        context.go('/pos/pin-setup');
+        _toFirstPin();
         return;
       }
       setState(() {
@@ -187,6 +197,11 @@ class _PosPinLockPageState extends ConsumerState<PosPinLockPage> {
           onToggleObscure: () => setState(() => _obscure = !_obscure),
           loading: _loading,
           error: _error,
+          note: !_hasOne
+              ? null
+              : _ar
+                  ? 'هذا الحساب له رمز. أدخله هنا، وإذا كنت لا تعرفه فاطلب من وكيلك رمزاً جديداً.'
+                  : "This account already has a PIN. Enter it here. If you don't know it, ask your agent for a new one.",
           cs: Theme.of(context).colorScheme,
           // The handheld gets the pad (no OS keyboard covering half a 5" screen, and
           // digits big enough for a thumb); a desktop/web session keeps the field,
@@ -208,6 +223,9 @@ class _LockForm extends StatelessWidget {
   final VoidCallback onToggleObscure;
   final bool loading;
   final String? error;
+
+  /// Shown in the error's place until there is one.
+  final String? note;
   final ColorScheme cs;
 
   /// True on a handheld: show the on-screen numeric pad instead of the field
@@ -224,6 +242,7 @@ class _LockForm extends StatelessWidget {
     required this.onToggleObscure,
     required this.loading,
     required this.error,
+    required this.note,
     required this.cs,
     required this.usePad,
     required this.onDigit,
@@ -314,26 +333,27 @@ class _LockForm extends StatelessWidget {
             onSubmitted: (_) => onSubmit(),
           ),
 
-        if (error != null) ...[
+        if (error ?? note case final said?) ...[
           const SizedBox(height: 14),
           Container(
             // UX-135: `all(14)` is on no scale.
             padding: const EdgeInsets.all(IntesharSpacing.lg),
             decoration: BoxDecoration(
-              color: cs.errorContainer,
+              color: error == null ? cs.surfaceContainerHighest : cs.errorContainer,
               borderRadius: BorderRadius.circular(IntesharRadii.md),
-              border: Border.all(color: cs.error.withValues(alpha: 0.3)),
+              border: Border.all(color: error == null ? cs.outlineVariant : cs.error.withValues(alpha: 0.3)),
             ),
             child: Row(
               children: [
-                Icon(Icons.error_outline, size: 16, color: cs.error),
+                Icon(error == null ? Icons.info_outline : Icons.error_outline,
+                    size: 16, color: error == null ? cs.onSurfaceVariant : cs.error),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(
-                    error!,
+                    said,
                     style: IntesharType.codec(
                       size: 13,
-                      color: cs.onErrorContainer,
+                      color: error == null ? cs.onSurface : cs.onErrorContainer,
                       w: IntesharWeight.semibold,
                     ),
                   ),

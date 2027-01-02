@@ -30,6 +30,7 @@ import 'package:inteshar/features/companies/presentation/companies_page.dart';
 import 'package:inteshar/features/company_portal/presentation/company_accounts_page.dart';
 import 'package:inteshar/features/price_log/presentation/price_log_page.dart';
 import 'package:inteshar/features/company_portal/presentation/company_portal_page.dart';
+import 'package:inteshar/features/pos/application/pos_pin_controller.dart';
 import 'package:inteshar/features/pos/presentation/pos_home_page.dart';
 import 'package:inteshar/features/pos/presentation/pos_pin_lock_page.dart';
 import 'package:inteshar/features/pos/presentation/pos_pin_setup_page.dart';
@@ -103,8 +104,22 @@ final routerProvider = Provider<GoRouter>((ref) {
       // The PIN gate routes (/pos/pin-lock, /pos/pin-setup) live here too so
       // the existing role guard (/pos prefix) keeps them inside POS sessions.
       GoRoute(path: '/pos/home', builder: (_, _) => const PosHomePage()),
-      GoRoute(path: '/pos/pin-lock', builder: (_, _) => const PosPinLockPage()),
-      GoRoute(path: '/pos/pin-setup', builder: (_, _) => const PosPinSetupPage()),
+      // PROD-214: «back» in a browser, or an address kept from before, led to them again. Once the session is open they lead
+      // to the shop's home (which stays as it is), and the page for a first PIN opens only when there is none.
+      GoRoute(
+        path: '/pos/pin-lock',
+        redirect: (c, _) => _read(c, posUnlockedProvider) ? '/pos/home' : null,
+        builder: (_, _) => const PosPinLockPage(),
+      ),
+      GoRoute(
+        path: '/pos/pin-setup',
+        redirect: (c, _) => _read(c, posUnlockedProvider)
+            ? '/pos/home'
+            : _read(c, firstPinProvider) == FirstPin.missing
+                ? null
+                : '/pos/pin-lock',
+        builder: (_, _) => const PosPinSetupPage(),
+      ),
 
       // PROD-037: a telecom company's account has ONE screen, outside the shell — the
       // shell's nav and its unread-count polls are for the agent network, and the server
@@ -314,6 +329,10 @@ String? _rolePrefixOf(String location) {
   }
   return null;
 }
+
+/// For a redirect: it may run while the router's own `ref` may not be used (the account has just changed).
+T _read<T>(BuildContext context, ProviderListenable<T> provider) =>
+    ProviderScope.containerOf(context, listen: false).read(provider);
 
 /// Bridges Riverpod auth state changes into a [Listenable] that GoRouter
 /// can use as [refreshListenable].

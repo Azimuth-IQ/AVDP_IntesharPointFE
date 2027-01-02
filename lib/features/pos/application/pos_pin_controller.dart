@@ -12,6 +12,19 @@ import 'package:inteshar/features/pos/data/pos_pin_repository.dart';
 /// triggers the PIN lock (intentionally, matching physical POS behaviour).
 final posUnlockedProvider = StateProvider<bool>((ref) => false);
 
+/// What the two PIN pages tell each other (PROD-214).
+enum FirstPin {
+  unknown,
+
+  /// The server said this login has no PIN: only then does the page for a first one open.
+  missing,
+
+  /// A first PIN was refused because there is one already: the lock page says so, once.
+  taken,
+}
+
+final firstPinProvider = StateProvider<FirstPin>((ref) => FirstPin.unknown);
+
 /// Provides a [PosPinRepository] backed by the shared [ApiClient].
 final posPinRepositoryProvider = Provider<PosPinRepository>((ref) {
   return PosPinRepository(ref.watch(apiClientProvider));

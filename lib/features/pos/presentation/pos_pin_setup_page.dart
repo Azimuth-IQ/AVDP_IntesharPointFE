@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:inteshar/app/theme.dart';
+import 'package:inteshar/core/api/api_exception.dart';
 import 'package:inteshar/core/api/error_mapper.dart';
 import 'package:inteshar/features/pos/application/pos_pin_controller.dart';
 import 'package:inteshar/features/pos/presentation/pos_brand.dart';
@@ -12,7 +13,7 @@ import 'package:inteshar/shared/widgets/brand_cta.dart';
 /// its Account tab (PROD-193).
 ///
 /// On success the session is unlocked ([posUnlockedProvider] = true) and the
-/// router navigates to `/pos/home`.
+/// router navigates to `/pos/home`. A PIN that is there already is never an end (PROD-214): see [_taken].
 class PosPinSetupPage extends ConsumerStatefulWidget {
   const PosPinSetupPage({super.key});
 
@@ -37,6 +38,7 @@ class _PosPinSetupPageState extends ConsumerState<PosPinSetupPage> {
   bool get _ar => Localizations.localeOf(context).languageCode == 'ar';
 
   Future<void> _submit() async {
+    if (_loading) return;
     final pin = _pinCtrl.text;
     if (pin.length != kPosPinLength) {
       setState(() => _error =
@@ -55,17 +57,34 @@ class _PosPinSetupPageState extends ConsumerState<PosPinSetupPage> {
 
     try {
       await ref.read(posPinRepositoryProvider).setPin(pin);
-      if (!mounted) return;
-      // Unlock the session and go to POS home
-      ref.read(posUnlockedProvider.notifier).state = true;
-      context.go('/pos/home');
+      if (mounted) _open();
     } catch (e) {
       if (!mounted) return;
+      if (ApiException.from(e)?.statusCode == 403) return _taken(pin);
       setState(() {
         _error = friendlyError(e, context);
         _loading = false;
       });
     }
+  }
+
+  void _open() {
+    ref.read(firstPinProvider.notifier).state = FirstPin.unknown;
+    ref.read(posUnlockedProvider.notifier).state = true;
+    context.go('/pos/home');
+  }
+
+  /// This login has a PIN. Either the server saved ours and its answer was lost on the way: then it is the one just typed,
+  /// and the shop goes on. Or its agent has set one meanwhile: then the lock page asks for that.
+  Future<void> _taken(String pin) async {
+    var ours = false;
+    try {
+      ours = (await ref.read(posPinRepositoryProvider).verifyPin(pin)).isOk;
+    } catch (_) {}
+    if (!mounted) return;
+    if (ours) return _open();
+    ref.read(firstPinProvider.notifier).state = FirstPin.taken;
+    context.go('/pos/pin-lock');
   }
 
   @override

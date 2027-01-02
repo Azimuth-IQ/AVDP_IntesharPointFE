@@ -178,6 +178,10 @@ MongoDB dev URI: `mongodb://admin:password@localhost:27017/avdp?authSource=admin
 - A session that ends by itself (401, two hours unused, closed elsewhere) is announced with `endSession` and the
   server's reason once the stored session is erased (`lib/core/api/session_invalidation.dart`); the sign-in page opens
   and says why (PROD-182). Do not announce it another way: a page was left standing without an account.
+- **The two PIN pages are doors, not places (PROD-214).** In a browser «back» opens any address the app has shown, also one
+  whose work is done: the page for a first PIN came back after the PIN was saved and refused every new one. Both have a
+  `redirect` in the router (session open → the shop's home; a first PIN only after the server said there is none) and
+  are never the page to come back to (`return_to.dart`). A new page that may stand only once needs the same.
 - The number on the shop's bell rides on the balance the home page already reads once a minute (`unreadNotices`,
   PROD-208). No page may add a call per shop per minute of its own (PROD-186).
 - An app update is saved in the app's own folder and its obstacles are named (`UpdateObstacle`, PROD-143).

@@ -344,7 +344,11 @@ class CardPictureView extends StatelessWidget {
             style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800)),
         if (numbers.isNotEmpty) const SizedBox(height: 8),
       ],
-      Wrap(direction: qr == null ? Axis.horizontal : Axis.vertical, spacing: qr == null ? 24 : 8, runSpacing: 8, children: numbers),
+      if (qr == null)
+        Wrap(spacing: 24, runSpacing: 8, children: numbers)
+      else
+        // One under the other, each squeezed into the room beside the QR: a long serial number ran over the edge.
+        for (final (i, number) in numbers.indexed) ...[if (i > 0) const SizedBox(height: 8), number],
     ]);
     if (qr == null) return words;
     if (card.howTo == null && numbers.isEmpty) return Center(child: qr);

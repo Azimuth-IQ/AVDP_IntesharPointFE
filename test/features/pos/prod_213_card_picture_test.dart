@@ -157,6 +157,28 @@ void main() {
       expect(d.dx, greaterThan(c.dx));
     });
 
+    testWidgets('a long serial number is squeezed, it never runs over the edge', (tester) async {
+      for (final direction in TextDirection.values) {
+        for (final qr in ['12345678', null]) {
+          for (final serial in ['SN-7', '8964001234567890123F', 'FW-8e77286c-5-327a4d50b6', 'SN-${'0123456789' * 6}']) {
+            await _show(
+                tester,
+                CardPicture(
+                    brand: Colors.teal, direction: direction, shop: 'Karrar', name: 'Zain 5000', qr: qr,
+                    details: [(label: 'Serial', value: serial), (label: 'Receipt #', value: '9')]));
+            final picture = tester.getRect(find.byType(CardPictureView)), at = tester.getRect(find.text(serial));
+            final why = '$serial, $direction, ${qr == null ? 'no QR' : 'a QR'}';
+            expect(at.left, greaterThanOrEqualTo(picture.left + 20), reason: why);
+            expect(at.right, lessThanOrEqualTo(picture.right - 20), reason: why);
+            if (qr == null) continue;
+            final code = tester.getRect(find.byWidgetPredicate((w) => w is CustomPaint && w.painter is QrPainter));
+            expect(at.overlaps(code), isFalse, reason: why);
+          }
+        }
+      }
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('the QR is dark on white; a text too long for one leaves it out', (tester) async {
       bool qr() => find
           .byWidgetPredicate((w) => w is CustomPaint && w.painter is QrPainter)

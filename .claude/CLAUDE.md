@@ -77,9 +77,9 @@ Key model conventions:
 
 ## Critical backend quirks
 
-1. **`Entity.toJson()` has an `includeUsers` flag (default `false`).** Always use the default on meta-only PUTs. If you send existing users without plaintext passwords, the server will double-BCrypt the hash.
+1. **Saving an account (`PUT /api/entity/update`) keeps its users as they are**, whether the payload names them without passwords (PROD-150) or leaves them out (`includeUsers: false`, PROD-215: until then that signed all of them out and asked each for a new password). A password in the payload is a NEW one: it signs the user out.
 
-2. **`EntityHelper.updateEntity` removes the entity from its parent's `childrenIds`** (known backend bug). After any entity PUT, re-fetch the parent and, if it dropped the child id, PUT the parent again to restore the link.
+2. **Never PUT a parent again to "restore" a child's link.** The server keeps `childrenIds` itself since August 2026; that old workaround cost the parent's users their passwords.
 
 3. **`DELETE /api/transactions/delete` takes a JSON body** `{ "id": "..." }`, not a query param. All other DELETEs use query params. See `TransactionRepository.delete`.
 

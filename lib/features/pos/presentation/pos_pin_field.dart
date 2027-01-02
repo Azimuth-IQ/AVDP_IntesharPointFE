@@ -10,6 +10,15 @@ import 'package:inteshar/features/pos/domain/subscriber_phone.dart' show western
 /// one tap put the first digits of the password into the new PIN, unseen (PROD-214).
 const Iterable<String>? pinAutofill = kIsWeb ? [AutofillHints.oneTimeCode] : null;
 
+/// For whoever uses [pinAutofill], when its page goes: with such a hint a browser keeps the field hidden in the page, and
+/// the PIN in it, until it is told that there is nothing to keep. That also ends the typing of whatever field is in use: on
+/// a computer the lock page that follows has its cursor in one already, and then it is left to that page.
+void forgetTypedPin() {
+  if (!kIsWeb) return;
+  final typing = FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<EditableText>() != null;
+  if (!typing) TextInput.finishAutofillContext(shouldSave: false);
+}
+
 /// A field for the shop's PIN: digits only (an Arabic keyboard's too), dots until the eye is pressed.
 class PosPinField extends StatefulWidget {
   final TextEditingController controller;
@@ -39,6 +48,12 @@ class PosPinField extends StatefulWidget {
 
 class _PosPinFieldState extends State<PosPinField> {
   bool _hidden = true;
+
+  @override
+  void dispose() {
+    forgetTypedPin();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {

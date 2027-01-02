@@ -9,7 +9,7 @@ import 'package:inteshar/features/auth/application/auth_controller.dart';
 import 'package:inteshar/features/pos/domain/pin_verify_result.dart';
 import 'package:inteshar/features/pos/application/pos_pin_controller.dart';
 import 'package:inteshar/features/pos/presentation/pos_brand.dart';
-import 'package:inteshar/features/pos/presentation/pos_pin_field.dart' show pinAutofill;
+import 'package:inteshar/features/pos/presentation/pos_pin_field.dart' show forgetTypedPin, pinAutofill;
 import 'package:inteshar/shared/widgets/brand_cta.dart';
 
 /// Full-screen POS PIN lock page — shown whenever a POS session needs to be
@@ -63,6 +63,7 @@ class _PosPinLockPageState extends ConsumerState<PosPinLockPage> {
 
   @override
   void dispose() {
+    forgetTypedPin();
     _pinCtrl.dispose();
     super.dispose();
   }

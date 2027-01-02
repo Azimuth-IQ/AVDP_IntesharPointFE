@@ -170,6 +170,8 @@ MongoDB dev URI: `mongodb://admin:password@localhost:27017/avdp?authSource=admin
   `AutofillGroup` stands around the six digits too. Safari forgets a pair as soon as something is typed into another
   field: handed over before the digits, agents and HQ were never asked to keep it.
 - The website never stores a password itself; only the Android app does, encrypted (PROD-080).
+- A field with dots that isn't the account's password (the shop's PIN) says `pinAutofill` and calls `forgetTypedPin()` when its
+  page goes (PROD-214): Safari offers the kept password in every field with dots, and one tap put its digits into the new PIN.
 - Arabic letters in `IntesharType.mono` come from our own `CodecPro` (PROD-210). Without it «د.ع» beside a price is
   empty squares until Google's font server answers.
 

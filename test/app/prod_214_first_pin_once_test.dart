@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
@@ -290,6 +291,15 @@ void main() {
     expect((fields.length, fields.every((f) => f.autofillHints == pinAutofill)), (2, true));
     expect(pinAutofill, isNull, reason: 'the app: no filling in at all');
     await app.close();
+  });
+
+  // What it does needs a browser to see: tools/local-preview/first-pin/dom.js lists the fields a page still holds.
+  test('whoever asks a browser for a code empties the field when its page goes', () {
+    for (final f in Directory('lib').listSync(recursive: true).whereType<File>().where((f) => f.path.endsWith('.dart'))) {
+      final text = f.readAsStringSync();
+      int said(String words) => words.allMatches(text).length;
+      expect(said('    forgetTypedPin();\n'), said('autofillHints: pinAutofill'), reason: f.path);
+    }
   });
 
   test('a PIN page is never the page to come back to', () {

@@ -70,7 +70,7 @@ void main() {
       expect(copy, contains("via: 'COPY'"));
       expect(copy, contains('if (!_deliveredIds.contains(id))'));
       expect(copy, contains('await _toClipboard(text)'));
-      expect(copy, contains('shareText(text)'));
+      expect(copy, contains('shareOrCopy(text, picture: picture, copy: _toClipboard)'));
     });
 
     test('a successful print closes the sheet; a failed one does not', () {
@@ -86,8 +86,8 @@ void main() {
     });
 
     test('Copy and Share are on the sold sheet and the batch list', () {
-      expect(src, contains('_copyActions(ar, cs, all: false)'));
-      expect(src, contains('_copyActions(ar, cs, all: true)'));
+      expect(src, contains('_copyActions(ar, all: false)'));
+      expect(src, contains('_copyActions(ar, all: true)'));
       expect(src, contains("'نسخ الكل'"));
       expect(src, contains("'مشاركة'"));
     });

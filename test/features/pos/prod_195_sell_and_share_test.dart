@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -6,6 +9,7 @@ import 'package:inteshar/core/api/endpoints.dart';
 import 'package:inteshar/core/utils/hand_off.dart';
 import 'package:inteshar/core/utils/late_copy.dart';
 import 'package:inteshar/features/pos/application/pos_pin_controller.dart';
+import 'package:inteshar/features/pos/presentation/card_picture.dart';
 import 'package:inteshar/features/pos/presentation/pos_home_page.dart';
 import 'package:inteshar/shared/widgets/brand_cta.dart';
 
@@ -16,10 +20,19 @@ import '../suppliers/rabiaa_kit.dart';
 /// PROD-185: an iPhone takes a copy only from a tap, and forgets the tap in about a second. A sale that was answered
 /// later was copied nowhere, without a word, and the customer got the code of the one before. So the copy starts in the
 /// tap that sells, and the sheet says when a code did not get out.
+///
+/// PROD-213: one card goes out as a picture with its code as the text beside it. On an iPhone WhatsApp drops one of the two,
+/// so there the picture goes alone and the code waits on the clipboard.
 class _Phone {
   /// In order: what the app asked of the phone and of the server.
   final log = <String>[];
   String? share = 'com.whatsapp/Chat'; // '' = the window was closed, null = nothing to share with
+  bool sharesPictures = true;
+  Future<Uint8List> Function() draw = () async => Uint8List.fromList([1, 2, 3]);
+  final _folder = Directory.systemTemp.createTempSync('share');
+
+  /// What the phone still keeps of the pictures it shared.
+  List<FileSystemEntity> get leftOver => _folder.listSync();
   bool copies = true;
   bool late = false; // an iPhone: a copy can be started in the tap
   bool lateWorks = true;
@@ -32,10 +45,16 @@ class _Phone {
   Future<void> start(WidgetTester tester, {String lang = 'en', double width = 360, double height = 1400}) async {
     final m = tester.binding.defaultBinaryMessenger;
     const sharing = MethodChannel('dev.fluttercommunity.plus/share');
+    const folders = MethodChannel('plugins.flutter.io/path_provider');
     m.setMockMethodCallHandler(sharing, (call) async {
-      log.add('share ${(call.arguments as Map)['text']}');
+      final what = call.arguments as Map, paths = what['paths'] as List?;
+      if (paths != null) expect(File(paths.single as String).readAsBytesSync(), [1, 2, 3]);
+      log.add('share ${[if (paths != null) 'picture', ?what['text']].join(' + ')}');
+      if (paths != null && !sharesPictures) throw PlatformException(code: 'text only');
       return share ?? (throw PlatformException(code: 'none'));
     });
+    m.setMockMethodCallHandler(folders, (_) async => _folder.path);
+    addTearDown(() => m.setMockMethodCallHandler(folders, null));
     m.setMockMethodCallHandler(SystemChannels.platform, (call) async {
       if (call.method != 'Clipboard.setData') return null;
       if (!copies) throw PlatformException(code: 'copy_fail');
@@ -82,6 +101,10 @@ class _Phone {
         lang: lang, width: width, height: height, session: () => FakeSession(type: 'STORE'),
         overrides: [
           posUnlockedProvider.overrideWith((_) => true),
+          drawCardPictureProvider.overrideWithValue((_) {
+            log.add('draw');
+            return draw();
+          }),
           if (late)
             startCopyProvider.overrideWithValue(() {
               log.add('start');
@@ -121,18 +144,21 @@ Future<void> _threeCards(WidgetTester tester) async {
 
 Finder get _yes => find.widgetWithText(FilledButton, 'Sell 3 cards');
 
+final _iPhone = TargetPlatformVariant.only(TargetPlatform.iOS);
+
 void main() {
   setUpAll(loadAppFonts);
   setUp(HandOff.reset);
   tearDown(HandOff.reset);
 
   group('«بيع ومشاركة»', () {
-    testWidgets('sells one card, then opens the share window with its code', (tester) async {
+    testWidgets('sells one card, then opens the share window with its picture and its code', (tester) async {
       final phone = _Phone();
       await phone.start(tester);
       await tap(tester, byKey('pos-sell-and-share'));
-      expect(phone.log, ['sale', 'share $_one', 'handed over']);
+      expect(phone.log, ['sale', 'draw', 'share picture + $_one', 'handed over']);
       expect(find.text('Share opened for 1 code(s).'), findsOneWidget);
+      expect(phone.leftOver, isEmpty, reason: 'the picture holds a code');
     });
 
     testWidgets('several cards: after the yes, all codes in one message', (tester) async {
@@ -149,12 +175,12 @@ void main() {
       final phone = _Phone()..share = '';
       await phone.start(tester);
       await tap(tester, byKey('pos-sell-and-share'));
-      expect(phone.log, ['sale', 'share $_one']);
+      expect(phone.log, ['sale', 'draw', 'share picture + $_one']);
       expect(find.text('If the code was not sent yet, press “Share” or “Copy PIN”.'), findsOneWidget);
       expect(_standsOut(tester, 'pos-share-codes'), isTrue);
 
       await tap(tester, byKey('pos-copy-codes'));
-      expect(phone.log.skip(2), ['copy $_one', 'handed over']);
+      expect(phone.log.skip(3), ['copy $_one', 'handed over']);
       expect(_standsOut(tester, 'pos-share-codes'), isFalse);
     });
 
@@ -162,19 +188,36 @@ void main() {
       final phone = _Phone()..share = null;
       await phone.start(tester);
       await tap(tester, byKey('pos-sell-and-share'));
-      expect(phone.log, ['sale', 'share $_one', 'copy $_one', 'handed over']);
-      expect(find.textContaining('copied'), findsOneWidget);
+      expect(phone.log, ['sale', 'draw', 'share picture + $_one', 'share $_one', 'copy $_one', 'handed over']);
+      expect(find.text('1 code(s) copied — paste them anywhere.'), findsOneWidget);
     });
 
-    testWidgets('an iPhone after a slow sale refuses both: it says so, and one more press shares', (tester) async {
-      final phone = _Phone()..share = null..copies = false;
+    testWidgets('a device that shares no pictures, or a picture that fails: the code goes as text', (tester) async {
+      for (final drawn in [true, false]) {
+        final phone = _Phone()..sharesPictures = false;
+        if (!drawn) phone.draw = () async => throw StateError('no memory');
+        await phone.start(tester);
+        await tap(tester, byKey('pos-sell-and-share'));
+        expect(phone.log, ['sale', 'draw', if (drawn) 'share picture + $_one', 'share $_one', 'handed over']);
+        expect(find.text('Share opened for 1 code(s).'), findsOneWidget);
+        expect(phone.leftOver, isEmpty);
+      }
+    });
+
+    testWidgets('«Share» waits for the picture, and draws it once', (tester) async {
+      final ready = Completer<Uint8List>();
+      final phone = _Phone()..draw = () => ready.future;
       await phone.start(tester);
-      await tap(tester, byKey('pos-sell-and-share'));
-      expect(find.text('Sold, but the phone did not open sharing. Press “Share”.'), findsOneWidget);
-      expect(phone.handedOver, isFalse);
-      phone.share = 'com.whatsapp/Chat';
+      await tap(tester, find.text('Sell & reveal'));
+      await tester.tap(byKey('pos-share-codes'));
+      await tester.pump();
+      expect(tester.widget<BrandCTAButton>(byKey('pos-share-codes')).loading, isTrue);
+      expect(phone.log, ['sale', 'draw']);
+      ready.complete(Uint8List.fromList([1, 2, 3]));
+      await tester.pumpAndSettle();
       await tap(tester, byKey('pos-share-codes'));
-      expect(phone.handedOver, isTrue);
+      expect(phone.log.where((l) => l == 'draw'), hasLength(1));
+      expect(phone.log.where((l) => l == 'share picture + $_one'), hasLength(2));
     });
 
     testWidgets('a sale the server refuses opens nothing; «Retry» shares', (tester) async {
@@ -184,7 +227,7 @@ void main() {
       expect(phone.log, ['sale']);
       phone.refusal = null;
       await tap(tester, find.text('Retry'));
-      expect(phone.log, ['sale', 'sale', 'share $_one', 'handed over']);
+      expect(phone.log, ['sale', 'sale', 'draw', 'share picture + $_one', 'handed over']);
     });
 
     for (final (lang, width) in const [('en', 360.0), ('ar', 360.0), ('en', 320.0), ('ar', 320.0)]) {
@@ -200,6 +243,59 @@ void main() {
         expect(tester.takeException(), isNull);
       });
     }
+  });
+
+  group('the picture on an iPhone', () {
+    testWidgets('goes alone, with the code on the clipboard since the tap that sold it', variant: _iPhone, (tester) async {
+      final phone = _Phone()..late = true..copies = false;
+      await phone.start(tester);
+      await tap(tester, byKey('pos-sell-and-share'));
+      expect(phone.log, ['start', 'sale', 'draw', 'fill $_one', 'share picture', 'handed over']);
+      expect(
+          find.text('Share opened with the card’s picture. The code is copied too: paste it under the picture.'), findsOneWidget);
+
+      phone.log.clear();
+      phone.copies = true;
+      await tap(tester, byKey('pos-share-codes'));
+      expect(phone.log, ['copy $_one', 'share picture']);
+    });
+
+    testWidgets('is ready before «Share» is pressed', variant: _iPhone, (tester) async {
+      final phone = _Phone()..late = true;
+      await phone.start(tester);
+      await tap(tester, find.text('Sell & reveal'));
+      expect(phone.log, ['sale', 'draw']);
+    });
+
+    testWidgets('after a slow sale: the code is copied, and the sheet asks for one more press', variant: _iPhone,
+        (tester) async {
+      final phone = _Phone()..late = true..share = null;
+      await phone.start(tester);
+      await tap(tester, byKey('pos-sell-and-share'));
+      expect(find.text('The code is copied. To send the card’s picture, press “Share”.'), findsOneWidget);
+      expect(_standsOut(tester, 'pos-share-codes'), isTrue);
+      expect(phone.handedOver, isTrue, reason: 'copied');
+    });
+
+    testWidgets('an old one refuses both: it says so, and one more press shares', variant: _iPhone, (tester) async {
+      final phone = _Phone()..share = null..copies = false;
+      await phone.start(tester);
+      await tap(tester, byKey('pos-sell-and-share'));
+      expect(find.text('Sold, but the phone did not open sharing. Press “Share”.'), findsOneWidget);
+      expect(phone.handedOver, isFalse);
+      phone.share = 'com.whatsapp/Chat';
+      await tap(tester, byKey('pos-share-codes'));
+      expect(phone.handedOver, isTrue);
+    });
+
+    testWidgets('several cards: one text, and no copy beside it', variant: _iPhone, (tester) async {
+      final phone = _Phone()..late = true;
+      await phone.start(tester);
+      await _threeCards(tester);
+      await tap(tester, byKey('pos-sell-and-share'));
+      await tap(tester, _yes);
+      expect(phone.log, ['sale', 'share $_three', 'handed over', 'handed over', 'handed over']);
+    });
   });
 
   group('the copy on an iPhone', () {

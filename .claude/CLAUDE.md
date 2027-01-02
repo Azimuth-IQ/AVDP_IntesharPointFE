@@ -175,6 +175,17 @@ MongoDB dev URI: `mongodb://admin:password@localhost:27017/avdp?authSource=admin
 - Arabic letters in `IntesharType.mono` come from our own `CodecPro` (PROD-210). Without it «د.ع» beside a price is
   empty squares until Google's font server answers.
 
+## Sharing a sold card (PROD-195, PROD-213)
+
+- Everything that opens the phone's share window goes through `lib/core/utils/share_text.dart`. A sold card uses
+  `shareOrCopy(text, picture: …)`: the picture with the text under it. **On an iPhone the picture goes alone and the text
+  waits on the clipboard** (WhatsApp there drops the picture when it gets both), and the picture has to be ready before the
+  tap: Safari opens the window only right after one.
+- The picture (`card_picture.dart`) is drawn on the shop's own device and never goes to our server. `pictureOfSoldCard`
+  fills it from HQ's template; `CardPicture` holds finished texts and never touches `.pin` (PROD-167).
+- What happened is said inside the open sheet (`PosNote`): a message from `showOk`/`showError` stands behind the sheet,
+  where nobody sees it.
+
 ## How a session ends, and where the shop's notices come from
 
 - A session that ends by itself (401, two hours unused, closed elsewhere) is announced with `endSession` and the

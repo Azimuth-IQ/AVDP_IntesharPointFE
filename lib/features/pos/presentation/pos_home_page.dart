@@ -54,6 +54,7 @@ import 'package:inteshar/features/pos/presentation/pos_no_balance_dialog.dart';
 import 'package:inteshar/features/pos/presentation/pos_app_bar_title.dart';
 import 'package:inteshar/features/pos/presentation/pos_bell_button.dart';
 import 'package:inteshar/core/geo/device_location.dart';
+import 'package:inteshar/features/pos/presentation/pos_note.dart';
 import 'package:inteshar/features/pos/presentation/pos_sales_panel.dart';
 import 'package:inteshar/features/pos/presentation/pos_statement_panel.dart';
 import 'package:inteshar/features/pos/presentation/pos_tiles.dart';
@@ -1406,6 +1407,7 @@ class _VoucherSheetState extends ConsumerState<_VoucherSheet> {
   // idempotency key makes a retry over a flaky link return the SAME sale, never a 2nd card.
   late final String _clientRef;
   Product? _sent;
+  RevealResult? _soldCard; // the whole answer of the sale, for the customer's picture
   int _receiptNo = 0;
   String? _operationId; // B-054: this sale's PrintOperation id, for confirmPrint
   // Wraps the on-screen receipt preview so a Rovo/intent print can capture it to a PNG.
@@ -1427,6 +1429,9 @@ class _VoucherSheetState extends ConsumerState<_VoucherSheet> {
   _After _after = _After.print;
   /// PROD-185: started in the tap that sells; [_toClipboard] fills it.
   LateCopy? _copy;
+  /// PROD-213: the picture of the sold card for the customer, drawn once.
+  Future<Uint8List?>? _picture;
+  bool _drawing = false;
   /// PROD-074: what the last copy/share did, shown inside the sheet (a SnackBar would sit under it). With [press] the
   /// codes did not get out yet: that button does it.
   ({String text, _After? press})? _note;
@@ -1735,7 +1740,8 @@ class _VoucherSheetState extends ConsumerState<_VoucherSheet> {
   /// starts in the tap that sells; [_toClipboard] fills it, and a sale that isn't made drops it.
   void _beginCopy() {
     _dropCopy();
-    if (_after == _After.copy) _copy = ref.read(startCopyProvider)();
+    final withPicture = _after == _After.share && _qty == 1 && onIPhone;
+    if (_after == _After.copy || withPicture) _copy = ref.read(startCopyProvider)();
   }
 
   void _dropCopy() {
@@ -1747,18 +1753,18 @@ class _VoucherSheetState extends ConsumerState<_VoucherSheet> {
   Future<bool> _toClipboard(String text) async {
     final started = _copy;
     _copy = null;
-    if (started != null && await started.fill(text)) return true;
-    try {
-      await Clipboard.setData(ClipboardData(text: text));
-      return true;
-    } catch (_) {
-      return false;
-    }
+    return started != null && await started.fill(text) || await copyText(text);
+  }
+
+  /// PROD-213: null when it can't be drawn. Several cards go out as text.
+  Future<Uint8List?> _cardPicture() async {
+    final sold = _soldCard;
+    return sold == null ? null : await (_picture ??= pictureOfSoldCard(context, ref, sold));
   }
 
   /// PROD-074: the sold PINs as one text — a header line (category × count), then one PIN
-  /// per line — onto the clipboard, or into the share sheet when [share]. Every sale it
-  /// covers is then confirmed as COPY (unless already printed), so the shop's report stops
+  /// per line — onto the clipboard, or into the share sheet when [share]: one card with its picture (PROD-213). Every sale
+  /// it covers is then confirmed as COPY (unless already printed), so the shop's report stops
   /// calling it «لم تتم الطباعة». Codes that did not get out are not: the sheet says which button to press.
   Future<void> _copyCodes({bool share = false}) async {
     final ar = _ar;
@@ -1782,37 +1788,62 @@ class _VoucherSheetState extends ConsumerState<_VoucherSheet> {
       return; // nothing sold yet
     }
     final text = soldCodesText(name: name, pins: pins, codeOnly: widget.sku.copyCodeOnly);
+    Uint8List? picture;
     bool? shared; // stays null when this device can't share, or a browser no longer counts the tap
+    bool copied;
     if (share) {
-      try {
-        shared = await shareText(text);
-      } catch (_) {
-        // The clipboard may still work.
-      }
+      setState(() => _drawing = true);
+      picture = await _cardPicture();
+      if (!mounted) return;
+      setState(() => _drawing = false);
+      (:shared, :copied) = await shareOrCopy(text, picture: picture, copy: _toClipboard);
+    } else {
+      copied = await _toClipboard(text);
     }
-    final copied = shared == null && await _toClipboard(text);
     if (!mounted) return;
-    final n = pins.length, out = copied || shared == true;
+    final n = pins.length;
     final copyButton = bulk != null ? (ar ? '«نسخ الكل»' : '“Copy all”') : (ar ? '«نسخ الرمز»' : '“Copy PIN”');
-    setState(() => _note = (
-          press: out ? null : (share ? _After.share : _After.copy),
-          text: copied
-              ? (ar ? 'نُسخ $n رمز — الصقه في واتساب أو أي تطبيق.' : '$n code(s) copied — paste them anywhere.')
-              : switch (shared) {
-                  true => ar ? 'فُتحت المشاركة لـ $n رمز.' : 'Share opened for $n code(s).',
-                  false => ar
-                      ? 'إذا لم يُرسل الرمز بعد، اضغط «مشاركة» أو $copyButton.'
-                      : 'If the code was not sent yet, press “Share” or $copyButton.',
-                  _ when share => ar
-                      ? 'تم البيع، لكن الهاتف لم يفتح المشاركة. اضغط «مشاركة».'
-                      : 'Sold, but the phone did not open sharing. Press “Share”.',
-                  _ => ar
-                      ? 'تم البيع، لكن الهاتف لم يسمح بالنسخ. اضغط $copyButton.'
-                      : 'Sold, but the phone did not allow the copy. Press $copyButton.',
-                },
-        ));
+    final (String said, _After? press) = switch (shared) {
+      true when copied => (
+          ar
+              ? 'فُتحت المشاركة بصورة الكارت. الرمز منسوخ أيضاً: الصقه تحت الصورة.'
+              : 'Share opened with the card’s picture. The code is copied too: paste it under the picture.',
+          null,
+        ),
+      true => (ar ? 'فُتحت المشاركة لـ $n رمز.' : 'Share opened for $n code(s).', null),
+      false => (
+          ar
+              ? 'إذا لم يُرسل الرمز بعد، اضغط «مشاركة» أو $copyButton.'
+              : 'If the code was not sent yet, press “Share” or $copyButton.',
+          _After.share,
+        ),
+      // Safari no longer counted the tap; the picture is ready for the next one.
+      _ when copied && picture != null && onIPhone => (
+          ar
+              ? 'الرمز منسوخ. لإرسال صورة الكارت اضغط «مشاركة».'
+              : 'The code is copied. To send the card’s picture, press “Share”.',
+          _After.share,
+        ),
+      _ when copied => (
+          ar ? 'نُسخ $n رمز — الصقه في واتساب أو أي تطبيق.' : '$n code(s) copied — paste them anywhere.',
+          null,
+        ),
+      _ when share => (
+          ar
+              ? 'تم البيع، لكن الهاتف لم يفتح المشاركة. اضغط «مشاركة».'
+              : 'Sold, but the phone did not open sharing. Press “Share”.',
+          _After.share,
+        ),
+      _ => (
+          ar
+              ? 'تم البيع، لكن الهاتف لم يسمح بالنسخ. اضغط $copyButton.'
+              : 'Sold, but the phone did not allow the copy. Press $copyButton.',
+          _After.copy,
+        ),
+    };
+    setState(() => _note = (press: press, text: said));
     _showNote();
-    if (!out) return;
+    if (!(shared ?? copied)) return;
     final repo = ProductRepository(ref.read(apiClientProvider));
     await Future.wait([
       for (final id in opIds)
@@ -1863,6 +1894,7 @@ class _VoucherSheetState extends ConsumerState<_VoucherSheet> {
       if (mounted) {
         setState(() {
           _sent = full.product;
+          _soldCard = full;
           _receiptNo = full.receiptNo;
           _operationId = full.operationId;
           _agentLogoUrl = full.agentLogoUrl;
@@ -1874,6 +1906,7 @@ class _VoucherSheetState extends ConsumerState<_VoucherSheet> {
         // PROD-014: one tap sells AND prints — no scrolling down to a Print button.
         // A failed print keeps the persistent banner + Reprint (the code is sold).
         // PROD-074: «بيع ونسخ» puts the PIN on the clipboard instead of the printer.
+        if (onIPhone) unawaited(_cardPicture()); // ready before «مشاركة» is pressed
         if (_after != _After.print) {
           unawaited(_copyCodes(share: _after == _After.share));
         } else if (autoPrintAfterSale(ref.read(printerServiceProvider))) {
@@ -2441,7 +2474,7 @@ class _VoucherSheetState extends ConsumerState<_VoucherSheet> {
           // PROD-074: copy / share the whole batch as one text.
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-            child: _copyActions(ar, cs, all: true),
+            child: _copyActions(ar, all: true),
           ),
           // UX-91: on a batch the queue depth is the whole story — "Printing 3/10"
           // says which card, this says whether the printer is keeping up or the
@@ -2791,30 +2824,12 @@ class _VoucherSheetState extends ConsumerState<_VoucherSheet> {
 
   /// PROD-074: the copied/shared note + «نسخ» / «مشاركة», on both the one-card sheet and
   /// the bulk list. [all] names the copy button for a batch («نسخ الكل»).
-  Widget _copyActions(bool ar, ColorScheme cs, {required bool all}) {
+  Widget _copyActions(bool ar, {required bool all}) {
     final note = _note;
-    final tint = note?.press == null ? context.status.success : context.status.warn;
     BrandCTAVariant look(_After button) => note?.press == button ? BrandCTAVariant.primary : BrandCTAVariant.outline;
     return Column(key: _copyArea, mainAxisSize: MainAxisSize.min, children: [
       if (note != null) ...[
-        Container(
-          key: const ValueKey('pos-copied-note'),
-          width: double.infinity,
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-          decoration: BoxDecoration(
-            color: tint.withValues(alpha: 0.12),
-            borderRadius: BorderRadius.circular(IntesharRadii.md),
-            border: Border.all(color: tint.withValues(alpha: 0.45)),
-          ),
-          child: Row(children: [
-            Icon(note.press == null ? Icons.check_circle_outline : Icons.info_outline, size: 18, color: tint),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(note.text,
-                  style: IntesharType.codec(size: 12.5, height: 1.35, w: FontWeight.w800, color: cs.onSurface)),
-            ),
-          ]),
-        ),
+        PosNote(key: const ValueKey('pos-copied-note'), note.text, done: note.press == null),
         const SizedBox(height: 8),
       ],
       Row(children: [
@@ -2834,7 +2849,8 @@ class _VoucherSheetState extends ConsumerState<_VoucherSheet> {
           child: BrandCTAButton(
             key: const ValueKey('pos-share-codes'),
             label: ar ? 'مشاركة' : 'Share',
-            leading: Icons.share_outlined,
+            leading: _drawing ? null : Icons.share_outlined,
+            loading: _drawing,
             variant: look(_After.share),
             height: 48,
             dense: true,
@@ -2984,7 +3000,7 @@ class _VoucherSheetState extends ConsumerState<_VoucherSheet> {
               // PROD-074 (5 Dec 2026): Copy / Share are back — the client's shops also hand
               // codes over as text. (PROD-020 had removed them on 21 Nov.)
               const SizedBox(height: 10),
-              _copyActions(ar, cs, all: false),
+              _copyActions(ar, all: false),
             ],
           );
         },

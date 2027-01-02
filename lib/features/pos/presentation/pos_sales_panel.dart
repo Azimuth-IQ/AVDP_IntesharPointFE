@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:inteshar/app/theme.dart';
+import 'package:inteshar/app/theme_provider.dart';
 import 'package:inteshar/core/api/api_client.dart';
 import 'package:inteshar/core/api/api_exception.dart';
 import 'package:inteshar/core/api/error_mapper.dart';
@@ -23,6 +24,8 @@ import 'package:inteshar/features/inventory/data/product_repository.dart';
 import 'package:inteshar/features/inventory/domain/print_operation.dart';
 import 'package:inteshar/features/pos/domain/pos_report_summary.dart';
 import 'package:inteshar/features/pos/domain/sale_error.dart';
+import 'package:inteshar/features/pos/presentation/card_picture.dart';
+import 'package:inteshar/features/pos/presentation/pos_note.dart';
 import 'package:inteshar/features/pos/presentation/print_queue_indicator.dart';
 import 'package:inteshar/features/pos/presentation/top_up_receipt_view.dart';
 import 'package:inteshar/shared/widgets/brand_cta.dart';
@@ -938,8 +941,45 @@ Future<void> showSoldCard(BuildContext context, RevealResult sold, {String? sale
       builder: (_) => _ReprintSheet(recovered: sold, saleId: sold.operationId ?? saleId ?? '', onPrinted: onPrinted),
     );
 
+/// PROD-213: the picture of a card this shop has sold, for its customer. HQ's template decides what stands on it, as on the
+/// receipt. Null when it can't be drawn: the text goes alone then.
+Future<Uint8List?> pictureOfSoldCard(BuildContext context, WidgetRef ref, RevealResult sold) async {
+  final l = AppLocalizations.of(context)!;
+  final ar = Localizations.localeOf(context).languageCode == 'ar';
+  final p = sold.product, def = p.productDefinition, t = def.template;
+  String? shown(bool show, String? text) => show && (text ?? '').trim().isNotEmpty ? text!.trim() : null;
+  final serial = shown(t.showSerial, p.serialNumber), expiry = shown(t.showExpiry, p.expiryDate);
+  final card = CardPicture(
+    brand: ref.read(brandThemeProvider).light.colorScheme.primary,
+    direction: ar ? TextDirection.rtl : TextDirection.ltr,
+    logoUrl: shown(t.showAgentLogo, sold.agentLogoUrl),
+    header: shown(true, t.headerText),
+    shop: ref.read(authStateProvider).signedIn?.entity.meta.name.trim() ?? '',
+    cardUrl: def.imageUrl,
+    companyLogoUrl: shown(t.showCompanyLogo, sold.companyLogoUrl),
+    company: shown(t.showCompanyName, sold.companyName),
+    name: shown(t.showProductName, def.name) ?? shown(t.showCategoryName, sold.categoryName ?? def.name),
+    price: t.showPrice ? Formatters.iqd(def.defaultPrice) : null,
+    codeLabel: l.posPin,
+    code: shown(t.showPin, p.pin),
+    qr: t.qrEnabled ? t.qrPayload(pin: p.pin, serial: p.serialNumber) : null,
+    howTo: qrCaption(t),
+    details: [
+      if (serial != null) (label: l.posSerial, value: serial),
+      if (expiry != null) (label: ar ? 'تاريخ الانتهاء' : 'Expiry', value: expiry),
+      if (sold.receiptNo > 0) (label: ar ? 'رقم العملية' : 'Receipt #', value: '${sold.receiptNo}'),
+    ],
+    footer: shown(true, t.footerText),
+  );
+  try {
+    return await ref.read(drawCardPictureProvider)(card);
+  } catch (_) {
+    return null;
+  }
+}
+
 /// Bottom sheet for a recovered sale: print again (confirms the print outcome),
-/// copy the PIN, or share the receipt as text.
+/// copy the PIN, or share the card: its picture with the receipt as text.
 class _ReprintSheet extends ConsumerStatefulWidget {
   const _ReprintSheet({required this.recovered, required this.saleId, required this.onPrinted});
   final RevealResult recovered;
@@ -952,6 +992,45 @@ class _ReprintSheet extends ConsumerStatefulWidget {
 
 class _ReprintSheetState extends ConsumerState<_ReprintSheet> {
   bool _printing = false;
+  bool _drawing = false; // the picture for the customer is not ready yet
+  Future<Uint8List?>? _picture;
+  ({String text, bool done})? _note;
+
+  Future<Uint8List?> _cardPicture() => _picture ??= pictureOfSoldCard(context, ref, widget.recovered);
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (onIPhone) unawaited(_cardPicture()); // ready before the tap
+  }
+
+  void _say(String text, {required bool done}) {
+    if (mounted) setState(() => _note = (text: text, done: done));
+  }
+
+  /// PROD-213: the card's picture with the receipt as text, in the phone's own share window. Without one (a computer) the
+  /// text is copied.
+  Future<void> _share() async {
+    final ar = Localizations.localeOf(context).languageCode == 'ar';
+    setState(() {
+      _drawing = true;
+      _note = null;
+    });
+    final picture = await _cardPicture();
+    if (!mounted) return;
+    setState(() => _drawing = false);
+    final (:shared, :copied) = await shareOrCopy(_receiptText(), picture: picture);
+    if (shared == false || (shared == true && !copied)) return;
+    _say(
+      switch (shared) {
+        true => ar ? 'النص منسوخ أيضاً: الصقه تحت الصورة.' : 'The text is copied too: paste it under the picture.',
+        _ when copied =>
+          ar ? 'نُسخ الإيصال — ألصقه في أي تطبيق للمشاركة' : 'Receipt copied — paste it anywhere to share',
+        _ => ar ? 'الهاتف لم يفتح المشاركة. اضغط «مشاركة».' : 'The phone did not open sharing. Press “Share”.',
+      },
+      done: copied,
+    );
+  }
 
   String _receiptText() {
     final p = widget.recovered.product;
@@ -1020,9 +1099,7 @@ class _ReprintSheetState extends ConsumerState<_ReprintSheet> {
       if (mounted) showPrintedSnack(messenger, ar ? 'تمت الطباعة' : 'Printed');
     } catch (e) {
       // PROD-079: this said «مشكلة في الاتصال — تحقق من الشبكة» for a printer that refused the receipt.
-      if (mounted) {
-        messenger.showSnackBar(SnackBar(content: Text(printerErrorMessage(e, ar: ar))));
-      }
+      _say(printerErrorMessage(e, ar: ar), done: false);
     } finally {
       if (mounted) setState(() => _printing = false);
     }
@@ -1061,15 +1138,21 @@ class _ReprintSheetState extends ConsumerState<_ReprintSheet> {
           label: Text(ar ? 'طباعة' : 'Print'),
         ),
         const SizedBox(height: 8),
+        if (_note case final note?) ...[
+          PosNote(note.text, done: note.done),
+          const SizedBox(height: 8),
+        ],
         Row(children: [
           Expanded(
             child: OutlinedButton.icon(
               onPressed: () async {
-                await Clipboard.setData(ClipboardData(text: p.pin));
-                if (context.mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(content: Text(ar ? 'تم النسخ' : 'Copied')));
-                }
+                final copied = await copyText(p.pin);
+                _say(
+                  copied
+                      ? (ar ? 'تم النسخ' : 'Copied')
+                      : (ar ? 'الهاتف لم يسمح بالنسخ. حاول مرة أخرى.' : 'The phone did not allow the copy. Try again.'),
+                  done: copied,
+                );
               },
               icon: const Icon(Icons.copy, size: 16),
               label: Text(ar ? 'نسخ الرمز' : 'Copy PIN'),
@@ -1078,21 +1161,7 @@ class _ReprintSheetState extends ConsumerState<_ReprintSheet> {
           const SizedBox(width: 8),
           Expanded(
             child: OutlinedButton.icon(
-              onPressed: () async {
-                // Real OS share sheet (WhatsApp, SMS, …). Falls back to a clipboard
-                // copy if the platform has no share provider (e.g. desktop/web).
-                try {
-                  await shareText(_receiptText());
-                } catch (_) {
-                  await Clipboard.setData(ClipboardData(text: _receiptText()));
-                  if (context.mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                        content: Text(ar
-                            ? 'نُسخ الإيصال — ألصقه في أي تطبيق للمشاركة'
-                            : 'Receipt copied — paste it anywhere to share')));
-                  }
-                }
-              },
+              onPressed: _drawing ? null : _share,
               icon: const Icon(Icons.share_outlined, size: 16),
               label: Text(ar ? 'مشاركة' : 'Share'),
             ),

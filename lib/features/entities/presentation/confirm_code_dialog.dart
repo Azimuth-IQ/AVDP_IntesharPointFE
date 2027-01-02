@@ -29,6 +29,8 @@ Future<String?> showConfirmCodeDialog(
   final isAr = Localizations.localeOf(context).languageCode == 'ar';
   final controller = TextEditingController();
   final formKey = GlobalKey<FormState>();
+  // «That code isn't right» stands for nine seconds: without this it was still there after the next try had worked.
+  ScaffoldMessenger.maybeOf(context)?.hideCurrentSnackBar();
 
   return showDialog<String>(
     useRootNavigator: useRootNavigator,

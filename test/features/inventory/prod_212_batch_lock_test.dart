@@ -204,6 +204,9 @@ void main() {
     await _type(t, '111111', 'حذف');
     expect(find.text('الرمز غير صحيح (المحاولات المتبقية: 3)'), findsOneWidget);
     expect(find.textContaining('مقفلة برمزك', findRichText: true), findsOneWidget);
+
+    await tap(t, _button('حذف'));
+    expect(find.text('الرمز غير صحيح (المحاولات المتبقية: 3)'), findsNothing, reason: 'the next try starts without it');
   });
 
   testWidgets('locked since this page was read: the server asks, the next press has the field', (t) async {

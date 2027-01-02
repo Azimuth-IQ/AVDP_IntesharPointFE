@@ -138,6 +138,7 @@ const Map<String, (String, String)> _routes = {
   '/inventory/retired': ('Retired stock list', 'قائمة الكروت المسحوبة نهائياً'),
   '/inventory/retire': ('Stock retired permanently', 'إخراج كروت من السستم نهائياً'),
   '/inventory/batch/withdraw': ('Batch withdrawn', 'سحب دفعة'),
+  '/inventory/batch/lock': ('Code for the batch buttons', 'رمز أزرار الدفعات'), // PROD-212
   '/inventory/batches': ('Batch list', 'قائمة الدفعات'),
   '/inventory/batches/mine': ('My batches', 'دفعاتي'), // PROD-083
   '/inventory/batch': ('Batch deleted', 'حذف دفعة'),

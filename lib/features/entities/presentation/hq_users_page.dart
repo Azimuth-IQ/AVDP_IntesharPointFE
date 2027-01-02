@@ -192,8 +192,7 @@ class _HqUsersPageState extends ConsumerState<HqUsersPage> {
       _load();
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-            content: Text(serverReason(e) ?? friendlyError(e, context))));
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(friendlyError(e, context))));
       }
     }
   }

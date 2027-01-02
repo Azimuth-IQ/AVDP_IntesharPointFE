@@ -267,6 +267,7 @@ class Endpoints {
   static const productBatchPause = '/api/inventory/batch/pause';
   static const productBatchDelete = '/api/inventory/batch';
   static const productBatchWithdraw = '/api/inventory/batch/withdraw';
+  static const productBatchLock = '/api/inventory/batch/lock'; // PROD-212: whose code the next three ask for
   // C-09: pull a quantity of one SKU back from an agent's warehouse.
   static const productWithdrawStock = '/api/inventory/withdraw';
   // C-19: the second destination for a withdraw — out of the system for good,

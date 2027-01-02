@@ -297,6 +297,13 @@ class BulkAction {
   /// action is still cancellable, and the confirmation can state the answer.
   final Future<bool> Function()? prepare;
 
+  /// The action's own confirmation instead of the usual one, given the number of rows: one that asks for something at
+  /// the same time (PROD-212: a code). Return false to abort.
+  final Future<bool> Function(int count)? confirm;
+
+  /// Whether this refusal meets every further row too (a wrong code): the run ends there and the rest stays selected.
+  final bool Function(Object error)? endsRun;
+
   /// Greys the action out with a reason — e.g. an action only some selections
   /// support. Null means enabled.
   final String? disabledReason;
@@ -310,6 +317,8 @@ class BulkAction {
     this.severity = BulkSeverity.ordinary,
     this.disabledReason,
     this.prepare,
+    this.confirm,
+    this.endsRun,
   });
 
   bool get destructive => severity != BulkSeverity.ordinary;
@@ -576,12 +585,18 @@ class _SelectionBarState extends State<SelectionBar> {
       if (!proceed || !mounted) return;
     }
 
-    final ok = await showBulkConfirm(
-      context,
-      action: action,
-      count: targets.length,
-      unit: widget.unit,
-    );
+    final confirm = action.confirm;
+    final bool ok;
+    if (confirm != null) {
+      ok = await confirm(targets.length);
+    } else {
+      ok = await showBulkConfirm(
+        context,
+        action: action,
+        count: targets.length,
+        unit: widget.unit,
+      );
+    }
     if (!ok || !mounted) return;
 
     setState(() {
@@ -596,12 +611,16 @@ class _SelectionBarState extends State<SelectionBar> {
     // by the list itself and one more tap retries exactly those.
     final failed = <String>{};
     Object? lastError;
-    for (final id in targets) {
+    for (final (i, id) in targets.indexed) {
       try {
         await action.run(id);
       } catch (e) {
         failed.add(id);
         lastError = e;
+        if (action.endsRun?.call(e) ?? false) {
+          failed.addAll(targets.skip(i + 1));
+          break;
+        }
       }
       if (!mounted) return;
       setState(() => _done++);

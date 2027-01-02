@@ -5,6 +5,7 @@ import 'package:dio/dio.dart';
 import 'package:inteshar/core/api/api_client.dart';
 import 'package:inteshar/core/api/api_exception.dart';
 import 'package:inteshar/core/api/endpoints.dart';
+import 'package:inteshar/features/inventory/domain/batch_lock.dart';
 import 'package:inteshar/features/inventory/domain/card_trace.dart';
 import 'package:inteshar/features/inventory/domain/print_operation.dart';
 import 'package:inteshar/features/inventory/domain/product.dart';
@@ -676,10 +677,22 @@ class ProductRepository {
   /// Deletes all AVAILABLE vouchers in a batch.
   /// The backend rejects with 409 when any voucher in the batch is already
   /// PRINTED (sold), so [VoucherBatch.canDelete] should be checked first.
-  Future<void> deleteBatch(String batchId) async {
-    await _api
-        .delete(Endpoints.productBatchDelete, params: {'batchId': batchId});
+  Future<void> deleteBatch(String batchId, {String? totp}) async {
+    await _api.delete(Endpoints.productBatchDelete, params: _withCode(batchId, totp));
   }
+
+  /// PROD-212: [totp] is the code of the user who locked the buttons ([batchLock]), whoever is signed in.
+  static Map<String, dynamic> _withCode(String batchId, String? totp) =>
+      {'batchId': batchId, if (totp != null && totp.isNotEmpty) 'totp': totp};
+
+  /// PROD-212: whether an upload's export, withdraw and delete ask for a code, and whose.
+  Future<BatchLock> batchLock() async => _lock(await _api.get(Endpoints.productBatchLock));
+
+  /// PROD-212: the signed-in user locks the three buttons with its own code, or opens them again.
+  Future<BatchLock> setBatchLock({required bool on, required String totp}) async =>
+      _lock(await _api.post(Endpoints.productBatchLock, data: {'on': on, 'totp': totp}));
+
+  BatchLock _lock(Response<dynamic> r) => _api.unwrap(r, (d) => BatchLock.fromJson(d as Map<String, dynamic>));
 
   /// Pulls [count] still-sellable vouchers of one SKU back from an agent's
   /// warehouse to HQ (C-09 — the reallocation removed in B-051).
@@ -784,11 +797,8 @@ class ProductRepository {
   /// codes move. Returns counts of [reclaimed], [used], and [total] so the
   /// caller can surface a meaningful summary.
   /// Calls `POST /api/inventory/batch/withdraw?batchId=`. HQ-only.
-  Future<BatchWithdrawResult> withdrawBatch(String batchId) async {
-    final response = await _api.post(
-      Endpoints.productBatchWithdraw,
-      params: {'batchId': batchId},
-    );
+  Future<BatchWithdrawResult> withdrawBatch(String batchId, {String? totp}) async {
+    final response = await _api.post(Endpoints.productBatchWithdraw, params: _withCode(batchId, totp));
     return _api.unwrap(
       response,
       (d) => BatchWithdrawResult.fromJson(d as Map<String, dynamic>),
@@ -797,8 +807,6 @@ class ProductRepository {
 
   /// Downloads the TXT list of a batch's unsold cards (raw bytes, not JSON). It carries no PINs (PROD-167).
   /// Uses [ApiClient.getBytes] with ResponseType.bytes. HQ-only.
-  Future<Uint8List> exportBatchTxt(String batchId) async {
-    return _api
-        .getBytes(Endpoints.productBatchExport, params: {'batchId': batchId});
-  }
+  Future<Uint8List> exportBatchTxt(String batchId, {String? totp}) =>
+      _api.getBytes(Endpoints.productBatchExport, params: _withCode(batchId, totp));
 }

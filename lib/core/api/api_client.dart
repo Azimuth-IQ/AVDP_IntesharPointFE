@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
@@ -149,7 +150,7 @@ class _AuthInterceptor extends Interceptor {
       _ref.read(connectivityProvider.notifier).recordTransportFailure(err.type);
     }
     final code = err.response?.statusCode;
-    final data = err.response?.data;
+    final data = answered(err.response?.data);
     // B-151: the server now answers 401 to ANY call without a valid session. Only a call
     // that carried our token can mean "the session we had is over" — a pre-login call
     // getting 401 must not pop the session-ended dialog over the sign-in screen.
@@ -179,16 +180,21 @@ class _AuthInterceptor extends Interceptor {
         action: sessionOver ? 'sessionEnded' : 'networkFailure',
       ));
     }
-    final msg = _extractMessage(err);
+    final msg = data is Map && data['message'] != null ? data['message'] as String : err.message ?? 'Unknown error';
     handler.reject(
-      DioException(requestOptions: err.requestOptions, error: ApiException(msg, err.response?.statusCode, err.response?.data), response: err.response, type: err.type),
+      DioException(requestOptions: err.requestOptions, error: ApiException(msg, err.response?.statusCode, data), response: err.response, type: err.type),
     );
   }
 
-  String _extractMessage(DioException err) {
-    final data = err.response?.data;
-    if (data is Map && data['message'] != null) return data['message'] as String;
-    return err.message ?? 'Unknown error';
+  /// What the server answered. A file is asked for as bytes ([ApiClient.getBytes]), and then a refusal comes as bytes
+  /// too: read as it is, its words never reached the page (PROD-212).
+  static Object? answered(Object? data) {
+    if (data is! List<int>) return data;
+    try {
+      return jsonDecode(utf8.decode(data));
+    } catch (_) {
+      return data;
+    }
   }
 }
 

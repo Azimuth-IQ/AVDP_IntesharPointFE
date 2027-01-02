@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:inteshar/core/api/error_mapper.dart';
 import 'dart:io';
@@ -10,6 +11,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:inteshar/app/theme.dart';
 import 'package:inteshar/core/api/api_client.dart';
+import 'package:inteshar/core/api/api_exception.dart';
 import 'package:inteshar/core/files/web_download.dart';
 import 'package:inteshar/core/utils/formatters.dart';
 import 'package:inteshar/core/geo/governorate_picker.dart';
@@ -20,14 +22,17 @@ import 'package:inteshar/features/companies/domain/company.dart';
 import 'package:inteshar/features/entities/data/entity_repository.dart';
 import 'package:inteshar/features/entities/domain/entity_summary_row.dart';
 import 'package:inteshar/features/entities/domain/entity_type.dart';
+import 'package:inteshar/features/entities/presentation/confirm_code_dialog.dart';
 import 'package:inteshar/shared/widgets/entity_search_picker.dart';
 import 'package:inteshar/features/inventory/data/definition_repository.dart';
 import 'package:inteshar/features/inventory/data/product_repository.dart';
+import 'package:inteshar/features/inventory/domain/batch_lock.dart';
 import 'package:inteshar/features/inventory/domain/batch_report.dart';
 import 'package:inteshar/features/inventory/domain/expiry.dart';
 import 'package:inteshar/features/inventory/domain/product_definition.dart';
 import 'package:inteshar/features/inventory/domain/voucher_batch.dart';
 import 'package:inteshar/features/inventory/domain/voucher_import.dart';
+import 'package:inteshar/features/inventory/presentation/batch_lock_line.dart';
 import 'package:inteshar/l10n/app_localizations.dart';
 import 'package:inteshar/shared/widgets/app_snackbar.dart';
 import 'package:inteshar/shared/widgets/confirm_dialog.dart';
@@ -1535,6 +1540,13 @@ class _BatchesTabState extends ConsumerState<_BatchesTab> {
   // Batch IDs currently awaiting a server response (pause/delete/export).
   final Set<String> _busy = {};
 
+  /// PROD-212: whose code "Export TXT", "Withdraw" and "Delete" ask for. Null = not read; the server asks anyway, and
+  /// its answer names whose code it wants.
+  BatchLock? _lock;
+
+  /// The lock, when there is a code to ask for.
+  BatchLock? get _locked => (_lock?.on ?? false) ? _lock : null;
+
   // ── UX-06: an unbounded flat list of near-identical cards ──────────────────
   final TextEditingController _searchCtrl = TextEditingController();
   String _query = '';
@@ -1590,7 +1602,9 @@ class _BatchesTabState extends ConsumerState<_BatchesTab> {
     });
     try {
       final repo = ProductRepository(ref.read(apiClientProvider));
+      final lock = _readLock();
       final batches = await repo.listBatches();
+      await lock;
       if (mounted) {
         setState(() {
           _batches = batches;
@@ -1602,6 +1616,59 @@ class _BatchesTabState extends ConsumerState<_BatchesTab> {
     } catch (e) {
       if (mounted) setState(() { _error = e; _loading = false; });
     }
+  }
+
+  Future<void> _readLock() async {
+    try {
+      final lock = await ProductRepository(ref.read(apiClientProvider)).batchLock();
+      if (mounted) setState(() => _lock = lock);
+    } catch (_) {}
+  }
+
+  /// PROD-212: locks the three buttons with this user's own code, or opens them again.
+  Future<void> _setLock(bool on) async {
+    final code = await showConfirmCodeDialog(
+      context,
+      title: on ? _tr(context, 'قفل الأزرار برمزي', 'Lock the buttons with my code') : _tr(context, 'إزالة القفل', 'Remove the lock'),
+      warning: on
+          ? _tr(
+              context,
+              'بعد هذا تطلب «تصدير TXT» و«سحب» و«حذف» رمزك من تطبيق المصادقة، مهما كان المستخدم الذي سجّل الدخول. '
+                  '«إيقاف مؤقت» لا يطلبه.\n\n'
+                  'أنت وحدك تزيل هذا القفل، وبرمزك. لا تفقد تطبيق المصادقة: بدونه لا يُفتح القفل من الموقع.',
+              'From then on Export TXT, Withdraw and Delete ask for the code from your authenticator app, whoever is '
+                  'signed in. Pause doesn\'t.\n\n'
+                  'Only you can remove this lock, with your code. Keep your authenticator app: without it the lock '
+                  'can\'t be opened from the website.',
+            )
+          : _tr(context, 'بعد هذا لا تطلب «تصدير TXT» و«سحب» و«حذف» أي رمز.',
+              'From then on Export TXT, Withdraw and Delete don\'t ask for a code.'),
+      confirmLabel: on ? _tr(context, 'قفل', 'Lock') : _tr(context, 'إزالة القفل', 'Remove lock'),
+      destructive: false,
+      useRootNavigator: false,
+    );
+    if (code == null || !mounted) return;
+    try {
+      final lock = await ProductRepository(ref.read(apiClientProvider)).setBatchLock(on: on, totp: code);
+      if (mounted) setState(() => _lock = lock);
+    } catch (e) {
+      if (mounted) _refused(e);
+    }
+  }
+
+  /// Says why not. A refusal may mean that somebody locked or opened the buttons since this page was read.
+  void _refused(Object e) {
+    showError(context, e);
+    unawaited(_readLock());
+  }
+
+  /// The confirmation of "Withdraw" and "Delete", with a lock the one that asks for its code too. Null = backed out,
+  /// empty = no code needed.
+  Future<String?> _confirmed({required String title, required String body, required String label, IconData? icon}) async {
+    final lock = _locked;
+    if (lock != null) return askBatchCode(context, lock, title: title, warning: body, confirmLabel: label);
+    final ok = await showConfirm(context, title: title, body: body, confirmLabel: label, icon: icon, destructive: true);
+    return ok ? '' : null;
   }
 
   /// The rows actually shown: focus pin → search → status → owner → sort.
@@ -1700,25 +1767,23 @@ class _BatchesTabState extends ConsumerState<_BatchesTab> {
 
   Future<void> _confirmDelete(VoucherBatch batch) async {
     if (_busy.contains(batch.id)) return;
-    final confirmed = await showConfirm(
-      context,
+    final code = await _confirmed(
       title: _tr(context, 'حذف الدفعة', 'Delete batch'),
       body: _tr(
         context,
         'سيتم حذف جميع القسائم في هذه الدفعة نهائياً. لا يمكن التراجع.',
         'All vouchers in this batch will be permanently deleted. This cannot be undone.',
       ),
-      confirmLabel: _tr(context, 'حذف', 'Delete'),
-      destructive: true,
+      label: _tr(context, 'حذف', 'Delete'),
     );
-    if (!confirmed || !mounted) return;
+    if (code == null || !mounted) return;
     setState(() => _busy.add(batch.id));
     try {
       final repo = ProductRepository(ref.read(apiClientProvider));
-      await repo.deleteBatch(batch.id);
+      await repo.deleteBatch(batch.id, totp: code);
       await _load();
     } catch (e) {
-      if (mounted) showError(context, e);
+      if (mounted) _refused(e);
     } finally {
       if (mounted) setState(() => _busy.remove(batch.id));
     }
@@ -1726,6 +1791,18 @@ class _BatchesTabState extends ConsumerState<_BatchesTab> {
 
   Future<void> _export(VoucherBatch batch) async {
     if (_busy.contains(batch.id)) return;
+    final lock = _locked;
+    final code = lock == null
+        ? ''
+        : await askBatchCode(
+            context,
+            lock,
+            title: _tr(context, 'تصدير TXT', 'Export TXT'),
+            warning: _tr(context, 'قائمة القسائم غير المستخدمة في هذه الدفعة.', 'The list of the unused vouchers in this batch.'),
+            confirmLabel: _tr(context, 'تصدير', 'Export'),
+            destructive: false,
+          );
+    if (code == null || !mounted) return;
     setState(() => _busy.add(batch.id));
     // Capture context-derived strings before any async gap to avoid
     // use_build_context_synchronously warnings.
@@ -1733,7 +1810,7 @@ class _BatchesTabState extends ConsumerState<_BatchesTab> {
     final fileDownloadedMsg = _tr(context, 'تم تحميل الملف', 'File downloaded');
     try {
       final repo = ProductRepository(ref.read(apiClientProvider));
-      final bytes = await repo.exportBatchTxt(batch.id);
+      final bytes = await repo.exportBatchTxt(batch.id, totp: code);
       final fileName = 'batch_${batch.id}.txt';
       if (kIsWeb) {
         downloadBytes(fileName, bytes);
@@ -1758,7 +1835,7 @@ class _BatchesTabState extends ConsumerState<_BatchesTab> {
       }
       if (mounted) showOk(context, fileDownloadedMsg);
     } catch (e) {
-      if (mounted) showError(context, e);
+      if (mounted) _refused(e);
     } finally {
       if (mounted) setState(() => _busy.remove(batch.id));
     }
@@ -1766,23 +1843,21 @@ class _BatchesTabState extends ConsumerState<_BatchesTab> {
 
   Future<void> _withdraw(VoucherBatch batch) async {
     if (_busy.contains(batch.id)) return;
-    final confirmed = await showConfirm(
-      context,
+    final code = await _confirmed(
       title: _tr(context, 'سحب الدفعة', 'Withdraw batch'),
       body: _tr(
         context,
         'سيتم سحب جميع القسائم غير المستخدمة في هذه الدفعة إلى المقر. القسائم المستخدمة لا يمكن استرجاعها.',
         'All UNUSED vouchers in this batch will be reclaimed to HQ. Used vouchers cannot be recovered.',
       ),
-      confirmLabel: _tr(context, 'سحب', 'Withdraw'),
+      label: _tr(context, 'سحب', 'Withdraw'),
       icon: Icons.undo_outlined,
-      destructive: true,
     );
-    if (!confirmed || !mounted) return;
+    if (code == null || !mounted) return;
     setState(() => _busy.add(batch.id));
     try {
       final repo = ProductRepository(ref.read(apiClientProvider));
-      final result = await repo.withdrawBatch(batch.id);
+      final result = await repo.withdrawBatch(batch.id, totp: code);
       if (mounted) {
         showOk(
           context,
@@ -1792,7 +1867,7 @@ class _BatchesTabState extends ConsumerState<_BatchesTab> {
       }
       await _load();
     } catch (e) {
-      if (mounted) showError(context, e);
+      if (mounted) _refused(e);
     } finally {
       if (mounted) setState(() => _busy.remove(batch.id));
     }
@@ -1807,6 +1882,16 @@ class _BatchesTabState extends ConsumerState<_BatchesTab> {
   /// applies it to one row.
   List<BulkAction> _bulkActions() {
     final repo = ProductRepository(ref.read(apiClientProvider));
+    final lock = _locked;
+    String? code; // PROD-212: one code for the whole run
+    String withdrawTitle(int n) => _tr(context, 'سحب $n دفعة؟', 'Withdraw $n batches?');
+    String withdrawBody(int _) => _tr(
+          context,
+          'سيتم سحب جميع القسائم غير المستخدمة في هذه الدفعات إلى المقر. '
+              'القسائم المستخدمة لا يمكن استرجاعها.',
+          'All UNUSED vouchers in these batches will be reclaimed to HQ. '
+              'Used vouchers cannot be recovered.',
+        );
     return [
       if (ref.shows('hq.batch.pause'))
         BulkAction(
@@ -1837,15 +1922,17 @@ class _BatchesTabState extends ConsumerState<_BatchesTab> {
           // again), so it stops short of the type-the-count gate — but it strands
           // every shop holding this stock, so it is never the nearest button.
           severity: BulkSeverity.danger,
-          title: (n) => _tr(context, 'سحب $n دفعة؟', 'Withdraw $n batches?'),
-          body: (_) => _tr(
-            context,
-            'سيتم سحب جميع القسائم غير المستخدمة في هذه الدفعات إلى المقر. '
-                'القسائم المستخدمة لا يمكن استرجاعها.',
-            'All UNUSED vouchers in these batches will be reclaimed to HQ. '
-                'Used vouchers cannot be recovered.',
-          ),
-          run: (id) => repo.withdrawBatch(id),
+          title: withdrawTitle,
+          body: withdrawBody,
+          confirm: lock == null
+              ? null
+              : (n) async {
+                  code = await askBatchCode(context, lock,
+                      title: withdrawTitle(n), warning: withdrawBody(n), confirmLabel: _tr(context, 'سحب', 'Withdraw'));
+                  return code != null;
+                },
+          endsRun: (e) => const {403, 429}.contains(ApiException.from(e)?.statusCode),
+          run: (id) => repo.withdrawBatch(id, totp: code),
         ),
     ];
   }
@@ -1952,11 +2039,23 @@ class _BatchesTabState extends ConsumerState<_BatchesTab> {
       owners[b.ownerId] = (b.ownerName ?? '').isNotEmpty ? b.ownerName! : b.ownerId;
     }
     final busy = _bulkBusy;
+    // PROD-212: whoever may open everything may lock; the others only read whose code is asked for.
+    final fullAccess = ref.watch(authStateProvider).signedIn?.entity.effectiveHqOptions == null;
+    final lock = _lock;
     return Padding(
       padding: const EdgeInsetsDirectional.fromSTEB(16, 0, 16, 8),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          if (lock != null && (fullAccess || lock.on && (ref.shows('hq.batch.export') || ref.shows('hq.batch.withdraw'))))
+            Padding(
+              padding: const EdgeInsets.only(bottom: IntesharSpacing.sm),
+              child: BatchLockLine(
+                lock: lock,
+                onLock: fullAccess && !busy ? () => _setLock(true) : null,
+                onUnlock: lock.mine && !busy ? () => _setLock(false) : null,
+              ),
+            ),
           Row(children: [
             Expanded(
               child: TextField(

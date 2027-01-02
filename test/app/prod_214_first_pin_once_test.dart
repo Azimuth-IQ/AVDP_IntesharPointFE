@@ -10,6 +10,7 @@ import 'package:inteshar/app/return_to.dart';
 import 'package:inteshar/core/api/api_client.dart';
 import 'package:inteshar/features/auth/application/auth_controller.dart';
 import 'package:inteshar/features/pos/presentation/pos_home_page.dart';
+import 'package:inteshar/features/pos/presentation/pos_pin_field.dart';
 import 'package:inteshar/features/pos/presentation/pos_pin_lock_page.dart';
 import 'package:inteshar/features/pos/presentation/pos_pin_setup_page.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -278,6 +279,16 @@ void main() {
     expect(app.page, 'PIN');
     expect(find.textContaining('هذا الحساب له رمز'), findsOneWidget);
     expect(t.takeException(), isNull);
+    await app.close();
+  });
+
+  // Only a look in an iPhone shows the rest: there the hint asks for a code (`pinAutofill`), and no password is offered.
+  testWidgets('a phone that keeps the password does not offer it for the PIN', (t) async {
+    final app = await _App.open(t);
+    expect(app.page, 'first PIN');
+    final fields = t.widgetList<TextField>(find.byType(TextField)).toList();
+    expect((fields.length, fields.every((f) => f.autofillHints == pinAutofill)), (2, true));
+    expect(pinAutofill, isNull, reason: 'the app: no filling in at all');
     await app.close();
   });
 

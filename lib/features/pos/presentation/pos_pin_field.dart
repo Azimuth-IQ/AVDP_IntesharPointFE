@@ -1,8 +1,14 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:inteshar/app/theme.dart';
 import 'package:inteshar/features/pos/application/pos_pin_controller.dart';
 import 'package:inteshar/features/pos/domain/subscriber_phone.dart' show westernDigits;
+
+/// What a phone may offer in a field for the PIN: never the account's password, which it keeps since PROD-209. The app says
+/// so with null. A browser offers the password in every field with dots, whatever the field says, unless it asks for a code:
+/// one tap put the first digits of the password into the new PIN, unseen (PROD-214).
+const Iterable<String>? pinAutofill = kIsWeb ? [AutofillHints.oneTimeCode] : null;
 
 /// A field for the shop's PIN: digits only (an Arabic keyboard's too), dots until the eye is pressed.
 class PosPinField extends StatefulWidget {
@@ -41,7 +47,7 @@ class _PosPinFieldState extends State<PosPinField> {
       controller: widget.controller,
       autofocus: widget.autofocus,
       obscureText: _hidden,
-      autofillHints: null, // a phone must not take the PIN for the account's password
+      autofillHints: pinAutofill,
       keyboardType: TextInputType.number,
       inputFormatters: [
         TextInputFormatter.withFunction((_, v) => v.copyWith(text: westernDigits(v.text))),

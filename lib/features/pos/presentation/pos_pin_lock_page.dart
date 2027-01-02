@@ -9,6 +9,7 @@ import 'package:inteshar/features/auth/application/auth_controller.dart';
 import 'package:inteshar/features/pos/domain/pin_verify_result.dart';
 import 'package:inteshar/features/pos/application/pos_pin_controller.dart';
 import 'package:inteshar/features/pos/presentation/pos_brand.dart';
+import 'package:inteshar/features/pos/presentation/pos_pin_field.dart' show pinAutofill;
 import 'package:inteshar/shared/widgets/brand_cta.dart';
 
 /// Full-screen POS PIN lock page — shown whenever a POS session needs to be
@@ -306,6 +307,7 @@ class _LockForm extends StatelessWidget {
         else
           TextField(
             controller: pinCtrl,
+            autofillHints: pinAutofill,
             obscureText: obscure,
             keyboardType: TextInputType.number,
             inputFormatters: [FilteringTextInputFormatter.digitsOnly],
